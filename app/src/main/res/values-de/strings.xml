@@ -1,47 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hertz Chat</string>
+    <string name="app_name">Gerin Chat</string>
+    <string name="chat_list_new_chat">Neuer Chat</string>
 
-    <string name="onboarding_welcome_title">Willkommen bei Hertz Chat</string>
-    <string name="onboarding_intro">Hertz Chat ist eine rein dezentrale, Ende-zu-Ende-verschlüsselte Chat-App. Kein Server speichert deine Nachrichten, Kontakte oder Medien – alles bleibt nur auf deinem Gerät und ist Ende-zu-Ende verschlüsselt.</string>
+    <string name="onboarding_welcome_title">Willkommen bei Gerin Chat</string>
+    <string name="onboarding_intro">Gerin Chat ist eine dezentrale, anonyme I2P-Chat-App mit Gerin-Integration und Ende-zu-Ende-Verschlüsselung. Sie ist der „Official Gerin app channel“, ein offizieller Anwendungskanal und nicht das Web-Interface. Das schließt andere Kommunikationswege mit Gerin nicht aus. Es gibt keinen zentralen Firmenserver, der Nachrichten, Kontakte oder Medien speichert; Chats bleiben auf den Geräten der Teilnehmenden.</string>
     <string name="onboarding_nickname_label">Spitzname (optional)</string>
-    <string name="onboarding_nickname_hint">Lässt du das Feld leer, bekommst du einen anonymen Spitznamen. Eine Registrierung per Telefonnummer oder E-Mail ist nicht nötig – deine Identität ist nur an dieses Gerät gebunden.</string>
+    <string name="onboarding_nickname_hint">Lässt du das Feld leer, bekommst du einen anonymen Spitznamen. Eine Registrierung per Telefonnummer oder E-Mail ist nicht nötig – deine Identität ist auf diesem Gerät gespeichert. Eine neue Identität wird nur bei der Ersteinrichtung erstellt; das Lesen einer vorhandenen Identität erzeugt niemals einen Ersatz.</string>
     <string name="onboarding_language_label">App-Sprache</string>
     <string name="onboarding_accept_terms">Ich stimme den Nutzungsbedingungen und der Datenschutzerklärung zu</string>
     <string name="onboarding_show_terms">Bedingungen anzeigen</string>
     <string name="onboarding_show_privacy">Datenschutz anzeigen</string>
     <string name="onboarding_create_identity">Identität erstellen und starten</string>
-    <string name="onboarding_restore_qr">Ich habe schon eine Identität auf einem anderen Gerät - QR scannen</string>
+    <string name="onboarding_restore_qr">Identität per QR wiederherstellen (nur frische Installation ohne Datenbank)</string>
     <string name="common_close">Schließen</string>
 
     <string name="settings_title">Einstellungen</string>
     <string name="settings_section_appearance">Erscheinungsbild</string>
-    <string name="settings_theme_label">Design</string>
-    <string name="settings_theme_system">Systemeinstellung</string>
-    <string name="settings_theme_light">Hell</string>
-    <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_section_language">Sprache</string>
     <string name="settings_language_label">App-Sprache</string>
     <string name="settings_section_notifications">Benachrichtigungen</string>
     <string name="settings_notifications_title">Benachrichtigungen bei neuen Nachrichten</string>
     <string name="settings_notifications_subtitle">Pop-up-Hinweise, auch wenn die App geschlossen ist (solange das Handy Internet hat)</string>
     <string name="settings_push_title">Nachrichten-Weckruf</string>
-    <string name="settings_push_subtitle">Leeres Signal über ntfy, wenn P2P nicht ankommt. Kein Inhalt, kein Google.</string>
-    <string name="settings_push_server_title">ntfy-Server</string>
-    <string name="settings_push_server_dialog_title">ntfy-Serveradresse</string>
+    <string name="settings_push_subtitle">Automatischer, konfigurationsfreier Wake-up über ntfy (Standard: https://ntfy.sh). Es werden nur leere Wake-up-Pings ohne Nachrichteninhalt gesendet; der Anbieter kann IP-Adresse, Anfragezeitpunkt und Metadaten des zufälligen Themas sehen. Es gibt keinen Dialog zur Server-Konfiguration; vorhandene benutzerdefinierte URLs werden im Code weiterhin berücksichtigt.</string>
     <string name="common_save">Speichern</string>
     <string name="settings_section_privacy">Datenschutz &amp; Netzwerk</string>
     <string name="settings_discoverable_title">Erreichbar sein</string>
     <string name="settings_discoverable_subtitle">Wird dies deaktiviert, stoppt das I2P-Netzwerk und der Hintergrunddienst vollständig - niemand findet dich, aber die App verbraucht keinen zusätzlichen Akku.</string>
     <string name="settings_auto_accept_title">Freundschaftsanfragen automatisch annehmen</string>
     <string name="settings_auto_accept_subtitle">Neue Kontakte werden sofort hinzugefügt, ohne deine Bestätigung.</string>
-    <string name="settings_section_assistant">KI-Assistent</string>
-    <string name="settings_assistant_about">Der KucLab-Hertz-KI-Assistent (kuclab.org/hertz), direkt in die App eingebaut. Du meldest dich mit deinem KucLab-Konto an und die Anmeldung bleibt gespeichert.</string>
-    <string name="settings_assistant_show_title">KI-Assistenten anzeigen</string>
-    <string name="settings_assistant_show_subtitle">Ein dauerhafter Eintrag in Kontakte und der Chatliste.</string>
-    <string name="settings_assistant_open">Assistenten öffnen</string>
+    <string name="settings_section_assistant">Gerin</string>
+    <string name="settings_assistant_about">Der „Official Gerin app channel“ integriert https://heygerin.com/app/ in einem Android-WebView mit originsbezogenem localStorage und Cookies, Multi-Datei-Uploads und ausdrücklichen Kamera-/Mikrofonberechtigungen. Von dir eingegebene oder hochgeladene Daten werden von Gerin-Servern verarbeitet; dies ist kein lokales Modell und kein Teil der E2E-Chats.</string>
+    <string name="settings_assistant_open">Gerin öffnen</string>
     <string name="settings_section_media">Medien</string>
-    <string name="settings_media_quality_label">Qualität gesendeter Bilder</string>
+    <string name="settings_media_quality_label">Qualität gesendeter Fotos (Neuinstallationen: BALANCED)</string>
     <string name="settings_media_quality_original">Originalqualität</string>
     <string name="settings_media_quality_high">Hoch</string>
     <string name="settings_media_quality_balanced">Ausgewogen</string>
@@ -57,8 +50,8 @@
     <string name="settings_open_release">Download-Seite öffnen</string>
     <string name="settings_download_install">Herunterladen &amp; installieren</string>
     <string name="settings_downloading">Wird heruntergeladen… %1$d%%</string>
-    <string name="settings_install_blocked">Erlaube die Installation von Apps aus Hertz Chat und versuche es erneut</string>
+    <string name="settings_install_blocked">Erlaube die Installation von Apps aus Gerin Chat und versuche es erneut</string>
     <string name="settings_open_install_settings">Einstellungen öffnen</string>
     <string name="settings_section_about">Über die App</string>
-    <string name="settings_about_description">Open Source, kein Server, Ende-zu-Ende-verschlüsselt über das Signal-Protokoll, Übertragung über das I2P-Netzwerk.</string>
+    <string name="settings_about_description">Open-Source, dezentraler anonymer I2P-Chat mit Gerin-Integration, Ende-zu-Ende-Verschlüsselung nach Signal Protocol und Übertragung über LAN oder I2P. Offizieller Gerin-App-Kanal, nicht das Web-Interface.</string>
 </resources>

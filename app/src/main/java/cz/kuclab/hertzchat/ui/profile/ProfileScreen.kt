@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,24 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,20 +31,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.ui.chat.PhotoSource
 import cz.kuclab.hertzchat.ui.common.AppCard
+import cz.kuclab.hertzchat.ui.common.AtomSpinner
+import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
+import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
+import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.common.glassEdge
-import cz.kuclab.hertzchat.ui.migration.generateQrBitmap
+import cz.kuclab.hertzchat.ui.migration.rememberQrBitmap
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 @Composable
 fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
@@ -72,50 +67,36 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
 
     val hazeState = remember { HazeState() }
     Scaffold { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
+        GlassAmbientBackground()
         Column(
-            modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle()).verticalScroll(rememberScrollState()).padding(24.dp).padding(top = 68.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).padding(top = 68.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 // The change badge is a *sibling* of the clipped photo, not a child:
                 // inside the circle it got eaten by the clip and rendered cut off.
-                Box(modifier = Modifier.size(112.dp).clickable { pickImage.launch("image/*") }) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val avatarFile = remember(avatarVersion) { viewModel.avatarFile() }
-                        if (avatarFile != null) {
-                            AsyncImage(
-                                model = avatarFile,
-                                contentDescription = "Profilová fotka",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Icon(
-                                Icons.Filled.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(56.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
+                Box(modifier = Modifier.size(112.dp)) {
+                    val avatarFile = remember(avatarVersion) { viewModel.avatarFile() }
+                    GlassAvatar(
+                        nickname = nickname,
+                        avatarPath = avatarFile?.path,
+                        size = 112.dp,
+                        onClick = { pickImage.launch("image/*") },
+                        contentDescription = "Profilová fotka",
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(32.dp)
-                            .clip(CircleShape)
+                            .clip(HertzShapes.Pill)
                             .background(MaterialTheme.colorScheme.primary)
-                            .glassEdge(CircleShape),
+                            .glassEdge(HertzShapes.Pill),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Filled.CameraAlt,
+                            HertzIcons.Camera,
                             contentDescription = "Změnit profilovou fotku",
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onPrimary,
@@ -126,27 +107,30 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
 
             AppCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
+                    HertzTextField(
                         value = nickname,
                         onValueChange = viewModel::onNicknameChange,
                         label = { Text("Přezdívka") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
+                    GlassPillButton(
+                        text = "Uložit",
                         onClick = viewModel::saveNickname,
                         enabled = canSave,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Uložit")
-                    }
+                    )
                     Column {
                         Text("Moje ID", style = MaterialTheme.typography.labelSmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(viewModel.contactId, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { clipboard.setText(AnnotatedString(viewModel.contactId)) }) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Zkopírovat ID", modifier = Modifier.size(18.dp))
-                            }
+                            GlassCircleButton(
+                                icon = HertzIcons.Copy,
+                                contentDescription = "Zkopírovat ID",
+                                onClick = { clipboard.setText(AnnotatedString(viewModel.contactId)) },
+                                size = 48.dp,
+                                iconSize = 18.dp,
+                            )
                         }
                     }
                 }
@@ -162,8 +146,18 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                         val qrText = myQrText
                         when {
                             qrText != null -> {
-                                val bitmap = remember(qrText) { generateQrBitmap(qrText) }
-                                Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Můj QR kód")
+                                val bitmap = rememberQrBitmap(qrText)
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap.asImageBitmap(),
+                                        contentDescription = "Můj QR kód",
+                                        modifier = Modifier.size(220.dp),
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                                        AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 28.dp)
+                                    }
+                                }
                             }
                             i2pError != null -> {
                                 Column(
@@ -177,14 +171,21 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                                         color = MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center,
                                     )
-                                    OutlinedButton(onClick = viewModel::retryI2p, modifier = Modifier.padding(top = 12.dp)) {
-                                        Text("Zkusit znovu")
-                                    }
+                                    GlassPillButton(
+                                        text = "Zkusit znovu",
+                                        onClick = viewModel::retryI2p,
+                                        filled = false,
+                                        modifier = Modifier.padding(top = 12.dp),
+                                    )
                                 }
                             }
                             else -> {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.size(220.dp)) {
-                                    CircularProgressIndicator(modifier = Modifier.padding(bottom = 12.dp))
+                                    AtomSpinner(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        size = 28.dp,
+                                        modifier = Modifier.padding(bottom = 12.dp),
+                                    )
                                     Text(
                                         "Připravuje se tvoje adresa v síti I2P...",
                                         style = MaterialTheme.typography.labelSmall,
@@ -199,19 +200,23 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.Center,
                     )
-                    TextButton(
+                    GlassPillButton(
+                        text = "Zkopírovat ID",
+                        icon = HertzIcons.Copy,
+                        filled = false,
                         onClick = { myQrText?.let { clipboard.setText(AnnotatedString(it)) } },
                         enabled = myQrText != null,
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("  Zkopírovat ID")
-                    }
+                    )
                 }
             }
 
-            OutlinedButton(onClick = onOpenQrExport, modifier = Modifier.fillMaxWidth()) {
-                Text("Přenést identitu na nové zařízení (QR)")
-            }
+            GlassPillButton(
+                text = "Přenést identitu na nové zařízení (QR)",
+                onClick = onOpenQrExport,
+                filled = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         }
         GlassBar(title = "Profil", hazeState = hazeState, onBack = onBack, modifier = Modifier.align(Alignment.TopCenter))
         }

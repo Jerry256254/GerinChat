@@ -1,76 +1,108 @@
 package cz.kuclab.hertzchat.ui.onboarding
 
-const val TERMS_TEXT = """Podmínky užití Hertz Chat
+const val TERMS_TEXT = """Podmínky užití Gerin Chat
 
 1. Povaha aplikace
-Hertz Chat je peer-to-peer (P2P) komunikační aplikace s koncovým šifrováním.
-Neexistuje žádný centrální server - ani provozovaný autorem aplikace, ani
-třetí stranou. Zařízení se navzájem nachází a spojují přímo přes veřejnou
-síť I2P; zprávy a soubory se přenáší přímo mezi zařízeními a zůstávají
-uložené pouze lokálně na zařízeních účastníků konverzace.
+Gerin Chat je decentralizovaná anonymní I2P chatovací aplikace s integrací Gerin
+a koncovým šifrováním. Představuje oficiální aplikační kanál Gerin
+(„Official Gerin app channel“), nikoli webové rozhraní; nejde o výhradní ani
+jediný možný způsob komunikace s Gerin. Nemá centrální firemní server pro
+ukládání nebo čtení zpráv. Spojení probíhá přímo v místní síti nebo přes
+veřejnou síť I2P, jejíž dobrovolnické routery přenášejí šifrovaný provoz.
+Dostupnost a rychlost sítě nejsou garantované.
 
 2. Identita a účet
-Aplikace nevyžaduje registraci přes telefonní číslo, e-mail ani jinou osobní
-identifikaci. Tvoje identita je tvořena kryptografickým klíčem vygenerovaným
-a uloženým výhradně na tvém zařízení.
+Gerin Chat nevyžaduje telefonní číslo ani e-mail. Identita je kryptografický
+klíč na zařízení. Nová identita se vytváří pouze při prvním nastavení; čtení uložené identity nikdy negeneruje náhradu. Import identity z QR
+kódu je úmyslně omezen na čistou instalaci bez databáze, aby se staré relace a
+prekeys nemíchaly s novou identitou. Za zálohu, migraci a ochranu QR kódu
+odpovídá uživatel.
 
-3. Odpovědnost
-Autor aplikace neprovozuje žádnou infrastrukturu pro doručování, ukládání ani
-moderování obsahu, který si mezi sebou uživatelé vyměňují, a nemá k tomuto
-obsahu přístup. Za obsah zpráv a médií odesílaných prostřednictvím aplikace
-odpovídá výhradně uživatel, který je odeslal.
+3. Odpovědnost za obsah
+Uživatel odpovídá za odesílaný obsah a za právo sdílet soubory a média. Autor
+neprovozuje centrální moderování P2P konverzací a nemá přístup k jejich
+end-to-end šifrovanému obsahu.
 
-4. Otevřený zdrojový kód
-Hertz Chat je open source software šířený pod licencí MIT. Zdrojový kód je
-veřejně dostupný a kdokoliv si může ověřit, jak aplikace pracuje se šifrováním,
-daty a síťovým provozem.
+4. Gerin a externí služby
+Integrace Gerin v oficiálním aplikačním kanálu Gerin Chat otevírá
+https://heygerin.com/app/ v Android WebView s localStorage/cookies podle původu
+webu, nahráváním souborů a explicitními oprávněními. Obsah, přihlášení,
+zpracování dat, nahrané soubory a notifikace se řídí podmínkami provozovatelů
+těchto služeb. Totéž platí pro automatické ntfy probouzení bez konfigurace
+(výchozí https://ntfy.sh; existující vlastní URL zůstávají respektovány, bez
+dialogu pro nastavení serveru), GitHub aktualizace, Google přihlášení a externí
+odkazy.
 
-5. Bezpečnostní upozornění
-Ačkoliv aplikace používá standardní, veřejně auditovatelné kryptografické
-postupy (X3DH, Double Ratchet), žádný software není absolutně neprolomitelný.
-Uživatel je odpovědný za zabezpečení vlastního zařízení.
+5. Skupinové chaty
+Skupina je množina jednotlivých 1:1 šifrovaných spojení. Zpráva se šifruje
+a posílá zvlášť každému členovi jeho vlastním klíčem, bez sdíleného skupinového
+klíče.
 
-6. Hertz AI asistent
-Aplikace nabízí AI asistenta Hertz - webovou službu KucLabu (kuclab.org/hertz)
-zabudovanou přímo v appce jako webové zobrazení. Jde o jedinou funkci v celé
-appce, kde obsah zprávy záměrně opouští tvoje zařízení - viz bod 7 zásad
-ochrany soukromí níže. Asistent vyžaduje přihlášení tvým KucLab účtem přímo
-v appce; co webová služba s daty dělá, řídí podmínky KucLabu, ne tyto.
+6. Otevřený zdrojový kód
+Gerin Chat je open source pod licencí MIT. Externí služby mají vlastní licence
+a podmínky.
 
-7. Skupinové chaty
-Skupina je technicky množina jednotlivých 1:1 šifrovaných spojení - zpráva se
-šifruje a posílá zvlášť každému členovi zvlášť jeho vlastním klíčem, appka
-nepoužívá žádný sdílený "skupinový klíč". Členem skupiny se může stát jen
-někdo, koho zakladatel (nebo jiný člen) už má jako důvěryhodný kontakt;
-appka si mezi členy, kteří se ještě neznají, automaticky vyžádá vzájemné
-přátelství, aby si mohli v rámci skupiny navzájem posílat zprávy.
+7. Bezpečnost
+Aplikace používá X3DH, Double Ratchet, SQLCipher a Android Keystore, ale žádný
+software není absolutně neprolomitelný. Uživatel odpovídá za zabezpečení
+zařízení, oprávnění a identifikačních QR kódů.
 
 8. Změny podmínek
-Tyto podmínky se mohou v budoucích verzích aplikace změnit; aktuální znění je
-vždy součástí zdrojového kódu v repozitáři projektu."""
+Aktuální znění je v repozitáři projektu a může se v budoucích verzích změnit."""
 
-const val PRIVACY_TEXT = """Zásady ochrany soukromí Hertz Chat
+const val PRIVACY_TEXT = """Zásady ochrany soukromí Gerin Chat
 
-Co aplikace NEsbírá ani neukládá vůbec nikde:
-- obsah zpráv, hlasových zpráv, obrázků ani videí,
-- seznam tvých kontaktů,
-- tvoje jméno, telefonní číslo ani e-mail (aplikace je nevyžaduje),
-- tvoji skutečnou IP adresu vůči tvým kontaktům (o tu se stará I2P).
+Gerin Chat je decentralizovaná anonymní I2P chatovací aplikace s integrací Gerin
+a end-to-end šifrováním.
 
-Jak tě může někdo najít:
-- neexistuje žádný adresář ani seznam "kdo je online" - kontaktovat můžeš
-  jen někoho, jehož Hertz ID už znáš (dostal jsi ho mimo appku - QR kód,
-  ústně, jinou appkou). Žádost appka pošle přímo na jeho I2P adresu.
+1. Data na zařízení
+Chatovací databáze je šifrovaná SQLCipher s klíčem vázaným na Android Keystore.
+Android zálohování aplikace je vypnuté. Drafty a nastavení jsou v privátním
+SharedPreferences; drafty nejsou součástí šifrované chatovací databáze.
+Odesílaný obsah je end-to-end šifrovaný Signal Protokolem.
 
-Kde jsou tvoje data doopravdy uložená:
-- výhradně na tvém zařízení, v databázi zašifrované klíčem vázaným na
-  Android Keystore tohoto konkrétního telefonu.
+Migrační QR kód obsahuje citlivé identifikační údaje včetně soukromého klíče.
+Kdo ho získá, může identitu použít. Sdílej ho proto jen s důvěryhodným zařízením.
+Nová identita se vytváří pouze při prvním nastavení; čtení uložené identity nikdy negeneruje náhradu. Import identity z QR kódu je úmyslně
+omezen na čistou instalaci bez databáze, aby se staré relace a prekeys nemíchaly
+s novou identitou.
 
-7. Hertz AI asistent - jediná výjimka z "nikdo to nemůže přečíst"
-Pokud používáš AI asistenta Hertz (obrazovka Asistent), text, který mu napíšeš
-(a jeho odpověď), se z tvého zařízení odesílá na servery KucLabu (kuclab.org),
-kde webová služba běží. Je to jediné místo v celé appce, kde obsah zprávy
-opouští zařízení v čitelné podobě. Jakmile data dorazí ke KucLabu, řídí se
-jejich vlastními podmínkami a zásadami ochrany soukromí, ne těmito. Chaty
-s lidmi a skupiny tím nejsou nijak dotčené - ty zůstávají end-to-end
-šifrované."""
+2. Místní síť a I2P
+Na stejné Wi-Fi se zařízení mohou spojit přímo přes mDNS a lokální IP adresu.
+Přes internet provoz přenášejí dobrovolnické I2P routery. Zpracovávají síťová
+metadata, ale obsah zpráv a médií je navíc end-to-end šifrovaný. Gerin ID obsahuje
+I2P destinaci a sdílej ho jen s zamýšlenými kontakty. Rychlost P2P nelze zaručit.
+
+3. Probouzení přes ntfy
+Probouzení je automatické a bez konfigurace; výchozí server je https://ntfy.sh.
+Posílají se pouze prázdné probouzecí signály bez obsahu zpráv a médií. Provozovatel
+ntfy serveru může vidět IP adresu, čas požadavků a náhodné téma sdílené s
+kontakty. Dialog pro nastavení serveru se nenabízí; existující vlastní URL
+zůstávají v kódu respektovány. Funkci lze vypnout. Ani ntfy nezaručuje doručení
+za všech omezení Androidu na pozadí.
+
+4. Gerin - integrace v oficiálním aplikačním kanálu
+Gerin Chat je oficiálním aplikačním kanálem Gerin („Official Gerin app channel“),
+nikoli webovým rozhraním; nejde o výhradní způsob komunikace s Gerin. Integrace
+otevírá https://heygerin.com/app/ ve WebView. Nejde o lokální model ani o
+součást šifrovaných chatů Gerin Chat. Webové požadavky, přihlašovací údaje,
+texty, soubory a další obsah zadaný do Gerin zpracovávají servery Gerin a
+vložených poskytovatelů. Platí jejich vlastní zásady. Při přihlášení přes Google
+zpracovává údaje také Google.
+
+WebView uchovává cookies, localStorage a mezipaměť podle původu webu, aby zůstalo
+přihlášení a nastavení. Podporuje nahrávání více souborů. V Gerin lze webová data
+WebView explicitně vymazat; smažou se i cookies Google přihlášení. Stažení
+používá DownloadManager do úložiště aplikace a předá cookie požadavku. Kamera a
+mikrofon vyžadují samostatný souhlas i systémové oprávnění. Integrace WebView neslibuje doručování push oznámení na pozadí; notifikace Gerin
+nejsou notifikace zpráv Gerin Chat.
+
+5. Aktualizace a externí odkazy
+Kontrola aktualizací kontaktuje GitHub (https://github.com/Jerry256254/GerinChat)
+a stažení uvedený download server. Externí odkazy se otevírají v externím
+prohlížeči. Tyto služby zpracovávají technické údaje podle vlastních zásad.
+
+6. Dosažitelnost a mazání
+Vypnutí "Být dosažitelný" zastaví pozadní naslouchání a probouzení P2P. Čekající
+zprávy mohou zůstat nedokončené, dokud dosažitelnost znovu nezapneš. Historii a
+média lze mazat lokálně; webová data Gerin se mažou samostatně přímo v Gerin."""

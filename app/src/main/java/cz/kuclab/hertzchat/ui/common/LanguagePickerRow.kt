@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +43,7 @@ fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> 
             Text(label)
         }
         Box {
-            TextButton(onClick = { expanded = true }) { Text(currentLabel) }
+            GlassTextButton(text = currentLabel, onClick = { expanded = true })
             AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 SUPPORTED_LANGUAGES.forEach { language ->
                     GlassMenuItem(

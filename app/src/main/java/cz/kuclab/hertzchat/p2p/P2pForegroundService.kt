@@ -11,11 +11,13 @@ import androidx.core.app.NotificationCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Provider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,35 +30,40 @@ private const val CHANNEL_ID = "hertzchat_p2p"
 private const val NOTIFICATION_ID = 1
 private const val RETRY_WORK_NAME = "hertzchat_retry_wake"
 
-/**
- * Keeps the embedded I2P router (and our published destination) alive
- * while the app is in use, so friends can reach you and in-flight messages
- * don't get dropped because Android suspended the process in the background.
- */
+/** Keeps the embedded I2P router alive only while a valid identity exists. */
 @AndroidEntryPoint
 class P2pForegroundService : Service() {
 
-    @Inject lateinit var p2pChatService: P2pChatService
+    @Inject lateinit var identityKeyManager: IdentityKeyManager
+    @Inject lateinit var p2pChatServiceProvider: Provider<P2pChatService>
+    @Inject lateinit var messageNotifierProvider: Provider<MessageNotifier>
     @Inject lateinit var settingsRepository: SettingsRepository
-    @Inject lateinit var messageNotifier: MessageNotifier
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var p2pChatService: P2pChatService? = null
 
     override fun onCreate() {
         super.onCreate()
+        // Providers are intentional: field-injecting the service/notifier directly would
+        // open the DB and protocol store before this identity gate could run.
+        if (!identityKeyManager.hasIdentity) {
+            stopSelf()
+            return
+        }
+        val p2p = p2pChatServiceProvider.get().also { p2pChatService = it }
+        val notifier = messageNotifierProvider.get()
         createChannelIfNeeded()
         startForeground(NOTIFICATION_ID, buildNotification())
-        scheduleRetryWakeWorker()
-        messageNotifier.start(scope, p2pChatService)
-        // React to the "Být dosažitelný" toggle live, not just at service start: turning it off
-        // should actually stop I2P and shut this service down instead of leaving an idle
-        // foreground service running for nothing.
+        notifier.start(scope, p2p)
+        // React to the reachability toggle live; turning it off also stops I2P.
         scope.launch {
             settingsRepository.settings.map { it.discoverable }.distinctUntilChanged().collect { discoverable ->
                 if (discoverable) {
-                    p2pChatService.start()
+                    scheduleRetryWakeWorker()
+                    p2p.start()
                 } else {
-                    p2pChatService.stop()
+                    WorkManager.getInstance(applicationContext).cancelUniqueWork(RETRY_WORK_NAME)
+                    p2p.stop()
                     stopSelf()
                 }
             }
@@ -69,10 +76,11 @@ class P2pForegroundService : Service() {
             .enqueueUniquePeriodicWork(RETRY_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
+        if (p2pChatService == null) START_NOT_STICKY else START_STICKY
 
     override fun onDestroy() {
-        p2pChatService.stop()
+        p2pChatService?.stop()
         scope.cancel()
         super.onDestroy()
     }
@@ -81,9 +89,9 @@ class P2pForegroundService : Service() {
 
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Hertz Chat je online")
+            .setContentTitle("Gerin Chat je online")
             .setContentText("Naslouchá příchozím zprávám a žádostem o přátelství")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(cz.kuclab.hertzchat.R.drawable.ic_gerin_notification)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()

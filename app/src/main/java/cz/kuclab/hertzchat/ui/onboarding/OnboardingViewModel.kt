@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
+import cz.kuclab.hertzchat.crypto.IdentityStatus
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.locale.LANGUAGE_SYSTEM
 import cz.kuclab.hertzchat.locale.LocalePrefs
@@ -21,6 +22,8 @@ data class OnboardingState(
     val acceptedTerms: Boolean = false,
     val creating: Boolean = false,
     val languageCode: String = LANGUAGE_SYSTEM,
+    val identityStatus: IdentityStatus? = null,
+    val creationError: String? = null,
 )
 
 @HiltViewModel
@@ -35,6 +38,10 @@ class OnboardingViewModel @Inject constructor(
 
     init {
         _state.value = _state.value.copy(languageCode = LocalePrefs.getLanguageCode(context) ?: LANGUAGE_SYSTEM)
+        viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) { identityKeyManager.identityStatus() }
+            _state.value = _state.value.copy(identityStatus = status)
+        }
     }
 
     fun onNicknameChange(value: String) {
@@ -52,15 +59,23 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setLanguageCode(code) }
     }
 
-    fun createIdentity(onFinished: () -> Unit) {
-        if (_state.value.creating) return
-        _state.value = _state.value.copy(creating = true)
+    fun createIdentity() {
+        if (_state.value.creating || _state.value.identityStatus != IdentityStatus.MISSING) return
+        _state.value = _state.value.copy(creating = true, creationError = null)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                identityKeyManager.ensureIdentityAndPreKeys(_state.value.nickname)
+            try {
+                withContext(Dispatchers.IO) {
+                    identityKeyManager.createIdentityAndPreKeys(_state.value.nickname)
+                }
+                _state.value = _state.value.copy(creating = false, identityStatus = IdentityStatus.READY)
+            } catch (error: Exception) {
+                val status = withContext(Dispatchers.IO) { identityKeyManager.identityStatus() }
+                _state.value = _state.value.copy(
+                    creating = false,
+                    identityStatus = status,
+                    creationError = error.message ?: "Identitu se nepodařilo vytvořit. Zkus to znovu.",
+                )
             }
-            _state.value = _state.value.copy(creating = false)
-            onFinished()
         }
     }
 }

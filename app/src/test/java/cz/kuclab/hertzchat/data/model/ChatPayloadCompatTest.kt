@@ -93,4 +93,21 @@ class ChatPayloadCompatTest {
         assertNull(oldPeer.senderAvatarHash)
         assertNull(oldPeer.callId)
     }
+
+    @Test
+    fun `batch fields round-trip and default for old peers`() {
+        val batch = ChatPayload(
+            "b1", 42L, PayloadKind.IMAGE,
+            batchId = "batch-1", batchIndex = 2, batchTotal = 4,
+        )
+        val decoded = json.decodeFromString(ChatPayload.serializer(), json.encodeToString(ChatPayload.serializer(), batch))
+        assertEquals("batch-1", decoded.batchId)
+        assertEquals(2, decoded.batchIndex)
+        assertEquals(4, decoded.batchTotal)
+
+        val oldPeer = json.decodeFromString(ChatPayload.serializer(), """{"messageId":"m9","sentAt":1,"kind":"IMAGE"}""")
+        assertNull(oldPeer.batchId)
+        assertEquals(0, oldPeer.batchIndex)
+        assertEquals(1, oldPeer.batchTotal)
+    }
 }

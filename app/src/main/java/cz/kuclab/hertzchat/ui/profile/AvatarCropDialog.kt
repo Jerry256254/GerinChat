@@ -1,7 +1,6 @@
 package cz.kuclab.hertzchat.ui.profile
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,12 +11,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,15 +31,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cz.kuclab.hertzchat.media.ImageEditor
 import cz.kuclab.hertzchat.ui.chat.PhotoSource
+import cz.kuclab.hertzchat.ui.chat.decodeBoundedBitmap
+import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
-import cz.kuclab.hertzchat.ui.common.GlassSurface
-import cz.kuclab.hertzchat.ui.theme.HertzShapes
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
+import cz.kuclab.hertzchat.ui.theme.HertzScrim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -63,12 +60,12 @@ fun AvatarCropDialog(source: PhotoSource, onCancel: () -> Unit, onConfirm: (Byte
     }
 
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        Box(modifier = Modifier.fillMaxSize().background(HertzScrim)) {
             val bmp = bitmap
             if (bmp == null) {
                 Text(
                     "Načítání…",
-                    color = Color.White,
+                    color = HertzOnScrim,
                     modifier = Modifier.align(Alignment.Center),
                 )
             } else {
@@ -76,28 +73,12 @@ fun AvatarCropDialog(source: PhotoSource, onCancel: () -> Unit, onConfirm: (Byte
             }
             // Glass controls over the black surface - the app's chrome, not the
             // editor's plain icon row.
-            Row(
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Zrušit",
-                    onClick = onCancel,
-                )
-                GlassSurface(
-                    shape = HertzShapes.Pill,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                ) {
-                    Text(
-                        "Profilová fotka",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.align(Alignment.Center).padding(vertical = 11.dp, horizontal = 16.dp),
-                    )
-                }
-            }
+            ExternalChromeBar(
+                title = "Profilová fotka",
+                onBack = onCancel,
+                backContentDescription = "Zrušit",
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
     }
 }
@@ -157,14 +138,14 @@ private fun AvatarCropArea(bitmap: Bitmap, onConfirm: (ByteArray) -> Unit) {
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                     },
                 ) {
-                    drawRect(Color.Black.copy(alpha = 0.55f))
+                    drawRect(HertzScrim.copy(alpha = 0.55f))
                     drawCircle(
                         color = Color.Transparent,
                         radius = cropPx / 2f,
                         blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
                     )
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = HertzOnScrim.copy(alpha = 0.8f),
                         radius = cropPx / 2f,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f * density.density),
                     )
@@ -173,7 +154,7 @@ private fun AvatarCropArea(bitmap: Bitmap, onConfirm: (ByteArray) -> Unit) {
             Text(
                 "Přibliž a posuň fotku do kruhu",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f),
+                color = HertzOnScrim.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = 20.dp),
             )
             Row(
@@ -181,7 +162,7 @@ private fun AvatarCropArea(bitmap: Bitmap, onConfirm: (ByteArray) -> Unit) {
                 modifier = Modifier.padding(top = 16.dp),
             ) {
                 GlassCircleButton(
-                    icon = Icons.Filled.Check,
+                    icon = HertzIcons.Check,
                     contentDescription = "Použít fotku",
                     onClick = {
                         val rect = cropRect(bitmap, cropPx, zoom, offsetX, offsetY)
@@ -217,19 +198,9 @@ private fun cropRect(bitmap: Bitmap, cropPx: Float, zoom: Float, offsetX: Float,
     )
 }
 
-private fun decodeAvatarBitmap(context: android.content.Context, source: PhotoSource): Bitmap? {
-    val bytes = when (source) {
-        is PhotoSource.UriSource -> runCatching {
-            context.contentResolver.openInputStream(source.uri)?.use { it.readBytes() }
-        }.getOrNull() ?: return null
-        is PhotoSource.BytesSource -> source.bytes
-    }
-    if (bytes.isEmpty()) return null
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    // The crop math runs on this decode - cap it so a 48MP photo doesn't eat RAM.
-    var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1024) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()
-}
+/**
+ * The crop math runs on this decode - cap it so a 48MP photo doesn't eat RAM.
+ * Shared with the photo editor; runs on the caller's thread (Dispatchers.IO here).
+ */
+private fun decodeAvatarBitmap(context: android.content.Context, source: PhotoSource): Bitmap? =
+    decodeBoundedBitmap(context, source, maxSidePx = 1024)

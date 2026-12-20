@@ -1,22 +1,19 @@
 package cz.kuclab.hertzchat.ui.common
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.data.model.PayloadKind
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.io.File
 
@@ -53,11 +51,10 @@ fun PendingAttachmentsTray(
     ) {
         items(attachments.size, key = { attachments[it].file.absolutePath }) { index ->
             val attachment = attachments[index]
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(HertzShapes.Media)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            GlassSurface(
+                modifier = Modifier.size(72.dp),
+                shape = HertzShapes.Media,
+                shadowElevation = 0.dp,
             ) {
                 when (attachment.kind) {
                     PayloadKind.IMAGE -> AsyncImage(
@@ -79,7 +76,7 @@ fun PendingAttachmentsTray(
                 }
                 if (attachment.kind == PayloadKind.VIDEO) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Icon(HertzIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
                 if (attachment.kind != PayloadKind.IMAGE) {
@@ -91,15 +88,33 @@ fun PendingAttachmentsTray(
                         maxLines = 1,
                     )
                 }
-                IconButton(
-                    onClick = { onRemove(attachment) },
-                    modifier = Modifier.align(Alignment.TopEnd).size(24.dp),
+                // Semantic 48dp hit box around the small badge: the touch target
+                // grows, the visual stays compact so the thumbnail stays readable.
+                // Glass press tint instead of the gone-app-wide ripple.
+                val removeInteraction = remember { MutableInteractionSource() }
+                val removePress = glassPressAlpha(removeInteraction)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(48.dp)
+                        .glassClickable(
+                            interactionSource = removeInteraction,
+                            onClick = { onRemove(attachment) },
+                        ),
                 ) {
                     Box(
-                        modifier = Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(20.dp)
+                            .clip(HertzShapes.Pill)
+                            .background(MaterialTheme.colorScheme.error)
+                            .background(
+                                HertzGlass.contentOnGlass().copy(alpha = 0.15f * removePress),
+                                HertzShapes.Pill,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Odebrat přílohu", tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(14.dp))
+                        Icon(HertzIcons.Close, contentDescription = "Odebrat přílohu", tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(14.dp))
                     }
                 }
             }

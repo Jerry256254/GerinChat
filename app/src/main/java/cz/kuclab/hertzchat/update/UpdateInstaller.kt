@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * In-app updates: downloads the release APK straight into the app's cache and
  * hands it to the system installer - no browser, no GitHub visit. Android
  * still shows its own install confirmation screen (sideloaded updates can't
- * skip the user's tap), and enabling "install unknown apps" for Hertz Chat is
+ * skip the user's tap), and enabling "install unknown apps" for Gerin Chat is
  * a one-time system toggle the flow below walks the user to.
  */
 object UpdateInstaller {
@@ -43,7 +43,7 @@ object UpdateInstaller {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
-            connection.setRequestProperty("User-Agent", "HertzChat-Android")
+            connection.setRequestProperty("User-Agent", "GerinChat-Android")
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                     error("Server odpověděl kódem ${connection.responseCode}")
@@ -61,7 +61,7 @@ object UpdateInstaller {
                             received += read
                             if (total > 0) {
                                 val progress = (received.toFloat() / total).coerceIn(0f, 1f)
-                                // A 233MB download emits thousands of chunks - only
+                                // A large download emits thousands of chunks - only
                                 // push progress uphill in visible steps.
                                 if (progress - lastEmitted >= 0.005f || progress >= 1f) {
                                     lastEmitted = progress

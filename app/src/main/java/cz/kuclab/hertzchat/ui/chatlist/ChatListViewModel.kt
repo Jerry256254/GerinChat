@@ -6,7 +6,11 @@ import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.db.GroupDao
 import cz.kuclab.hertzchat.data.db.MessageDao
+import cz.kuclab.hertzchat.data.db.MessageEntity
+import cz.kuclab.hertzchat.data.db.MessageType
+import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.ThreadReadStateDao
+import cz.kuclab.hertzchat.data.db.groupLogicalMessages
 import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.media.MediaStorage
@@ -58,7 +62,13 @@ class ChatListViewModel @Inject constructor(
         .map { mediaStorage.selfAvatarFile().takeIf { it.exists() }?.absolutePath }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), mediaStorage.selfAvatarFile().takeIf { it.exists() }?.absolutePath)
 
-    val incomingRequests = p2pChatService.incomingRequests
+    val incomingRequests = combine(
+        p2pChatService.incomingRequests,
+        contactDao.observeContacts(),
+    ) { requests, contacts ->
+        val contactIds = contacts.mapTo(hashSetOf()) { it.contactId }
+        requests.filterNot { it.contactId in contactIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun respond(request: IncomingFriendRequest, accept: Boolean) {
         p2pChatService.respondFriendRequest(request, accept)
@@ -73,13 +83,12 @@ class ChatListViewModel @Inject constructor(
         val seenByThread = readStates.associate { it.threadId to it.lastSeenAt }
         val unreadByThread = recent
             .filter { !it.fromMe && (seenByThread[it.contactId] ?: 0L) < it.timestamp }
-            .groupingBy { it.contactId }
-            .eachCount()
-        // Newest message per thread, straight from the observed recent list - no
-        // per-row queries, and outgoing sends refresh the preview the same way
-        // incoming ones do.
+            .groupBy { it.contactId }
+            .mapValues { (_, messages) -> messages.map { it.batchId ?: it.messageId }.distinct().size }
+        // Newest logical message per thread. Batch items share one preview and one
+        // position in the list instead of pushing each other through the row.
         val lastByThread = recent.groupBy { it.contactId }
-            .mapValues { (_, messages) -> messages.maxByOrNull { it.timestamp } }
+            .mapValues { (_, messages) -> groupLogicalMessages(messages).maxByOrNull { it.newest.timestamp } }
 
         val myContactId = identityKeyManager.contactId()
         val selfAvatarPath = mediaStorage.selfAvatarFile().takeIf { it.exists() }?.absolutePath
@@ -94,8 +103,8 @@ class ChatListViewModel @Inject constructor(
                 avatarPath = if (isSelf) selfAvatarPath else contact.avatarPath,
                 pinned = contact.pinned,
                 pinOrder = contact.pinOrder,
-                lastMessagePreview = last?.let { previewFor(it) },
-                lastMessageAt = last?.timestamp,
+                lastMessagePreview = last?.let { previewForLogicalGroup(it) },
+                lastMessageAt = last?.newest?.timestamp,
                 isSelf = isSelf,
                 unreadCount = unreadByThread[contact.contactId] ?: 0,
             )
@@ -109,8 +118,8 @@ class ChatListViewModel @Inject constructor(
                 avatarPath = null,
                 pinned = group.pinned,
                 pinOrder = group.pinOrder,
-                lastMessagePreview = last?.let { previewFor(it) },
-                lastMessageAt = last?.timestamp,
+                lastMessagePreview = last?.let { previewForLogicalGroup(it) },
+                lastMessageAt = last?.newest?.timestamp,
                 kind = ChatListItemKind.GROUP,
                 unreadCount = unreadByThread[group.groupId] ?: 0,
             )
@@ -119,7 +128,7 @@ class ChatListViewModel @Inject constructor(
         // Pinned first (in hand-set order), then most-recently-active (incoming or
         // outgoing alike) - a new message always floats its thread to the top,
         // just under pinned rows.
-        // (The Hertz Agent lives in its own button above "Nový chat", not as a row.)
+        // (Gerin lives in its own button above "Nový chat", not as a row.)
         sortChatListItems(contactItems + groupItems)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -177,10 +186,32 @@ internal fun previewFor(message: cz.kuclab.hertzchat.data.db.MessageEntity): Str
     return if (message.fromMe) "Ty: $body" else body
 }
 
+internal fun previewForLogicalGroup(group: LogicalMessageGroup): String {
+    val latest = group.newest
+    if (group.items.size == 1) return previewFor(latest)
+    val text = group.items
+        .filter { it.type == MessageType.TEXT && !it.text.isNullOrBlank() }
+        .joinToString(" ") { it.text.orEmpty().lines().firstOrNull().orEmpty() }
+        .takeIf { it.isNotBlank() }
+    val attachments = group.items.count { it.type != MessageType.TEXT }
+    val body = when {
+        text != null && attachments > 0 -> "$text (+$attachments)"
+        text != null -> text
+        attachments > 1 && group.items.all { it.type == MessageType.IMAGE } -> "Fotky ($attachments)"
+        attachments > 1 -> "Přílohy ($attachments)"
+        else -> return previewFor(latest)
+    }
+    return if (latest.fromMe) "Ty: $body" else body
+}
+
 /**
  * Chat-list order, extracted pure so the contract stays pinned by [ChatListSortTest]:
  * pinned rows first in hand-set [ChatListItem.pinOrder], then most-recently-active.
  */
+internal fun incomingRequestRowKey(contactId: String): String = "request:$contactId"
+
+internal fun chatListRowKey(item: ChatListItem): String = "${item.kind.name}:${item.contactId}"
+
 internal fun sortChatListItems(items: List<ChatListItem>): List<ChatListItem> =
     items.sortedWith(
         compareByDescending<ChatListItem> { it.pinned }

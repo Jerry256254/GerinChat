@@ -2,6 +2,7 @@ package cz.kuclab.hertzchat.data.db
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -51,7 +52,16 @@ data class GroupMemberEntity(
     val nickname: String,
 )
 
-@Entity(tableName = "messages")
+@Entity(
+    tableName = "messages",
+    indices = [
+        // Names are explicit so they line up byte-for-byte with the CREATE INDEX
+        // statements in MIGRATION_14_15 / MIGRATION_15_16 - Room validates the
+        // opened database against these declarations and a name mismatch fails.
+        Index(value = ["batchId"], name = "index_messages_batchId"),
+        Index(value = ["contactId", "timestamp", "seq"], name = "index_messages_contactId_timestamp_seq"),
+    ],
+)
 data class MessageEntity(
     @PrimaryKey val messageId: String,
     /** For a 1:1 chat this is the contact's id; for a group chat this is the group's id - both are just "which thread does this belong to". */
@@ -74,6 +84,10 @@ data class MessageEntity(
     val fromAssistant: Boolean = false,
     /** Comma-separated contactIds that got @mentioned in this message, for notification purposes. */
     val mentionedContactIds: String? = null,
+    /** Optional logical batch shared by text and all its attachments; null for ordinary single messages. */
+    val batchId: String? = null,
+    val batchIndex: Int = 0,
+    val batchTotal: Int = 1,
 )
 
 @Dao
@@ -161,6 +175,16 @@ interface GroupMemberDao {
 interface MessageDao {
     @Query("SELECT * FROM messages WHERE contactId = :threadId ORDER BY timestamp ASC, seq ASC")
     fun observeMessages(threadId: String): Flow<List<MessageEntity>>
+
+    /**
+     * Newest message timestamp in one thread, or null while the thread is empty.
+     * A cheap watermark flow: collectors that only need to know "something new
+     * arrived" (e.g. advancing the read marker) can watch this single value
+     * instead of collecting the full message list. Backed by the composite
+     * (contactId, timestamp, seq) index from MIGRATION_15_16.
+     */
+    @Query("SELECT MAX(timestamp) FROM messages WHERE contactId = :threadId")
+    fun observeNewestTimestamp(threadId: String): Flow<Long?>
 
     @Query("SELECT * FROM messages WHERE messageId = :id")
     suspend fun find(id: String): MessageEntity?

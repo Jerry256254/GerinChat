@@ -62,7 +62,7 @@ object CrashReporter {
         val stack = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         val when_ = SimpleDateFormat("d. M. yyyy HH:mm:ss", Locale.getDefault()).format(Date())
         val report = buildString {
-            appendLine("Hertz Chat ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Gerin Chat ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Vlákno: ${thread.name}")
             appendLine(when_)

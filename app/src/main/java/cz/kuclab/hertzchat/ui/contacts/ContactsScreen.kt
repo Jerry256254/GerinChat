@@ -4,17 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,36 +18,25 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,25 +46,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.ui.common.AppCard
+import cz.kuclab.hertzchat.ui.common.AtomSpinner
+import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
+import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
+import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
-import cz.kuclab.hertzchat.ui.common.GlassDialogTheme
+import cz.kuclab.hertzchat.ui.common.GlassPillButton
+import cz.kuclab.hertzchat.ui.common.GlassSurface
+import cz.kuclab.hertzchat.ui.common.GlassTextButton
+import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
-import cz.kuclab.hertzchat.ui.common.WindowBlurBehind
+import cz.kuclab.hertzchat.ui.common.HertzTextField
+import cz.kuclab.hertzchat.ui.migration.QrCodeScannerAnalyzer
+import cz.kuclab.hertzchat.ui.migration.qrAnalysisResolutionSelector
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
+import cz.kuclab.hertzchat.ui.theme.HertzScrim
+import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
-import cz.kuclab.hertzchat.ui.migration.QrCodeScannerAnalyzer
-import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
@@ -91,6 +87,7 @@ fun ContactsScreen(
 ) {
     val addError by viewModel.addError.collectAsState()
     val addSuccess by viewModel.addSuccess.collectAsState()
+    val addInfo by viewModel.addInfo.collectAsState()
     val addSending by viewModel.addSending.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
     val blocked by viewModel.blockedContacts.collectAsState()
@@ -110,12 +107,20 @@ fun ContactsScreen(
             viewModel.clearAddSuccess()
         }
     }
+    LaunchedEffect(addInfo) {
+        if (addInfo != null) {
+            delay(3500)
+            viewModel.clearAddInfo()
+        }
+    }
 
     val hazeState = remember { HazeState() }
     Scaffold { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
+        GlassAmbientBackground()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle()),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 92.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -124,32 +129,42 @@ fun ContactsScreen(
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text("Přidat kontakt", fontWeight = FontWeight.SemiBold)
                         androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(top = 8.dp))
-                        OutlinedButton(onClick = { scannerOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("  Naskenovat QR kód přítele")
-                        }
-                        OutlinedTextField(
+                        GlassPillButton(
+                            text = "Naskenovat QR kód přítele",
+                            icon = Icons.Filled.QrCodeScanner,
+                            filled = false,
+                            onClick = { scannerOpen = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        HertzTextField(
                             value = pastedId,
                             onValueChange = { pastedId = it },
-                            label = { Text("nebo sem vlož jeho Hertz ID") },
+                            label = { Text("nebo sem vlož jeho Gerin ID") },
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         )
-                        Button(
+                        GlassPillButton(
+                            text = "Odeslat žádost o přátelství",
                             onClick = { viewModel.addByHertzId(pastedId); pastedId = "" },
                             enabled = pastedId.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        ) { Text("Odeslat žádost o přátelství") }
+                        )
 
                         if (addSending) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 18.dp)
                                 Text("  Odesílá se žádost…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (addSuccess) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                                 Text("  Žádost odeslána", color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        addInfo?.let {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text("  $it", color = HertzGlass.accentText())
                             }
                         }
                         addError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
@@ -161,7 +176,7 @@ fun ContactsScreen(
                 AppCard {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text("Moje kontakty", fontWeight = FontWeight.SemiBold)
-                        OutlinedTextField(
+                        HertzTextField(
                             value = contactSearch,
                             onValueChange = { contactSearch = it },
                             label = { Text("Hledat kontakt") },
@@ -176,58 +191,44 @@ fun ContactsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 12.dp),
                             )
-                        } else {
-                            visibleContacts.forEach { contact ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenChat(contact.contactId) }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (contact.avatarPath != null) {
-                                            AsyncImage(
-                                                model = java.io.File(contact.avatarPath),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.size(44.dp).clip(CircleShape),
-                                            )
-                                        } else {
-                                            Text(
-                                                contact.nickname.take(1).uppercase(),
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        contact.nickname,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(start = 12.dp),
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
 
+            // One lazy item per contact (stable key) instead of a forEach inside a
+            // single list item - long lists no longer compose all rows at once.
+            items(visibleContacts, key = { it.contactId }) { contact ->
+                AppCard(onClick = { onOpenChat(contact.contactId) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassAvatar(
+                            nickname = contact.nickname,
+                            avatarPath = contact.avatarPath,
+                            size = 44.dp,
+                        )
+                        Text(
+                            contact.nickname,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                }
+            }
+
             item {
-                OutlinedButton(
+                GlassPillButton(
+                    text = "Vytvořit skupinu",
+                    icon = Icons.Filled.Groups,
+                    filled = false,
                     onClick = { createGroupOpen = true },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("  Vytvořit skupinu")
-                }
+                )
                 if (contacts.isEmpty()) {
                     Text(
                         "Můžeš vytvořit i skupinu jen pro sebe - členy přidáš později.",
@@ -241,25 +242,32 @@ fun ContactsScreen(
 
             if (blocked.isNotEmpty()) {
                 item {
+                    Text(
+                        "Blokované kontakty",
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    )
+                }
+                items(blocked, key = { it.contactId }) { contact ->
                     AppCard {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            Text("Blokované kontakty", fontWeight = FontWeight.SemiBold)
-                            blocked.forEachIndexed { index, contact ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(contact.nickname)
-                                    TextButton(onClick = { viewModel.unblock(contact.contactId) }) { Text("Odblokovat") }
-                                }
-                                if (index != blocked.lastIndex) HorizontalDivider()
-                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(contact.nickname, modifier = Modifier.weight(1f))
+                            GlassTextButton(
+                                text = "Odblokovat",
+                                onClick = { viewModel.unblock(contact.contactId) },
+                            )
                         }
                     }
                 }
             }
 
+        }
         }
         GlassBar(title = "Kontakty", hazeState = hazeState, onBack = onBack, modifier = Modifier.align(Alignment.TopCenter))
         }
@@ -291,6 +299,31 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> hasPermission = granted }
     var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
     var torchOn by remember { mutableStateOf(false) }
+    // The analyzer executor is remembered (not created inside the AndroidView
+    // factory) so it can be shut down when the dialog leaves composition -
+    // otherwise every scan session leaked a thread and kept the camera bound.
+    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analyzer = remember {
+        ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setResolutionSelector(qrAnalysisResolutionSelector())
+            .build()
+            .also { it.setAnalyzer(analyzerExecutor, QrCodeScannerAnalyzer { text -> onScanned(text) }) }
+    }
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var disposed by remember(analyzer, analyzerExecutor) { mutableStateOf(false) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(analyzer, analyzerExecutor) {
+        disposed = false
+        onDispose {
+            // The future can complete after disposal; its listener checks this flag
+            // before binding so a closed scanner cannot resurrect the camera.
+            disposed = true
+            runCatching { cameraProvider?.unbindAll() }
+            runCatching { analyzer.clearAnalyzer() }
+            analyzerExecutor.shutdown()
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -299,24 +332,16 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(androidx.compose.ui.graphics.Color.Black)
+                .background(HertzScrim)
                 .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Zavřít", tint = androidx.compose.ui.graphics.Color.White)
-                }
-                Text(
-                    "Naskenovat QR kód",
-                    color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            ExternalChromeBar(
+                title = "Naskenovat QR kód",
+                onBack = onDismiss,
+                backContentDescription = "Zavřít",
+                backIcon = HertzIcons.Close,
+            )
             if (!hasPermission) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -332,13 +357,14 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                     Text(
                         "Pro naskenování QR kódu potřebujeme přístup k fotoaparátu",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = androidx.compose.ui.graphics.Color.White,
+                        color = HertzOnScrim,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(top = 16.dp, bottom = 20.dp),
                     )
-                    Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                        Text("Povolit fotoaparát")
-                    }
+                    GlassPillButton(
+                        text = "Povolit fotoaparát",
+                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    )
                 }
             } else {
                 Box(
@@ -352,58 +378,51 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             val previewView = PreviewView(ctx)
-                            val executor = Executors.newSingleThreadExecutor()
-                            // CameraX analyses at 640x480 unless told otherwise, and that is
-                            // not enough for this code: a Hertz ID is a ~670-character payload,
-                            // so the QR runs to well over a hundred modules per side. Held at a
-                            // comfortable distance it covers maybe half the frame, leaving
-                            // roughly two pixels per module - under what a decoder can resolve.
-                            // At 1280x720 the same code lands at four to five pixels per module.
-                            val analyzer = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .setResolutionSelector(
-                                    ResolutionSelector.Builder()
-                                        .setResolutionStrategy(
-                                            ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
-                                        )
-                                        .build(),
-                                )
-                                .build()
-                            analyzer.setAnalyzer(executor, QrCodeScannerAnalyzer { text -> onScanned(text) })
                             val providerFuture = ProcessCameraProvider.getInstance(ctx)
                             providerFuture.addListener({
-                                val provider = providerFuture.get()
-                                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                                provider.unbindAll()
-                                camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyzer)
+                                if (!disposed) {
+                                    runCatching {
+                                        val provider = providerFuture.get()
+                                        cameraProvider = provider
+                                        val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                                        provider.unbindAll()
+                                        camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyzer)
+                                    }.onFailure {
+                                        if (!disposed) cameraError = "Fotoaparát se nepodařilo spustit. Zavři skener a zkus to znovu."
+                                    }
+                                }
                             }, ContextCompat.getMainExecutor(ctx))
                             previewView
                         },
                     )
                     ViewfinderOverlay(modifier = Modifier.fillMaxSize())
                 }
+                cameraError?.let {
+                    Text(
+                        it,
+                        color = HertzGlass.accentText(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                    )
+                }
                 Text(
-                    "Namiř na Hertz ID QR kód přítele",
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                    "Namiř na Gerin ID QR kód přítele",
+                    color = HertzOnScrim.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 32.dp),
                 )
                 if (camera?.cameraInfo?.hasFlashUnit() == true) {
-                    FilledTonalButton(
+                    GlassPillButton(
+                        text = if (torchOn) "Zhasnout světlo" else "Rozsvítit světlo",
+                        icon = if (torchOn) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
                         onClick = {
                             torchOn = !torchOn
                             camera?.cameraControl?.enableTorch(torchOn)
                         },
                         modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-                    ) {
-                        Icon(
-                            if (torchOn) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(if (torchOn) "  Zhasnout světlo" else "  Rozsvítit světlo")
-                    }
+                    )
                 } else {
                     androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = 16.dp))
                 }
@@ -421,26 +440,26 @@ private fun ViewfinderOverlay(modifier: Modifier = Modifier) {
         val top = (size.height - side) / 2f
         val arm = side * 0.14f
         val stroke = 5.dp.toPx()
-        val color = androidx.compose.ui.graphics.Color.White
+        val color = HertzOnScrim
         val round = 8.dp.toPx()
         // Dim everything outside the frame so the eye goes to the code.
         drawRect(
-            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            HertzScrim.copy(alpha = 0.45f),
             topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
             size = androidx.compose.ui.geometry.Size(size.width, top),
         )
         drawRect(
-            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            HertzScrim.copy(alpha = 0.45f),
             topLeft = androidx.compose.ui.geometry.Offset(0f, top + side),
             size = androidx.compose.ui.geometry.Size(size.width, size.height - top - side),
         )
         drawRect(
-            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            HertzScrim.copy(alpha = 0.45f),
             topLeft = androidx.compose.ui.geometry.Offset(0f, top),
             size = androidx.compose.ui.geometry.Size(left, side),
         )
         drawRect(
-            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            HertzScrim.copy(alpha = 0.45f),
             topLeft = androidx.compose.ui.geometry.Offset(left + side, top),
             size = androidx.compose.ui.geometry.Size(size.width - left - side, side),
         )
@@ -464,13 +483,12 @@ private fun CreateGroupDialog(
     var name by remember { mutableStateOf("") }
     val selected = remember { mutableStateOf(setOf<String>()) }
 
-    GlassDialogTheme {
-    AlertDialog(
+    HertzAlertDialog(
         onDismissRequest = onDismiss,
-        title = { WindowBlurBehind(); Text("Vytvořit skupinu") },
+        title = { Text("Vytvořit skupinu") },
         text = {
             Column {
-                OutlinedTextField(
+                HertzTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Název skupiny") },
@@ -482,33 +500,41 @@ private fun CreateGroupDialog(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
-                contacts.forEach { contact ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
+                // Height-bounded lazy list: the dialog stays small and scrolls
+                // the members instead of growing past the screen with many contacts.
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                    items(contacts, key = { it.contactId }) { contact ->
+                        GlassSurface(
+                            onClick = {
                                 selected.value = if (contact.contactId in selected.value) {
                                     selected.value - contact.contactId
                                 } else {
                                     selected.value + contact.contactId
                                 }
+                            },
+                            shape = HertzShapes.Small,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = contact.contactId in selected.value, onCheckedChange = null)
+                                Text(contact.nickname, modifier = Modifier.padding(start = 4.dp))
                             }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = contact.contactId in selected.value, onCheckedChange = null)
-                        Text(contact.nickname, modifier = Modifier.padding(start = 4.dp))
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            GlassTextButton(
+                text = "Vytvořit",
                 onClick = { onCreate(name, selected.value.toList()) },
                 enabled = name.isNotBlank(),
-            ) { Text("Vytvořit") }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
+        dismissButton = { GlassTextButton(text = "Zrušit", onClick = onDismiss) },
     )
-    }
 }

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,13 +12,16 @@ plugins {
 android {
     namespace = "cz.kuclab.hertzchat"
     compileSdk = 34
+    // Pin the side-by-side NDK so AGP can find llvm-strip for every ABI.
+    // Without this, stripDebugSymbols silently packages unstripped JNI libs.
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "cz.kuclab.hertzchat"
+        applicationId = "cz.kuclab.gerinchat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 50
-        versionName = "0.43.0"
+        versionCode = 51
+        versionName = "0.44.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -30,17 +35,46 @@ android {
 
     // Deliberately NOT split per-ABI: picking the wrong one of several
     // per-architecture APKs from a release page is confusing, and installing
-    // a mismatched one means its native libs (WebRTC/libsignal/SQLCipher)
+    // a mismatched one means its native libs (I2P/libsignal/SQLCipher)
     // are simply missing, which crashes the app immediately on launch. One
     // universal APK that works on every device is worth the larger download.
     val releaseKeystorePath = file("../keystore/hertzchat-release.jks")
+    val localProperties = Properties().apply {
+        val propertiesFile = rootProject.file("local.properties")
+        if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
+    }
+    // Never commit signing secrets. Prefer HERTZ_KEYSTORE_PASSWORD in the
+    // environment or Gradle properties; local.properties is gitignored too.
+    val releaseKeystorePassword = providers.environmentVariable("HERTZ_KEYSTORE_PASSWORD").orNull
+        ?: providers.gradleProperty("HERTZ_KEYSTORE_PASSWORD").orNull
+        ?: localProperties.getProperty("hertz.keystore.password")
     signingConfigs {
-        if (releaseKeystorePath.exists()) {
+        if (releaseKeystorePath.exists() && !releaseKeystorePassword.isNullOrBlank()) {
             create("release") {
                 storeFile = releaseKeystorePath
-                storePassword = "hertzchat123"
+                storePassword = releaseKeystorePassword
                 keyAlias = "hertzchat"
-                keyPassword = "hertzchat123"
+                keyPassword = releaseKeystorePassword
+            }
+        }
+    }
+
+    // Debug/test builds must work without signing secrets, but a release task
+    // must never produce a silently unsigned APK.
+    tasks.configureEach {
+        val releasePackaging = name.equals("assembleRelease", ignoreCase = true) ||
+            name.equals("bundleRelease", ignoreCase = true) ||
+            name.equals("installRelease", ignoreCase = true) ||
+            (name.startsWith("package") && name.contains("Release", ignoreCase = true))
+        if (releasePackaging) {
+            doFirst {
+                require(releaseKeystorePath.exists()) {
+                    "Release keystore is missing: ${releaseKeystorePath.absolutePath}"
+                }
+                require(!releaseKeystorePassword.isNullOrBlank()) {
+                    "Set HERTZ_KEYSTORE_PASSWORD (environment/Gradle property) or " +
+                        "hertz.keystore.password in the gitignored local.properties."
+                }
             }
         }
     }
@@ -50,7 +84,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (releaseKeystorePath.exists()) {
+            if (releaseKeystorePath.exists() && !releaseKeystorePassword.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -91,6 +125,21 @@ android {
             // only for the library's own test suite - it's dead weight
             // (tens of MB per ABI) in a shipped app and pulls in nothing we use.
             excludes += "**/libsignal_jni_testing.so"
+        }
+    }
+}
+
+// AGP can leave unreferenced local ZIP entries in an existing APK when native
+// inputs shrink (notably after llvm-strip). Those stale bytes are still downloaded
+// even though they are absent from the central directory. Every actual package
+// run therefore starts from a fresh generated APK; sources and signing keys are
+// never touched.
+tasks.matching { it.name == "packageDebug" || it.name == "packageRelease" }.configureEach {
+    val variant = name.removePrefix("package").lowercase()
+    val previousApk = layout.buildDirectory.file("outputs/apk/$variant/app-$variant.apk").get().asFile
+    doFirst {
+        check(!previousApk.exists() || previousApk.delete()) {
+            "Could not remove stale generated APK: ${previousApk.absolutePath}"
         }
     }
 }

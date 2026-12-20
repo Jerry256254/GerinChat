@@ -10,8 +10,8 @@ import cz.kuclab.hertzchat.data.db.PreKeyEntity
 import cz.kuclab.hertzchat.data.db.SignedPreKeyEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
-import java.security.SecureRandom
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.random.Random
 import org.signal.libsignal.protocol.IdentityKeyPair
@@ -31,21 +31,24 @@ private const val KEY_I2P_PRIVATE_KEY = "i2p_private_key"
 private const val KEY_I2P_DESTINATION = "i2p_destination"
 private const val KEY_DELETED_GROUPS = "deleted_group_ids"
 private const val KEY_PENDING_REQUESTS = "pending_friend_requests"
+private const val DATABASE_NAME = "hertzchat.db"
 
 private const val ONE_TIME_PREKEY_COUNT = 100
 private const val ONE_TIME_PREKEY_LOW_WATERMARK = 20
 
 /**
- * Owns the device-bound cryptographic identity: one long-term Ed/X25519
- * identity key pair, generated once on this device and never sent anywhere
- * in the clear. There is no phone number, e-mail or central account behind
- * it - the identity key itself *is* the account.
+ * Owns the device-bound cryptographic identity. Reads never mint a replacement:
+ * only explicit fresh onboarding may create one, and inconsistent state fails closed.
  */
 @Singleton
 class IdentityKeyManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val database: AppDatabase,
+    private val databaseProvider: Provider<AppDatabase>,
 ) {
+    private val database: AppDatabase by lazy { databaseProvider.get() }
+    private val identityLock = Any()
+    private val preKeyLock = Any()
+
     private val prefs by lazy {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -59,83 +62,164 @@ class IdentityKeyManager @Inject constructor(
         )
     }
 
+    @Volatile private var cachedIdentity: IdentityKeyPair? = null
+    @Volatile private var cachedRegistrationId: Int? = null
+    @Volatile private var cachedNickname: String? = null
+
     val hasIdentity: Boolean
-        get() = prefs.contains(KEY_IDENTITY_KEYPAIR)
+        get() = identityStatus() == IdentityStatus.READY
+
+    fun identityStatus(): IdentityStatus = synchronized(identityLock) {
+        runCatching { identityStatusLocked() }.getOrDefault(IdentityStatus.UNREADABLE)
+    }
+
+    /** Must be called with [identityLock] held. Never generates or repairs identity fields. */
+    private fun identityStatusLocked(): IdentityStatus {
+        // Import is fresh-only and creation is single-flight, so a verified process-local
+        // identity cannot be replaced behind our back. Restart always clears this cache.
+        if (cachedIdentity != null && cachedRegistrationId != null && cachedNickname != null) {
+            return IdentityStatus.READY
+        }
+        val stored = prefs.getString(KEY_IDENTITY_KEYPAIR, null)
+        val registration = prefs.getInt(KEY_REGISTRATION_ID, 0)
+        val storedNickname = prefs.getString(KEY_NICKNAME, null)
+        val decoded = stored?.let { value ->
+            runCatching { IdentityKeyPair(Base64.decode(value, Base64.NO_WRAP)) }.getOrNull()
+        }
+        if (decoded != null) cachedIdentity = decoded
+        val auxiliaryData = listOf(
+            KEY_I2P_PRIVATE_KEY,
+            KEY_I2P_DESTINATION,
+            KEY_DELETED_GROUPS,
+            KEY_PENDING_REQUESTS,
+        ).any { prefs.contains(it) }
+        val status = classifyIdentityState(
+            keyPresent = stored != null,
+            keyValid = decoded != null,
+            registrationId = registration,
+            nickname = storedNickname,
+            hasAuxiliaryData = auxiliaryData,
+            databaseExists = context.getDatabasePath(DATABASE_NAME).exists(),
+        )
+        if (status == IdentityStatus.READY) {
+            cachedRegistrationId = registration
+            cachedNickname = storedNickname
+        }
+        return status
+    }
+
+    /** Must be called with [identityLock] held. */
+    private fun requireReadyLocked() {
+        when (identityStatusLocked()) {
+            IdentityStatus.READY -> Unit
+            IdentityStatus.MISSING -> throw IdentityMissingException()
+            IdentityStatus.UNREADABLE -> throw IdentityUnreadableException()
+        }
+    }
 
     var nickname: String
-        get() = prefs.getString(KEY_NICKNAME, null) ?: generateAnonymousNickname()
-        set(value) = prefs.edit().putString(KEY_NICKNAME, value).apply()
-
-    private var cachedIdentity: IdentityKeyPair? = null
-
-    fun identityKeyPair(): IdentityKeyPair {
-        cachedIdentity?.let { return it }
-        val stored = prefs.getString(KEY_IDENTITY_KEYPAIR, null)
-        val pair = if (stored != null) {
-            IdentityKeyPair(Base64.decode(stored, Base64.NO_WRAP))
-        } else {
-            IdentityKeyPair.generate().also {
-                prefs.edit().putString(KEY_IDENTITY_KEYPAIR, Base64.encodeToString(it.serialize(), Base64.NO_WRAP)).apply()
+        get() = synchronized(identityLock) {
+            requireReadyLocked()
+            cachedNickname ?: throw IdentityUnreadableException("Nickname is missing")
+        }
+        set(value) {
+            val clean = value.trim()
+            require(clean.isNotBlank()) { "Nickname must not be blank" }
+            synchronized(identityLock) {
+                requireReadyLocked()
+                check(prefs.edit().putString(KEY_NICKNAME, clean).commit()) { "Could not persist nickname" }
+                cachedNickname = clean
             }
         }
-        cachedIdentity = pair
-        return pair
+
+    /** Read-only after provisioning. A missing key is an error, never a reason to generate another. */
+    fun identityKeyPair(): IdentityKeyPair = synchronized(identityLock) {
+        requireReadyLocked()
+        cachedIdentity ?: throw IdentityUnreadableException("Identity key is missing")
     }
 
-    fun registrationId(): Int {
-        if (prefs.contains(KEY_REGISTRATION_ID)) return prefs.getInt(KEY_REGISTRATION_ID, 0)
-        val id = Random.nextInt(1, 16384)
-        prefs.edit().putInt(KEY_REGISTRATION_ID, id).apply()
-        return id
+    fun registrationId(): Int = synchronized(identityLock) {
+        requireReadyLocked()
+        cachedRegistrationId ?: throw IdentityUnreadableException("Registration id is missing")
     }
 
-    /** Stable, shareable contact ID derived from the public identity key - this is what you show a friend so they can find/add you. */
+    /** Stable, shareable contact ID derived from the public identity key. */
     fun contactId(): String = contactIdFor(identityKeyPair().publicKey.serialize())
 
-    /** Opaque I2P destination keypair blob - empty until [I2pTransport][cz.kuclab.hertzchat.network.p2p.I2pTransport] first opens our destination, after which it's persisted so the address stays stable across restarts. */
     var i2pPrivateKey: String
-        get() = prefs.getString(KEY_I2P_PRIVATE_KEY, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_I2P_PRIVATE_KEY, value).apply()
+        get() = synchronized(identityLock) { prefs.getString(KEY_I2P_PRIVATE_KEY, "") ?: "" }
+        set(value) = synchronized(identityLock) {
+            requireReadyLocked()
+            check(prefs.edit().putString(KEY_I2P_PRIVATE_KEY, value).commit()) { "Could not persist I2P private key" }
+        }
 
     var i2pDestination: String
-        get() = prefs.getString(KEY_I2P_DESTINATION, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_I2P_DESTINATION, value).apply()
+        get() = synchronized(identityLock) { prefs.getString(KEY_I2P_DESTINATION, "") ?: "" }
+        set(value) = synchronized(identityLock) {
+            requireReadyLocked()
+            check(prefs.edit().putString(KEY_I2P_DESTINATION, value).commit()) { "Could not persist I2P destination" }
+        }
 
-    /**
-     * Ids of groups this device deleted as owner. Deletes are re-sent to anyone
-     * reaching us afterwards, so members offline at delete time still converge -
-     * without tombstones their rows would sit dead forever.
-     */
     var deletedGroupIds: Set<String>
-        get() = prefs.getStringSet(KEY_DELETED_GROUPS, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_DELETED_GROUPS, value.take(50).toSet()).apply()
+        get() = synchronized(identityLock) { prefs.getStringSet(KEY_DELETED_GROUPS, emptySet()) ?: emptySet() }
+        set(value) = synchronized(identityLock) {
+            check(prefs.edit().putStringSet(KEY_DELETED_GROUPS, value.take(50).toSet()).commit()) {
+                "Could not persist deleted group ids"
+            }
+        }
 
-    /**
-     * Friend requests we sent but that were never accepted, one entry per
-     * target: `<createdAtMs>
-     * <HertzId JSON>`. A request sent while the other side is offline may never
-     * land, so the retry sweep keeps re-sending these until they accept (or
-     * they expire).
-     */
     var pendingFriendRequests: Set<String>
-        get() = prefs.getStringSet(KEY_PENDING_REQUESTS, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_PENDING_REQUESTS, value.take(50).toSet()).apply()
+        get() = synchronized(identityLock) { prefs.getStringSet(KEY_PENDING_REQUESTS, emptySet()) ?: emptySet() }
+        set(value) = synchronized(identityLock) {
+            check(prefs.edit().putStringSet(KEY_PENDING_REQUESTS, value.take(50).toSet()).commit()) {
+                "Could not persist pending friend requests"
+            }
+        }
 
     fun contactIdFor(identityKeyBytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(identityKeyBytes)
         return Base64.encodeToString(digest.copyOfRange(0, 16), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
-    /**
-     * Creates the identity (if it doesn't exist yet) and provisions the initial
-     * batch of one-time prekeys, the signed prekey and the post-quantum Kyber
-     * prekey that a peer needs to run X3DH against us the first time we're offline.
-     */
-    fun ensureIdentityAndPreKeys(chosenNickname: String?) {
+    /** The only fresh-identity creation path. Existing or inconsistent state is never overwritten. */
+    fun createIdentityAndPreKeys(chosenNickname: String?) {
+        synchronized(identityLock) {
+            when (identityStatusLocked()) {
+                IdentityStatus.READY -> Unit // A concurrent creator won; keep its identity.
+                IdentityStatus.UNREADABLE -> throw IdentityUnreadableException()
+                IdentityStatus.MISSING -> {
+                    val pair = IdentityKeyPair.generate()
+                    val registration = Random.nextInt(1, 16384)
+                    val name = chosenNickname?.trim()?.takeIf { it.isNotBlank() }
+                        ?: AnonymousNicknameGenerator.generate()
+                    check(
+                        prefs.edit()
+                            .putString(KEY_IDENTITY_KEYPAIR, Base64.encodeToString(pair.serialize(), Base64.NO_WRAP))
+                            .putInt(KEY_REGISTRATION_ID, registration)
+                            .putString(KEY_NICKNAME, name)
+                            .remove(KEY_I2P_PRIVATE_KEY)
+                            .remove(KEY_I2P_DESTINATION)
+                            .remove(KEY_DELETED_GROUPS)
+                            .remove(KEY_PENDING_REQUESTS)
+                            .commit(),
+                    ) { "Could not persist new identity" }
+                    cachedIdentity = pair
+                    cachedRegistrationId = registration
+                    cachedNickname = name
+                }
+            }
+        }
+        ensurePreKeys()
+    }
+
+    /** Provisions missing prekeys for an already valid identity; never creates identity fields. */
+    fun ensurePreKeys() = synchronized(preKeyLock) { ensurePreKeysLocked() }
+
+    /** Must be called with [preKeyLock] held. */
+    private fun ensurePreKeysLocked() {
         identityKeyPair()
         registrationId()
-        nickname = chosenNickname?.takeIf { it.isNotBlank() } ?: nickname
-
+        nickname
         topUpOneTimePreKeysIfNeeded()
         ensureSignedPreKey()
         ensureKyberPreKey()
@@ -172,17 +256,9 @@ class IdentityKeyManager @Inject constructor(
         dao.upsert(KyberPreKeyEntity(id, KyberPreKeyRecord(id, System.currentTimeMillis(), keyPair, signature).serialize()))
     }
 
-    /** Builds the bundle that gets published over the signaling channel while we're online so a new contact can start a session with us. */
-    fun currentPreKeyBundle(deviceId: Int = 1): PreKeyBundle {
-        // Provisioned once during onboarding - but the identity itself lives in encrypted
-        // preferences while the prekeys live in the database, so a destructive schema
-        // migration (or clearing app data) empties these tables while leaving the identity
-        // intact. Onboarding is then skipped, nothing ever regenerates them, and reading
-        // .first() off an empty table threw NoSuchElementException("List is empty.") -
-        // surfacing as a crash the moment I2P connected and we built our first bundle.
-        // Provisioning on demand makes that state self-correcting instead of permanent.
-        ensureIdentityAndPreKeys(null)
-
+    /** Builds a bundle only for an existing identity, with provisioning and reads serialized. */
+    fun currentPreKeyBundle(deviceId: Int = 1): PreKeyBundle = synchronized(preKeyLock) {
+        ensurePreKeysLocked()
         val preKeyDao = database.preKeyDao()
         val signedPreKey = database.signedPreKeyDao().findAll().first()
         val kyberPreKey = database.kyberPreKeyDao().findAll().first()
@@ -190,8 +266,7 @@ class IdentityKeyManager @Inject constructor(
         val signedRecord = SignedPreKeyRecord(signedPreKey.record)
         val kyberRecord = KyberPreKeyRecord(kyberPreKey.record)
         val oneTimeRecord = oneTime?.let { PreKeyRecord(it.record) }
-
-        return PreKeyBundle(
+        PreKeyBundle(
             registrationId(),
             deviceId,
             oneTimeRecord?.id ?: PreKeyBundle.NULL_PRE_KEY_ID,
@@ -206,50 +281,49 @@ class IdentityKeyManager @Inject constructor(
         )
     }
 
-    /**
-     * Everything needed for a *new* device to take over this identity so
-     * existing contacts keep finding/reaching the same contactId. Message
-     * history and media are intentionally not included - they only ever
-     * live on the device that received them (no cloud, nothing to migrate
-     * except the cryptographic identity itself); a QR code also physically
-     * cannot carry gigabytes of chat history.
-     */
-    fun exportIdentityJson(): String {
-        val payload = buildString {
-            append('{')
-            append("\"identityKeyPair\":\"").append(Base64.encodeToString(identityKeyPair().serialize(), Base64.NO_WRAP)).append("\",")
-            append("\"registrationId\":").append(registrationId()).append(',')
-            append("\"nickname\":\"").append(nickname.replace("\"", "")).append("\",")
-            append("\"i2pPrivateKey\":\"").append(i2pPrivateKey).append('"')
-            append('}')
-        }
-        return payload
+    /** Exports a complete, immediately importable identity; an unfinished I2P key is rejected. */
+    fun exportIdentityJson(): String = synchronized(identityLock) {
+        requireReadyLocked()
+        val i2pKey = prefs.getString(KEY_I2P_PRIVATE_KEY, "").orEmpty()
+        check(i2pKey.isNotBlank()) { "I2P identity key is not ready yet" }
+        org.json.JSONObject()
+            .put("identityKeyPair", Base64.encodeToString(identityKeyPair().serialize(), Base64.NO_WRAP))
+            .put("registrationId", registrationId())
+            .put("nickname", nickname)
+            .put("i2pPrivateKey", i2pKey)
+            .toString()
     }
 
     /**
-     * Overwrites the local identity with one exported from another device,
-     * including the I2P destination key - without that, contacts would keep
-     * trying to reach the old device's destination and never find the
-     * new one. Only ever call this from a dedicated migration flow the user
-     * explicitly confirmed.
+     * Imports only into a confirmed fresh, database-free installation. This prevents a new
+     * keypair from being paired with old sessions, signed prekeys or protocol singletons.
      */
     fun importIdentityJson(json: String) {
         val obj = org.json.JSONObject(json)
-        val keyPairBytes = Base64.decode(obj.getString("identityKeyPair"), Base64.NO_WRAP)
-        cachedIdentity = null
-        prefs.edit()
-            .putString(KEY_IDENTITY_KEYPAIR, Base64.encodeToString(keyPairBytes, Base64.NO_WRAP))
-            .putInt(KEY_REGISTRATION_ID, obj.getInt("registrationId"))
-            .putString(KEY_NICKNAME, obj.getString("nickname"))
-            .putString(KEY_I2P_PRIVATE_KEY, obj.optString("i2pPrivateKey", ""))
-            .remove(KEY_I2P_DESTINATION) // republished on next start; keep the key, drop the cached address until I2P confirms it
-            .apply()
-    }
-
-    private fun generateAnonymousNickname(): String {
-        val adjectives = listOf("Rychlý", "Tichý", "Modrý", "Stínový", "Divoký", "Volný", "Jasný", "Chladný")
-        val animals = listOf("Sokol", "Vlk", "Rys", "Jestřáb", "Liška", "Orel", "Tygr", "Delfín")
-        val n = SecureRandom().nextInt(10000)
-        return "${adjectives.random()}${animals.random()}$n"
+        val imported = IdentityKeyPair(Base64.decode(obj.getString("identityKeyPair"), Base64.NO_WRAP))
+        val registration = obj.getInt("registrationId")
+        val name = obj.getString("nickname").trim()
+        val i2pKey = obj.getString("i2pPrivateKey")
+        require(registration > 0 && name.isNotBlank() && i2pKey.isNotBlank()) { "Incomplete identity export" }
+        synchronized(identityLock) {
+            check(identityStatusLocked() == IdentityStatus.MISSING) {
+                "Identity import is allowed only on a fresh installation"
+            }
+            check(!context.getDatabasePath(DATABASE_NAME).exists()) { "Existing database must not be paired with an imported identity" }
+            check(
+                prefs.edit()
+                    .putString(KEY_IDENTITY_KEYPAIR, Base64.encodeToString(imported.serialize(), Base64.NO_WRAP))
+                    .putInt(KEY_REGISTRATION_ID, registration)
+                    .putString(KEY_NICKNAME, name)
+                    .putString(KEY_I2P_PRIVATE_KEY, i2pKey)
+                    .remove(KEY_I2P_DESTINATION)
+                    .remove(KEY_DELETED_GROUPS)
+                    .remove(KEY_PENDING_REQUESTS)
+                    .commit(),
+            ) { "Could not persist imported identity" }
+            cachedIdentity = imported
+            cachedRegistrationId = registration
+            cachedNickname = name
+        }
     }
 }

@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,8 +19,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cz.kuclab.hertzchat.ui.common.GlassDialogTheme
-import cz.kuclab.hertzchat.ui.common.WindowBlurBehind
+import cz.kuclab.hertzchat.ui.common.GlassTextButton
+import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 
 /**
  * Shows the previous run's crash, if there was one, as soon as the app comes back up.
@@ -38,10 +36,9 @@ fun CrashReportDialog() {
 
     val text = report ?: return
 
-    GlassDialogTheme {
-    AlertDialog(
+    HertzAlertDialog(
         onDismissRequest = { },
-        title = { WindowBlurBehind(); Text("Aplikace minule spadla") },
+        title = { Text("Aplikace minule spadla") },
         text = {
             Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text(
@@ -58,11 +55,10 @@ fun CrashReportDialog() {
             }
         },
         confirmButton = {
-            TextButton(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text("Zkopírovat") }
+            GlassTextButton(text = "Zkopírovat", onClick = { clipboard.setText(AnnotatedString(text)) })
         },
         dismissButton = {
-            TextButton(onClick = { CrashReporter.clear(context); report = null }) { Text("Zavřít") }
+            GlassTextButton(text = "Zavřít", onClick = { CrashReporter.clear(context); report = null })
         },
     )
-    }
 }

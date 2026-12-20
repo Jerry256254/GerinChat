@@ -1,10 +1,13 @@
 package cz.kuclab.hertzchat.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
@@ -17,6 +20,10 @@ object HertzShapes {
 
     /** Dialogs and bottom sheets. */
     val Dialog = RoundedCornerShape(28.dp)
+
+    /** Anchored menus and the grown composer island. */
+    val Menu = RoundedCornerShape(24.dp)
+    val InputSheet = RoundedCornerShape(28.dp)
 
     /**
      * Message bubbles - a fixed 22dp radius, a touch crisper than the old pill. Deliberately
@@ -36,30 +43,62 @@ object HertzShapes {
     val Small = RoundedCornerShape(12.dp)
 }
 
+/** Shared dimensions: repeated values live here instead of drifting across screens. */
+object HertzDimensions {
+    val TouchTarget = 48.dp
+    val MessageBubbleMinWidth = 48.dp
+    val MessageBubbleMaxWidth = 320.dp
+    val AttachmentBubbleMinWidth = 220.dp
+    val MediaBubbleSize = 220.dp
+}
+
 /** Rounded defaults for every Material component that takes its shape from the theme (menus, dialogs, cards, sheets). */
 val HertzThemeShapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
+    extraSmall = HertzShapes.Menu,
     small = RoundedCornerShape(18.dp),
     medium = RoundedCornerShape(22.dp),
     large = HertzShapes.Card,
     extraLarge = HertzShapes.Dialog,
 )
 
-/**
- * Matte-translucent surfaces: near-opaque tints of the theme containers that let a
- * whisper of the background through. Deliberately *not* glassmorphism - no blur, no
- * frosted streaks, just a soft matte depth that stays readable in both themes.
- */
-object HertzMatte {
-    /** Default card/row surface. */
-    @Composable
-    fun card(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)
+/** The only duration/easing source for UI motion. Reduced motion resolves every spec to an instant cut. */
+object HertzMotion {
+    const val PRESS_MS = 120
+    const val MICRO_MS = 160
+    const val CONTAINER_MS = 240
+    const val SCREEN_ENTER_MS = 280
+    const val SCREEN_EXIT_MS = 200
+    const val OVERLAY_ENTER_MS = 220
+    const val OVERLAY_EXIT_MS = 160
 
-    /** Raised card surface (highlighted rows, assistant card, banners). */
-    @Composable
-    fun cardRaised(): Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f)
+    val EnterEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val ExitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
-    /** Pinned-row tint. */
+    val reduced: Boolean
+        @Composable get() = LocalHertzReducedMotion.current
+
     @Composable
-    fun pinned(): Color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+    fun <T> spec(durationMs: Int, easing: Easing): TweenSpec<T> =
+        if (reduced) tween<T>(durationMillis = 0) else tween<T>(durationMillis = durationMs, easing = easing)
+
+    @Composable
+    fun pressSpec(): TweenSpec<Float> = spec(PRESS_MS, FastOutSlowInEasing)
+
+    @Composable
+    fun <T> microSpec(): TweenSpec<T> = spec(MICRO_MS, FastOutSlowInEasing)
+
+    @Composable
+    fun <T> containerSpec(): TweenSpec<T> = spec(CONTAINER_MS, EnterEasing)
+
+    @Composable
+    fun <T> screenEnterSpec(): TweenSpec<T> = spec(SCREEN_ENTER_MS, EnterEasing)
+
+    @Composable
+    fun <T> screenExitSpec(): TweenSpec<T> = spec(SCREEN_EXIT_MS, ExitEasing)
+
+    @Composable
+    fun <T> overlayEnterSpec(): TweenSpec<T> = spec(OVERLAY_ENTER_MS, FastOutSlowInEasing)
+
+    @Composable
+    fun <T> overlayExitSpec(): TweenSpec<T> = spec(OVERLAY_EXIT_MS, FastOutSlowInEasing)
 }

@@ -5,8 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,34 +19,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,37 +42,40 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.compose.ui.layout.ContentScale
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.MessageEntity
+import cz.kuclab.hertzchat.data.db.groupLogicalMessages
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.media.VoiceRecorder
+import cz.kuclab.hertzchat.ui.common.AtomSpinner
+import cz.kuclab.hertzchat.ui.migration.rememberQrBitmap
 import cz.kuclab.hertzchat.ui.common.GlassMenu
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
-import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.AttachmentMenu
 import cz.kuclab.hertzchat.ui.common.ChatSearchBar
 import cz.kuclab.hertzchat.ui.common.HoldToRecordButton
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
+import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
-import cz.kuclab.hertzchat.ui.common.GlassDialogTheme
+import cz.kuclab.hertzchat.ui.common.GlassPillButton
+import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
+import cz.kuclab.hertzchat.ui.common.GlassTextButton
+import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
-import cz.kuclab.hertzchat.ui.common.WindowBlurBehind
-import cz.kuclab.hertzchat.ui.common.CollapsibleMessageText
+import cz.kuclab.hertzchat.ui.common.HertzModalBottomSheet
 import cz.kuclab.hertzchat.ui.common.MessageEntrance
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
-import cz.kuclab.hertzchat.ui.common.highlightQuery
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
@@ -99,7 +87,7 @@ import kotlin.math.sqrt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Unit, onOpenCall: () -> Unit, viewModel: ChatViewModel = hiltViewModel()) {
+fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Unit, viewModel: ChatViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsState()
     val draft by viewModel.draft.collectAsState()
     val nickname by viewModel.contactNickname.collectAsState()
@@ -107,6 +95,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     val contactQrText by viewModel.contactQrText.collectAsState()
     val pending by viewModel.pending.collectAsState()
     val context = LocalContext.current
+    val density = LocalDensity.current
 
     var attachMenuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
@@ -116,6 +105,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     var searchQuery by remember { mutableStateOf("") }
     var matchIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var matchPos by remember { mutableStateOf(0) }
+    var composerHeightPx by remember { mutableIntStateOf(0) }
 
     var isRecording by remember { mutableStateOf(false) }
     var recordStartedAt by remember { mutableLongStateOf(0L) }
@@ -174,11 +164,18 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
         matchPos = 0
     }
 
-    val displayItems = remember(state.messages) { state.messages.asReversed() }
+    val displayGroups = remember(state.messages) { groupLogicalMessages(state.messages).asReversed() }
+    val animatedPendingKey = remember(displayGroups) {
+        displayGroups.firstOrNull { group ->
+            group.items.any {
+                it.fromMe && (it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING)
+            }
+        }?.key
+    }
 
-    LaunchedEffect(matchIds, matchPos) {
+    LaunchedEffect(matchIds, matchPos, displayGroups) {
         val id = matchIds.getOrNull(matchPos) ?: return@LaunchedEffect
-        val displayIndex = displayItems.indexOfFirst { it.messageId == id }
+        val displayIndex = displayGroups.indexOfFirst { group -> group.items.any { it.messageId == id } }
         if (displayIndex != -1) listState.animateScrollToItem(displayIndex)
     }
 
@@ -199,14 +196,18 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
         }
         cameraOutputUri = null
     }
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        editingImageUri = uri
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        when {
+            uris.isEmpty() -> Unit
+            uris.size == 1 -> editingImageUri = uris.first()
+            else -> viewModel.stageAttachments(uris, PayloadKind.IMAGE)
+        }
     }
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { viewModel.stageAttachmentUri(it, PayloadKind.VIDEO) }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        viewModel.stageAttachments(uris, PayloadKind.VIDEO)
     }
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { viewModel.stageAttachmentUri(it, PayloadKind.FILE) }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        viewModel.stageAttachments(uris, PayloadKind.FILE)
     }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) scope.launch { snackbar.showSnackbar("Hlasové zprávy potřebují oprávnění k mikrofonu.") }
@@ -214,12 +215,21 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
 
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { GlassSnackbarHost(snackbar) },
     ) { padding ->
         val threadMedia = remember(state.messages) {
             state.messages.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
         }
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val composerBottomPadding = if (composerHeightPx > 0) {
+            with(density) { composerHeightPx.toDp() } + 8.dp
+        } else if (pending.isEmpty()) {
+            72.dp
+        } else {
+            156.dp
+        }
+        // One IME owner for the whole thread: list and floating composer are
+        // siblings inside this box, so neither stacks a second keyboard inset.
+        Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
             // Flat backdrop plus the thread; the floating bars above blur this
             // content behind themselves, so it scrolls underneath the frost.
             Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
@@ -230,20 +240,20 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    // The island rides above the keyboard, so the thread's bottom
-                    // edge rides with it - otherwise the newest messages sink
-                    // behind the keyboard and can't be scrolled back into view.
-                    modifier = Modifier.fillMaxSize().imePadding(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 92.dp, bottom = if (pending.isEmpty()) 72.dp else 156.dp),
+                    // The root Box owns the IME inset for both this list and
+                    // the sibling composer; do not add a second one here.
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 92.dp, bottom = composerBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                items(displayItems, key = { it.messageId }) { message ->
-                    MessageEntrance(isNew = message.timestamp > openedAt) {
-                        MessageBubble(
-                            message = message,
+                items(displayGroups, key = { it.key }) { group ->
+                    MessageEntrance(isNew = group.newest.timestamp > openedAt) {
+                        LogicalMessageBubble(
+                            group = group,
                             searchQuery = if (searchOpen) searchQuery else "",
-                            isCurrentMatch = searchOpen && matchIds.getOrNull(matchPos) == message.messageId,
+                            currentMatchId = if (searchOpen) matchIds.getOrNull(matchPos) else null,
                             threadMedia = threadMedia,
+                            animatePending = group.key == animatedPendingKey,
                             onDownload = viewModel::downloadMessage,
                             onOpenFile = { onOpenFile(it.messageId) },
                         )
@@ -268,7 +278,6 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                     nickname = if (viewModel.isSelf) "$nickname (Ty)" else nickname,
                     avatarPath = avatarPath,
                     onBack = onBack,
-                    onCall = if (viewModel.isSelf) null else onOpenCall,
                     onOpenDetails = { detailsOpen = true },
                     overflowOpen = overflowOpen,
                     onOverflowChange = { overflowOpen = it },
@@ -290,7 +299,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                             icon = HertzIcons.Attach,
                             contentDescription = "Přiložit",
                             onClick = { attachMenuOpen = true },
-                            size = 40.dp,
+                            size = 48.dp,
                         )
                         AttachmentMenu(
                             expanded = attachMenuOpen,
@@ -344,7 +353,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                     )
                 },
                 hazeState = hazeState,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { composerHeightPx = it.height },
                 scrollDownVisible = showScrollDown && !searchOpen && pending.isEmpty(),
                 onScrollDown = { scope.launch { listState.animateScrollToItem(0) } },
             )
@@ -365,19 +374,17 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     }
 
     if (confirmClear) {
-        GlassDialogTheme {
-            AlertDialog(
-                onDismissRequest = { confirmClear = false },
-                title = { WindowBlurBehind(); Text("Vyčistit konverzaci?") },
-                text = { Text("Smaže se celá historie zpráv v tomto chatu na tomto zařízení. Kontakt zůstane - jen jeho zprávy zmizí.") },
-                confirmButton = {
-                    TextButton(onClick = { confirmClear = false; viewModel.clearChat() }) { Text("Vyčistit") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmClear = false }) { Text("Zrušit") }
-                },
-            )
-        }
+        HertzAlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Vyčistit konverzaci?") },
+            text = { Text("Smaže se celá historie zpráv v tomto chatu na tomto zařízení. Kontakt zůstane - jen jeho zprávy zmizí.") },
+            confirmButton = {
+                GlassTextButton(text = "Vyčistit", onClick = { confirmClear = false; viewModel.clearChat() })
+            },
+            dismissButton = {
+                GlassTextButton(text = "Zrušit", onClick = { confirmClear = false })
+            },
+        )
     }
 
     if (detailsOpen) {
@@ -402,7 +409,6 @@ private fun FloatingChatBar(
     nickname: String,
     avatarPath: String?,
     onBack: () -> Unit,
-    onCall: (() -> Unit)?,
     onOpenDetails: () -> Unit,
     overflowOpen: Boolean,
     onOverflowChange: (Boolean) -> Unit,
@@ -418,7 +424,7 @@ private fun FloatingChatBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassCircleButton(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            icon = HertzIcons.Back,
             contentDescription = "Zpět",
             onClick = onBack,
             hazeState = hazeState,
@@ -433,29 +439,11 @@ private fun FloatingChatBar(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (avatarPath != null) {
-                        AsyncImage(
-                            model = File(avatarPath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(34.dp).clip(CircleShape),
-                        )
-                    } else {
-                        Text(
-                            nickname.take(1).uppercase(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                GlassAvatar(
+                    nickname = nickname,
+                    avatarPath = avatarPath,
+                    size = 34.dp,
+                )
                 Text(
                     nickname,
                     modifier = Modifier.weight(1f).padding(start = 10.dp),
@@ -466,18 +454,9 @@ private fun FloatingChatBar(
                 )
             }
         }
-        if (onCall != null) {
-            GlassCircleButton(
-                icon = HertzIcons.Call,
-                contentDescription = "Zavolat",
-                onClick = onCall,
-                hazeState = hazeState,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-        }
         Box {
             GlassCircleButton(
-                icon = Icons.Filled.MoreVert,
+                icon = HertzIcons.MoreVert,
                 contentDescription = "Možnosti konverzace",
                 onClick = { onOverflowChange(true) },
                 hazeState = hazeState,
@@ -498,90 +477,6 @@ private fun FloatingChatBar(
 }
 
 @Composable
-private fun MessageBubble(
-    message: MessageEntity,
-    searchQuery: String = "",
-    isCurrentMatch: Boolean = false,
-    threadMedia: List<MessageEntity> = emptyList(),
-    onDownload: (MessageEntity) -> Unit = {},
-    onOpenFile: (MessageEntity) -> Unit = {},
-) {
-    val bubbleFill = when {
-        isCurrentMatch -> MaterialTheme.colorScheme.primaryContainer
-        message.fromMe -> HertzGlass.bubbleMine()
-        else -> HertzGlass.bubbleTheirs()
-    }
-    val textColor = when {
-        isCurrentMatch -> MaterialTheme.colorScheme.onPrimaryContainer
-        message.fromMe -> androidx.compose.ui.graphics.Color.White
-        else -> HertzGlass.contentOnGlass()
-    }
-    val alignedRight = message.fromMe
-    val alignment = if (alignedRight) Alignment.CenterEnd else Alignment.CenterStart
-    val bubbleShape = if (alignedRight) HertzShapes.BubbleMine else HertzShapes.BubbleTheirs
-
-    androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (alignedRight) Alignment.End else Alignment.Start) {
-        // Bubbles hug their text but never take more than 80% of the row - the
-        // empty fifth on the other side is what tells mine from theirs.
-        Box(
-            modifier = Modifier.fillMaxWidth(0.8f).align(if (alignedRight) Alignment.End else Alignment.Start),
-            contentAlignment = alignment,
-        ) {
-            // Pure content bubbles: no clock, no ticks, no day chips - the message
-            // itself is the whole UI. Glass edges carry the shape instead.
-            when (message.type) {
-                MessageType.TEXT -> GlassSurface(
-                    shape = bubbleShape,
-                    fill = bubbleFill,
-                    shadowElevation = 0.dp,
-                ) {
-                    val pad = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                    if (searchQuery.isBlank()) {
-                        CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
-                    } else {
-                        Text(highlightQuery(message.text.orEmpty(), searchQuery), color = textColor, modifier = pad)
-                    }
-                }
-                MessageType.IMAGE -> ImageBubble(
-                    message = message,
-                    threadMedia = threadMedia.ifEmpty { listOf(message) },
-                    mediaIndex = threadMedia.indexOfFirst { it.messageId == message.messageId }.coerceAtLeast(0),
-                    onDownload = onDownload,
-                )
-                MessageType.VIDEO -> VideoBubble(
-                    message = message,
-                    threadMedia = threadMedia.ifEmpty { listOf(message) },
-                    mediaIndex = threadMedia.indexOfFirst { it.messageId == message.messageId }.coerceAtLeast(0),
-                    onDownload = onDownload,
-                )
-                MessageType.VOICE -> GlassSurface(
-                    shape = bubbleShape,
-                    fill = bubbleFill,
-                    shadowElevation = 0.dp,
-                ) {
-                    VoiceBubble(message, onSurface = textColor, accent = textColor, onDownload = onDownload)
-                }
-                MessageType.FILE -> GlassSurface(
-                    shape = bubbleShape,
-                    fill = bubbleFill,
-                    shadowElevation = 0.dp,
-                ) {
-                    FileBubble(message, onSurface = textColor, onOpenFile = onOpenFile, onDownload = onDownload)
-                }
-            }
-        }
-        if (message.fromMe && (message.deliveryState == DeliveryState.PENDING || message.deliveryState == DeliveryState.SENT)) {
-            AtomSpinner(
-                color = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-                size = 16.dp,
-                modifier = Modifier.padding(top = 3.dp, bottom = 1.dp, end = 10.dp),
-            )
-        }
-    }
-}
-
-
-@Composable
 private fun ContactDetailsSheet(
     nickname: String,
     avatarPath: String?,
@@ -592,40 +487,19 @@ private fun ContactDetailsSheet(
     onBlock: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
-    ModalBottomSheet(
+    HertzModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // Sheer like the dialogs, so the blur behind actually shows through
-        // instead of hiding behind an opaque sheet.
-        containerColor = HertzGlass.dialogFill(),
     ) {
-        WindowBlurBehind()
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (avatarPath != null) {
-                    AsyncImage(
-                        model = File(avatarPath),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().size(80.dp).clip(CircleShape),
-                    )
-                } else {
-                    Text(
-                        nickname.take(1).uppercase(),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                }
-            }
+            GlassAvatar(
+                nickname = nickname,
+                avatarPath = avatarPath,
+                size = 80.dp,
+            )
             Text(
                 nickname,
                 fontWeight = FontWeight.Bold,
@@ -638,17 +512,25 @@ private fun ContactDetailsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            TextButton(onClick = { clipboard.setText(AnnotatedString(hertzId)) }) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Zkopírovat Hertz ID")
-            }
+            GlassPillButton(
+                text = "Zkopírovat Gerin ID",
+                onClick = { clipboard.setText(AnnotatedString(hertzId)) },
+                filled = false,
+                icon = HertzIcons.Copy,
+            )
             if (qrText != null) {
-                val bitmap = remember(qrText) { cz.kuclab.hertzchat.ui.migration.generateQrBitmap(qrText) }
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "QR kód kontaktu",
-                    modifier = Modifier.size(180.dp).padding(top = 8.dp),
-                )
+                val bitmap = rememberQrBitmap(qrText)
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "QR kód kontaktu",
+                        modifier = Modifier.size(180.dp).padding(top = 8.dp),
+                    )
+                } else {
+                    Box(modifier = Modifier.size(180.dp).padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 28.dp)
+                    }
+                }
                 Text(
                     "Naskenuj pro přidání kontaktu",
                     style = MaterialTheme.typography.labelSmall,
@@ -657,14 +539,14 @@ private fun ContactDetailsSheet(
                 )
             }
             if (!isSelf) {
-                OutlinedButton(
+                GlassPillButton(
+                    text = "Blokovat kontakt",
                     onClick = onBlock,
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    filled = false,
+                    destructive = true,
+                    icon = Icons.Filled.Block,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
-                ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("  Blokovat kontakt")
-                }
+                )
             } else {
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = 24.dp))
             }

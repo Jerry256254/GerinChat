@@ -1,112 +1,159 @@
-# Hertz Chat
+# Gerin Chat
 
-Peer-to-peer, end-to-end šifrovaná chatovací aplikace pro Android - bez serveru, bez cloudu, bez registrace, bez jakékoliv firmy uprostřed.
+<p align="center">
+  <img src="store/logo.png" alt="Gerin Chat logo" width="240">
+</p>
 
-[![Stáhnout nejnovější verzi](https://img.shields.io/github/v/release/Jerry256254/HertzChat?label=St%C3%A1hnout&style=for-the-badge&color=D97757)](https://github.com/Jerry256254/HertzChat/releases/latest)
+Gerin Chat is a decentralized, anonymous I2P chat application for Android with
+Gerin integration and end-to-end encryption. It is the **Official Gerin app
+channel** for Android, distinct from the Gerin web interface. Chats have no
+central company server, registration, or chat cloud.
 
-**➡️ [Stáhnout z poslední verze](https://github.com/Jerry256254/HertzChat/releases/latest)**
-— žádná registrace, žádný obchod, jen jeden soubor ke stažení (jedno
-univerzální APK, funguje na všech běžných telefonech, žádné vybírání
-architektury). V telefonu je potřeba povolit instalaci z neznámých zdrojů,
-appka není z Play Store.
+[![Download the latest release](https://img.shields.io/github/v/release/Jerry256254/GerinChat?label=Download&style=for-the-badge&color=C8282B)](https://github.com/Jerry256254/GerinChat/releases/latest)
 
-## Funkce
+**[Download the latest release](https://github.com/Jerry256254/GerinChat/releases/latest)**
+— no registration, no store, just one file to download (one universal APK that
+works on ordinary phones, with no architecture selection). Allow installation
+from unknown sources on the phone; the app is not on Play Store.
 
-- **Místní síť úplně bez serverů** — když jsou obě zařízení na stejné Wi-Fi
-  nebo hotspotu, najdou se přes mDNS (stejný mechanismus, jakým se hlásí
-  tiskárny) a spojí se přímo podle IP adresy. Žádný I2P, žádný bootstrap,
-  žádná infrastruktura - funguje i úplně bez internetu. Appka tuhle cestu
-  použije automaticky, kdykoliv je dostupná.
-- **Skutečně bez serveru** — dvě zařízení se najdou a spojí přímo přes
-  veřejnou síť [I2P](https://geti2p.net/) (každé zařízení si otevře vlastní
-  "destinaci" - I2P obdobu adresy). I2P je zdarma, decentralizovaná,
-  nikým nevlastněná a nevyžaduje žádný účet ani registraci - a jako vedlejší
-  efekt to řeší i procházení NAT/routerů a schová oběma stranám navzájem
-  jejich skutečnou IP adresu. Nikdy tu není žádný server (ani náš, ani
-  cizí), který by cokoliv přeposílal nebo ukládal. Běží přímo v appce jako
-  obyčejný Java kód (ne jako samostatný spouštěný proces), takže appku
-  nemůže rozbít to, že Android v novějších verzích omezuje spouštění
-  vlastních binárek jako podprocesů - přesně to, co dřív rozbilo Tor.
-- **End-to-end šifrované** — text, obrázky, videa i hlasové zprávy jsou
-  šifrované Signal Protokolem (X3DH + Double Ratchet). Média mají navíc
-  vlastní jednorázový klíč doručený stejnou šifrovanou cestou, takže se
-  dají přenášet po částech bez zbytečného zatěžování ratchetu.
-- **Zprávy počkají, až budeš online** — když příjemce zrovna nemá internet,
-  zpráva se u odesílatele uloží a appka to zkouší znovu, dokud se nedoručí.
-  "Online" tu neznamená mít appku otevřenou - stačí mít internet, appka
-  naslouchá i na pozadí.
-- **Galerie médií** — všechny fotky a videa z konverzace na jednom místě,
-  listování prstem, přiblížení gestem i dvojklikem, videa s náhledy a
-  přehrávačem, každá příloha jde jedním tlačítkem stáhnout do zařízení.
-- **Foťák a editor fotek v appce** — focení přímo z chatu ve špičkové
-  kvalitě (blesk, přední/zadní foťák) a editor s ořezem, kreslením a
-  mozaikovou cenzurou. Fotky se jen připnou do rozepsané zprávy - klidně
-  několik najednou - a odešlou se až s ní.
-- **Hlasovky přidržením** — nahrávání jen po dobu držení tlačítka, pak
-  náhled s poslechem: poslat, nebo smazat a zkusit znovu.
-- **Vestavěný prohlížeč souborů** — texty, markdown a PDF se otevřou přímo
-  v appce, bez stahování a bez opuštění zařízení.
-- **Hledání v konverzaci a čištění chatu** — najde slovo, větu i frázi
-  s proklikem na výskyty; historii jde lokálně vymazat bez smazání
-  kontaktu.
-- **Profilové fotky** — vlastní i u kontaktů, přenáší se stejně šifrovaně
-  jako ostatní média.
-- **Oznámení o nových zprávách** — i když appka zrovna neběží na popředí,
-  stačí mít internet.
-- **Plně anonymní identita** — žádné telefonní číslo, e-mail ani účet.
-  Identita je kryptografický klíč vygenerovaný a uložený jen na tvém
-  zařízení, s volitelnou přezdívkou (nebo náhodně vygenerovanou anonymní).
-- **Přidávání kontaktů podle ID, ne procházením cizích lidí** — bez
-  centrálního adresáře nejde "procházet, kdo je zrovna online". Místo toho
-  ukážeš příteli svoje Hertz ID (QR kód nebo textový řetězec) mimo appku -
-  on ho naskenuje/vloží a pošle ti žádost o přátelství přímo na tvou
-  I2P adresu. Přijímání žádostí lze v nastavení i zautomatizovat.
-- **Vypínatelné pozadí** — "Být dosažitelný" v nastavení opravdu vypne
-  síť I2P i službu na pozadí, když zrovna nechceš být k zastižení - žádná
-  appka tiše neběží dál a nebere baterii navíc.
-- **Kontrola aktualizací přímo v appce** — nastavení umí zkontrolovat
-  nejnovější verzi na GitHubu a rovnou nabídnout stažení.
-- **Správa chatů** — připínání chatů, blokování uživatelů, historie zpráv
-  šifrovaná na disku (SQLCipher, klíč vázaný na Android Keystore).
-- **Přenos identity mezi zařízeními** — naskenováním QR kódu ze starého
-  telefonu pokračuješ se stejnou identitou (i stejnou I2P adresou) na
-  novém zařízení.
-- **Otevřený zdrojový kód** — kompletně, žádná skrytá součást.
-- **AI asistent Hertz** — KucLab Hertz (kuclab.org/hertz) zabudovaný přímo
-  v appce jako webové zobrazení - přihlásíš se svým KucLab účtem, login
-  zůstane uložený a nic se neotevírá venku v prohlížeči. Jediné místo
-  v appce, kde obsah zprávy záměrně opouští zařízení (běží na serverech
-  KucLabu) - podrobně vysvětleno v Podmínkách užití a Zásadách ochrany
-  soukromí přímo v appce.
-- **Skupinové chaty** — každý člen dostává zprávu zvlášť zašifrovanou jeho
-  vlastním klíčem (žádný sdílený skupinový klíč); appka mezi členy, kteří
-  se ještě neznají, automaticky vyřídí vzájemné přátelství.
-- **`@zmiňování`** lidí ve skupinách, s našeptáváním jmen a zvýrazněným
-  oznámením, když jsi zmíněn/a.
+Current release metadata: versionName **0.44.0**, versionCode **51**.
+The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
+`cz.kuclab.hertzchat`.
+
+## Migration from Hertz Chat
+
+Version 0.44.0 uses a new applicationId, so Android treats Gerin Chat as a
+separate installation rather than an in-place update of Hertz Chat. Export the
+sensitive identity QR from the old app's profile and import it only on a fresh,
+database-free Gerin Chat installation. Old chats, sessions and prekeys are not
+mixed into the new installation; keep the old app until you have verified the
+QR migration.
+
+## Features
+
+- **A local network with no servers** — when both devices are on the same Wi-Fi
+  or hotspot, they find each other through mDNS (the same mechanism used by
+  printers) and connect directly by IP address. This path needs no I2P,
+  bootstrap, or infrastructure and works even without internet. The app uses it
+  automatically whenever it is available.
+- **Decentralized connections over I2P** — two devices find and connect through
+  the public [I2P](https://geti2p.net/) network (each device opens its own
+  "destination", the I2P equivalent of an address). I2P is free, decentralized,
+  not owned by anyone, and requires no account or registration. It also handles
+  NAT/router traversal and hides each party's real IP address from the other.
+  Volunteer I2P routers carry the traffic; this is not a central Gerin Chat
+  server, and message content remains end-to-end encrypted. The router runs
+  inside the app as Java code, not as a separate process. I2P speed and
+  availability therefore cannot be guaranteed at the level of centralized
+  messengers.
+- **End-to-end encrypted** — text, images, videos, and voice messages are
+  encrypted with the Signal Protocol (X3DH + Double Ratchet). Media also has its
+  own one-time key delivered over the same encrypted path, so it can be
+  transferred in chunks without unnecessarily loading the ratchet.
+- **Messages are retried** — when the recipient is unavailable, the message
+  stays stored on the sender's device and the app uses limited concurrent
+  sending with progressively longer intervals. Actual delivery depends on both
+  devices, the network, and I2P; "delivered" is shown only after confirmation.
+- **Media gallery** — all photos and videos from a conversation in one place,
+  with swipe browsing, pinch/double-tap zoom, video thumbnails and a player, and
+  a one-tap download for every attachment.
+- **Camera, editor, and bulk attachments** — take photos directly from chat,
+  crop/draw/apply mosaics in the editor, and select multiple photos or files at
+  once. Text and multiple attachments form one logical message with a gallery
+  and shared delivery state; transfers use a limited pool of two concurrent
+  tasks.
+- **Photo quality defaults** — new installs default to **BALANCED** photo
+  quality. Existing explicit ORIGINAL, HIGH, or BALANCED choices remain intact.
+- **Hold-to-record voice messages** — recording lasts only while the button is
+  held, followed by a preview where you can listen, send, or delete and retry.
+- **Built-in file viewer** — text, Markdown, and PDF open directly in the app,
+  without downloading or leaving the device.
+- **Conversation search and chat cleanup** — find a word, sentence, or phrase
+  with links to occurrences; clear history locally without deleting the contact.
+- **Profile photos** — your own and your contacts', transferred as encrypted
+  media like other attachments.
+- **Automatic, zero-config ntfy wake-up** — wake-up pings are enabled
+  automatically by default through ntfy (default `https://ntfy.sh`). Only empty
+  wake-up pings are sent, never message or media content. The ntfy provider may
+  see IP address, request timing, and random-topic metadata; the random topic is
+  shared with contacts so they can wake you up. No server setup dialog is
+  offered. Existing custom URLs remain honored in code, and the feature can be
+  turned off. Background delivery remains subject to Android restrictions.
+- **Identity without a phone number** — no phone number, e-mail, or Gerin Chat
+  account is required. A new identity is a cryptographic key created only during
+  fresh onboarding and stored on your device, with an optional nickname (or a
+  randomly generated anonymous one). Reading an existing identity never
+  generates a replacement.
+- **Add contacts by ID, not by browsing strangers** — without a central
+  directory there is no "see who is online" browsing. Instead, share your
+  **Gerin ID** (QR code or text string) with a friend outside the app; they scan
+  or paste it and send a friend request directly to your I2P address. Automatic
+  acceptance of requests can be enabled in Settings.
+- **Control reachability** — turning off **Be reachable** really stops the I2P
+  network and background service when you do not want to be available; no app
+  silently keeps running and consuming extra battery.
+- **Update checks inside the app** — Settings can check GitHub for the latest
+  version and offer the download directly.
+- **Chat management** — pin chats, block users, and keep message history
+  encrypted on disk (SQLCipher, with a key tied to Android Keystore).
+- **QR identity import on a fresh install** — you can export a sensitive
+  identity QR code from an existing device, but import is intentionally
+  restricted to a fresh, database-free install. This prevents old sessions and
+  prekeys from being mixed with a new identity; identity reads never create a
+  replacement.
+- **Open-source Gerin Chat** — the application is available under MIT; external
+  services such as Gerin have their own terms.
+- **Gerin integration** — the **Official Gerin app channel** opens
+  `https://heygerin.com/app/` in a retained Android WebView with origin-scoped
+  localStorage/cookies, multi-file uploads, and explicit camera/microphone
+  permissions. Gerin is not a local model or part of the E2E chats: text,
+  sign-in data, and files you submit are processed by Gerin's servers and any
+  embedded providers. WebView data can be explicitly cleared in Gerin. No
+  background push behavior is promised for the WebView integration; Gerin
+  notifications are separate from Gerin Chat message notifications.
+- **Group chats** — each member receives the message separately encrypted with
+  their own key (there is no shared group key); the app automatically arranges
+  mutual friendship between members who do not yet know each other.
+- **@mentions** — mention people in groups, with name suggestions and a
+  highlighted notification when you are mentioned.
 
 ## Design
 
-Jednoduché, přehledné UI v duchu WhatsAppu/Messengeru (Jetpack Compose,
-Material 3) — žádné ICQ retro, žádné přebytečné prvky. Světlý/tmavý/podle
-systému, vlastní barevná paleta (bez Material You).
+Jetpack Compose and Material 3 share a transparent glass/blur system: one
+surface, shape, color, icon, and motion token set for lists, messages, menus,
+dialogs, sheets, and the composer. The app is **dark-only**, with background
+`#0C0C0D`, action red `#C8282B`, and transparent blur surfaces. Light and system
+themes are not selectable. Reduced-motion behavior and a readable fallback for
+Android versions without real-time blur are retained.
 
-## Sestavení ze zdrojového kódu
+## Build from source
 
-Potřebuješ JDK 17 a Android SDK (platform 34, build-tools 34.0.0). Gradle
-wrapper je součástí repozitáře.
+You need JDK 17, Android SDK platform 34 and build-tools 34.0.0, plus the
+side-by-side NDK `26.1.10909125` for `llvm-strip`. The Gradle wrapper is
+included in the repository. Release packaging strips native debug sections and
+starts each actual package run from a fresh APK so stale ZIP entries cannot
+inflate downloads.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-Výsledný balíček najdete v `app/build/outputs/apk/debug/`.
+The resulting package is in `app/build/outputs/apk/debug/`.
 
-## Technologie
+For release signing, the keystore password is no longer stored in the
+repository. Set `HERTZ_KEYSTORE_PASSWORD` as an environment variable or Gradle
+property, or `hertz.keystore.password` in gitignored `local.properties`. These
+legacy internal signing names are intentionally unchanged. A release task
+without the keystore or password fails instead of silently producing an unsigned APK. Treat
+the old password previously present in Git history as compromised; removing it
+from the current file does not change history.
 
-Kotlin, Jetpack Compose, Signal Protocol (`libsignal-client`) pro E2E
-šifrování, embedded I2P router (`net.i2p:router`) pro serverless P2P
-rendezvous a přenos, Room/SQLCipher pro lokální úložiště.
+## Technologies
 
-## Licence
+Kotlin, Jetpack Compose, Signal Protocol (`libsignal-android`) for E2E
+encryption, embedded I2P router (`net.i2p:router`) for decentralized P2P,
+Room/SQLCipher for local storage, and Haze/Android window blur for the glass UI.
+
+## License
 
 [MIT](LICENSE)

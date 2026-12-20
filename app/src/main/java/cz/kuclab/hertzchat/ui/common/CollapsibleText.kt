@@ -3,9 +3,6 @@ package cz.kuclab.hertzchat.ui.common
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 
 /** A message past this many source lines (or characters) collapses behind an expander. */
 const val COLLAPSE_LINES_THRESHOLD = 20
@@ -53,17 +51,13 @@ fun CollapsibleMessageText(text: String, color: Color, modifier: Modifier = Modi
         return
     }
     var expanded by remember(text) { mutableStateOf(false) }
-    Column(modifier = modifier.animateContentSize()) {
+    Column(modifier = modifier.animateContentSize(HertzMotion.containerSpec())) {
         MarkdownText(if (expanded) text else collapsedPreview(text), color = color)
-        TextButton(
+        GlassTextButton(
+            text = if (expanded) "Skrýt zprávu" else "Zobrazit celou zprávu",
             onClick = { expanded = !expanded },
             modifier = Modifier.align(Alignment.Start).padding(top = 2.dp),
-        ) {
-            Text(
-                if (expanded) "Skrýt zprávu" else "Zobrazit celou zprávu",
-                style = MaterialTheme.typography.labelLarge,
-                color = color.copy(alpha = 0.85f),
-            )
-        }
+            contentColor = color.copy(alpha = 0.85f),
+        )
     }
 }

@@ -3,19 +3,16 @@ package cz.kuclab.hertzchat.ui.common
 import android.media.MediaPlayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -30,10 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.io.File
 import kotlinx.coroutines.delay
 
@@ -57,14 +54,11 @@ fun HoldToRecordButton(
     // clickable lets the inner clickable swallow the press, so holding the mic
     // silently did nothing. The single pointerInput here is the only consumer.
     // The held state is color-only - the button is never scaled or deformed.
+    // The outer box and visible disc share the same 48dp target as attach/send.
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(40.dp)
-            .shadow(8.dp, CircleShape, clip = false)
-            .clip(CircleShape)
-            .background(fill)
-            .glassEdge(CircleShape)
+            .size(48.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -85,9 +79,18 @@ fun HoldToRecordButton(
                 )
             },
     ) {
-        // Same 22dp as every other circle glyph - the 24dp default sat visibly
-        // heavier than its attach/send siblings.
-        Icon(HertzIcons.Mic, contentDescription = "Podrž pro nahrání hlasovky", tint = iconTint, modifier = Modifier.size(22.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(HertzShapes.Pill)
+                .background(fill)
+                .glassEdge(HertzShapes.Pill),
+        ) {
+            // Same 22dp as every other circle glyph - the 24dp default sat visibly
+            // heavier than its attach/send siblings.
+            Icon(HertzIcons.Mic, contentDescription = "Podrž pro nahrání hlasovky", tint = iconTint, modifier = Modifier.size(22.dp))
+        }
     }
 }
 
@@ -96,7 +99,7 @@ fun HoldToRecordButton(
  * live mic level, plus elapsed time and a hint that releasing stops (not
  * sends). Surface-less - the pill behind it is the surface.
  *
- * A single fixed-height row, deliberately shorter than the 40dp end circles:
+ * A single fixed-height row, deliberately shorter than the 48dp end targets:
  * the pill keeps the exact size it had before the press landed instead of
  * jumping taller the moment recording starts.
  */
@@ -109,10 +112,15 @@ fun VoiceRecordingContent(elapsedMs: Long, level: Float, modifier: Modifier = Mo
         Strands(
             level = level,
             color = MaterialTheme.colorScheme.error,
+            // At rest the infinite phase stops: when the mic picks up no signal the
+            // level sits at zero and the strands hold the static level-driven
+            // waveform. endRecording() zeroes the level too, so the strands are
+            // guaranteed to stop the moment recording ends, not drift forever.
+            active = level > 0f,
             modifier = Modifier.weight(1f).height(24.dp),
         )
         Text(
-            "${formatVoiceDuration(elapsedMs)} · pusť",
+            "${formatVoiceDuration(elapsedMs)} (pusť)",
             style = MaterialTheme.typography.labelSmall,
             color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
             modifier = Modifier.padding(start = 8.dp),
@@ -125,8 +133,11 @@ fun VoiceRecordingContent(elapsedMs: Long, level: Float, modifier: Modifier = Mo
  * duration, and delete. Surface-less - the pill behind it is the surface, and
  * sending stays on the pill's send button beside this preview.
  *
- * Capped at exactly the 40dp the end circles occupy: the slider's 48dp touch
- * target used to stretch the whole island the moment a clip landed in it.
+ * Capped at exactly the 48dp end targets: both controls are glass clickable
+ * Boxes (shared no-ripple clickable, short press tint, instant focus ring) so
+ * their accessible target stays 48dp around a smaller glyph, and the
+ * row never exceeds the island's 48dp minimum. The slider keeps its own 48dp
+ * target without stretching the island.
  */
 @Composable
 fun VoicePreviewContent(
@@ -139,8 +150,31 @@ fun VoicePreviewContent(
     var isPlaying by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var prepared by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
 
     DisposableEffect(file) {
+        // prepareAsync reports through these listeners: the click handler never
+        // blocks on a synchronous prepare(), and playback starts in onPrepared.
+        player.setOnPreparedListener {
+            prepared = true
+            preparing = false
+            runCatching {
+                player.seekTo(positionMs.toInt().coerceAtMost(durationMs.toInt()))
+                player.start()
+            }
+            isPlaying = true
+        }
+        player.setOnCompletionListener {
+            isPlaying = false
+            positionMs = 0L
+        }
+        player.setOnErrorListener { _, _, _ ->
+            prepared = false
+            preparing = false
+            isPlaying = false
+            positionMs = 0L
+            true
+        }
         onDispose {
             runCatching { player.release() }
         }
@@ -155,46 +189,80 @@ fun VoicePreviewContent(
 
     fun toggle() {
         if (isPlaying) {
-            player.pause()
+            runCatching { player.pause() }
             isPlaying = false
-        } else {
+        } else if (prepared) {
             runCatching {
-                if (!prepared) {
-                    player.reset()
-                    player.setDataSource(file.absolutePath)
-                    player.setOnCompletionListener { isPlaying = false; positionMs = 0L }
-                    player.prepare()
-                    prepared = true
-                }
                 player.seekTo(positionMs.toInt().coerceAtMost(durationMs.toInt()))
                 player.start()
-                isPlaying = true
+            }
+            isPlaying = true
+        } else if (!preparing) {
+            // First play of this clip: prepare asynchronously on the player's own
+            // thread; onPrepared seeks to the scrub position and starts playback.
+            preparing = true
+            runCatching {
+                player.reset()
+                player.setDataSource(file.absolutePath)
+                player.prepareAsync()
+            }.onFailure {
+                preparing = false
             }
         }
     }
 
     Row(
-        modifier = modifier.fillMaxWidth().height(40.dp).padding(end = 2.dp),
+        modifier = modifier.fillMaxWidth().height(48.dp).padding(end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = {
-                if (isPlaying) {
-                    player.pause()
-                    isPlaying = false
-                }
-                onDelete()
-            },
-            modifier = Modifier.size(32.dp),
+        val deleteInteraction = remember { MutableInteractionSource() }
+        val deletePress = glassPressAlpha(deleteInteraction)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(HertzShapes.Pill)
+                .glassClickable(
+                    interactionSource = deleteInteraction,
+                    onClick = {
+                        if (isPlaying) {
+                            runCatching { player.pause() }
+                            isPlaying = false
+                        }
+                        onDelete()
+                    },
+                )
+                .glassEdge(HertzShapes.Pill, deleteInteraction),
         ) {
-            Icon(Icons.Filled.Delete, contentDescription = "Smazat nahrávku", tint = MaterialTheme.colorScheme.error)
+            Icon(
+                HertzIcons.Delete,
+                contentDescription = "Smazat nahrávku",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(20.dp),
+            )
+            if (deletePress > 0f) {
+                Box(Modifier.matchParentSize().background(HertzGlass.contentOnGlass().copy(alpha = 0.10f * deletePress), HertzShapes.Pill))
+            }
         }
-        IconButton(onClick = ::toggle, modifier = Modifier.size(32.dp)) {
+        val playInteraction = remember { MutableInteractionSource() }
+        val playPress = glassPressAlpha(playInteraction)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(HertzShapes.Pill)
+                .glassClickable(interactionSource = playInteraction, onClick = { toggle() })
+                .glassEdge(HertzShapes.Pill, playInteraction),
+        ) {
             Icon(
                 if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
                 contentDescription = if (isPlaying) "Pozastavit" else "Přehrát",
                 tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
             )
+            if (playPress > 0f) {
+                Box(Modifier.matchParentSize().background(HertzGlass.contentOnGlass().copy(alpha = 0.10f * playPress), HertzShapes.Pill))
+            }
         }
         Slider(
             value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),

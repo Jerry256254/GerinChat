@@ -9,7 +9,7 @@ import org.signal.libsignal.protocol.message.SignalMessage
 import org.signal.libsignal.protocol.state.PreKeyBundle
 import org.signal.libsignal.protocol.state.SignalProtocolStore
 
-/** Wire framing for one encrypted envelope sent over the WebRTC data channel. */
+/** Wire framing for one encrypted envelope sent over the P2P stream. */
 data class EncryptedEnvelope(
     val isPreKeyMessage: Boolean,
     val ciphertext: ByteArray,
@@ -30,12 +30,15 @@ class MessageCipher(
     private val cipher = SessionCipher(store, address)
 
     /** Call once, using a bundle the peer published while online, before the very first message to them. */
+    @Synchronized
     fun establishSessionFromBundle(bundle: PreKeyBundle) {
         SessionBuilder(store, address).process(bundle)
     }
 
+    @Synchronized
     fun hasSession(): Boolean = store.containsSession(address)
 
+    @Synchronized
     fun encrypt(plaintext: ByteArray): EncryptedEnvelope {
         val message = cipher.encrypt(plaintext)
         return EncryptedEnvelope(
@@ -44,6 +47,7 @@ class MessageCipher(
         )
     }
 
+    @Synchronized
     fun decrypt(envelope: EncryptedEnvelope): ByteArray = if (envelope.isPreKeyMessage) {
         cipher.decrypt(PreKeySignalMessage(envelope.ciphertext))
     } else {

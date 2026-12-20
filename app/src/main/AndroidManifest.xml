@@ -25,7 +25,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
-        android:name=".HertzChatApp"
+        android:name="cz.kuclab.hertzchat.HertzChatApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -36,10 +36,10 @@
         tools:replace="android:allowBackup">
 
         <activity
-            android:name=".MainActivity"
+            android:name="cz.kuclab.hertzchat.MainActivity"
             android:exported="true"
             android:theme="@style/Theme.HertzChat"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -47,12 +47,12 @@
         </activity>
 
         <service
-            android:name=".p2p.P2pForegroundService"
+            android:name="cz.kuclab.hertzchat.p2p.P2pForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <receiver
-            android:name=".p2p.BootReceiver"
+            android:name="cz.kuclab.hertzchat.p2p.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -1,47 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hertz Chat</string>
+    <string name="app_name">Gerin Chat</string>
+    <string name="chat_list_new_chat">Новий чат</string>
 
-    <string name="onboarding_welcome_title">Ласкаво просимо до Hertz Chat</string>
-    <string name="onboarding_intro">Hertz Chat — це виключно однорангова (P2P), наскрізно зашифрована програма для спілкування. Жоден сервер не зберігає твої повідомлення, контакти чи медіафайли - усе залишається лише на твоєму пристрої й наскрізно зашифроване.</string>
+    <string name="onboarding_welcome_title">Ласкаво просимо до Gerin Chat</string>
+    <string name="onboarding_intro">Gerin Chat — децентралізований анонімний I2P-застосунок для чату з інтеграцією Gerin і наскрізним шифруванням. Це офіційний прикладний канал Gerin («Official Gerin app channel»), а не вебінтерфейс; це не твердження про винятковість або єдиний спосіб зв’язку з Gerin. Немає центрального корпоративного сервера, що зберігає повідомлення, контакти чи медіафайли; чати залишаються на пристроях учасників.</string>
     <string name="onboarding_nickname_label">Псевдонім (необов\'язково)</string>
-    <string name="onboarding_nickname_hint">Якщо залишиш поле порожнім, буде згенеровано анонімний псевдонім. Реєстрація за номером телефону чи електронною поштою не потрібна - твоя особистість прив\'язана лише до цього пристрою.</string>
+    <string name="onboarding_nickname_hint">Якщо залишиш поле порожнім, буде згенеровано анонімний псевдонім. Реєстрація за номером телефону чи електронною поштою не потрібна - твоя особистість зберігається на цьому пристрої. Нова особистість створюється лише під час першого налаштування; читання наявної особистості ніколи не створює заміну.</string>
     <string name="onboarding_language_label">Мова застосунку</string>
     <string name="onboarding_accept_terms">Я погоджуюсь з Умовами використання та Політикою конфіденційності</string>
     <string name="onboarding_show_terms">Переглянути умови</string>
     <string name="onboarding_show_privacy">Переглянути конфіденційність</string>
     <string name="onboarding_create_identity">Створити особистість і почати</string>
-    <string name="onboarding_restore_qr">У мене вже є особистість на іншому пристрої - сканувати QR</string>
+    <string name="onboarding_restore_qr">Відновити особистість із QR (лише чиста установка без бази даних)</string>
     <string name="common_close">Закрити</string>
 
     <string name="settings_title">Налаштування</string>
     <string name="settings_section_appearance">Вигляд</string>
-    <string name="settings_theme_label">Тема</string>
-    <string name="settings_theme_system">Як у системі</string>
-    <string name="settings_theme_light">Світла</string>
-    <string name="settings_theme_dark">Темна</string>
     <string name="settings_section_language">Мова</string>
     <string name="settings_language_label">Мова застосунку</string>
     <string name="settings_section_notifications">Сповіщення</string>
     <string name="settings_notifications_title">Сповіщення про нові повідомлення</string>
     <string name="settings_notifications_subtitle">Спливаючі сповіщення, навіть коли застосунок закрито (якщо телефон має інтернет)</string>
     <string name="settings_push_title">Пробудження повідомлень</string>
-    <string name="settings_push_subtitle">Порожній сигнал через ntfy, коли P2P недоступний. Без вмісту, без Google.</string>
-    <string name="settings_push_server_title">Сервер ntfy</string>
-    <string name="settings_push_server_dialog_title">Адреса сервера ntfy</string>
+    <string name="settings_push_subtitle">Автоматичне пробудження без налаштування через ntfy (типово: https://ntfy.sh). Надсилаються лише порожні сигнали пробудження без вмісту повідомлень; провайдер може бачити IP-адресу, час запитів і метадані випадкової теми. Діалог налаштування сервера не пропонується; наявні власні URL й надалі враховуються в коді.</string>
     <string name="common_save">Зберегти</string>
     <string name="settings_section_privacy">Конфіденційність і мережа</string>
     <string name="settings_discoverable_title">Бути доступним</string>
     <string name="settings_discoverable_subtitle">Вимкнення повністю зупиняє мережу I2P і фонову службу - ніхто не зможе тебе знайти, але застосунок не витрачає зайвий заряд батареї.</string>
     <string name="settings_auto_accept_title">Автоматично приймати запити в друзі</string>
     <string name="settings_auto_accept_subtitle">Нові контакти додаються одразу, без твого підтвердження.</string>
-    <string name="settings_section_assistant">AI-асистент</string>
-    <string name="settings_assistant_about">AI-асистент KucLab Hertz (kuclab.org/hertz), вбудований просто в застосунок. Ти входиш зі своїм KucLab-акаунтом, і вхід залишається збереженим.</string>
-    <string name="settings_assistant_show_title">Показувати AI-асистента</string>
-    <string name="settings_assistant_show_subtitle">Постійний запис у Контактах і списку чатів.</string>
-    <string name="settings_assistant_open">Відкрити асистента</string>
+    <string name="settings_section_assistant">Gerin</string>
+    <string name="settings_assistant_about">Офіційний прикладний канал Gerin («Official Gerin app channel») інтегрує https://heygerin.com/app/ в Android WebView з localStorage і cookies для відповідного origin, завантаженням кількох файлів і явними дозволами камери та мікрофона. Дані, які ти вводиш або завантажуєш, обробляються серверами Gerin; це не локальна модель і не частина E2E-чатів.</string>
+    <string name="settings_assistant_open">Відкрити Gerin</string>
     <string name="settings_section_media">Медіа</string>
-    <string name="settings_media_quality_label">Якість надісланих зображень</string>
+    <string name="settings_media_quality_label">Якість надісланих фото (для нових встановлень: BALANCED)</string>
     <string name="settings_media_quality_original">Оригінальна якість</string>
     <string name="settings_media_quality_high">Висока</string>
     <string name="settings_media_quality_balanced">Збалансована</string>
@@ -57,8 +50,8 @@
     <string name="settings_open_release">Відкрити сторінку завантаження</string>
     <string name="settings_download_install">Завантажити та встановити</string>
     <string name="settings_downloading">Завантаження… %1$d%%</string>
-    <string name="settings_install_blocked">Дозвольте встановлення застосунків із Hertz Chat і спробуйте знову</string>
+    <string name="settings_install_blocked">Дозвольте встановлення застосунків із Gerin Chat і спробуйте знову</string>
     <string name="settings_open_install_settings">Відкрити налаштування</string>
     <string name="settings_section_about">Про застосунок</string>
-    <string name="settings_about_description">Відкритий код, без сервера, наскрізне шифрування через протокол Signal, передача через мережу I2P.</string>
+    <string name="settings_about_description">Відкритий код, децентралізований анонімний I2P-чат з інтеграцією Gerin, наскрізним шифруванням Signal Protocol і передачею через LAN або I2P. Офіційний прикладний канал Gerin, а не вебінтерфейс.</string>
 </resources>

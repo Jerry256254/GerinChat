@@ -5,34 +5,38 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
+import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-/**
- * After a reboot the I2P router would otherwise only start when the user next
- * opens the app, making the first message pay the full cold bootstrap (tunnel
- * builds plus netDb exploration, easily a minute or two). Starting the
- * foreground service at boot means the network is already warm when they do.
- * Best-effort by design: newer Androids may refuse a foreground-service start
- * from the background, in which case the periodic [RetryWakeWorker] (which
- * WorkManager persists across reboots) picks the service up within ~15 minutes
- * instead - either way strictly better than waiting for the next app open.
- */
+/** Starts a warm P2P service after reboot only when identity and the user's reachability toggle both allow it. */
 @AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
 
     @Inject lateinit var identityKeyManager: IdentityKeyManager
+    @Inject lateinit var settingsRepository: SettingsRepository
 
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
-        if (!identityKeyManager.hasIdentity) return
-        // The service itself honours the "Být dosažitelný" toggle (stops when off).
-        runCatching {
-            val service = Intent(context, P2pForegroundService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(service)
-            } else {
-                context.startService(service)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (!identityKeyManager.hasIdentity) return@launch
+                if (!settingsRepository.settings.first().discoverable) return@launch
+                runCatching {
+                    val service = Intent(context, P2pForegroundService::class.java)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(service)
+                    } else {
+                        context.startService(service)
+                    }
+                }
+            } finally {
+                pending.finish()
             }
         }
     }

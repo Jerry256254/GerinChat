@@ -8,7 +8,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzIcons
 /**
  * The circular send button inside the input pill: the same frosted glass as
  * the mic and attach circles (not a blue dot), with the rocket glyph. Same
- * 40dp everywhere, so the three circles line up exactly.
+ * 48dp touch target everywhere, so the three controls line up exactly.
  */
 @Composable
 fun ChatInputSendButton(
@@ -20,7 +20,7 @@ fun ChatInputSendButton(
         icon = HertzIcons.Send,
         contentDescription = contentDescription ?: "Odeslat",
         onClick = onClick,
-        size = 40.dp,
+        size = 48.dp,
         modifier = modifier,
     )
 }

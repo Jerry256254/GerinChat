@@ -8,10 +8,12 @@ import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,7 +46,7 @@ private const val READINESS_MONITOR_TIMEOUT_MS = 60_000L
 private const val KNOWN_ROUTERS_TARGET = 50
 
 /**
- * Two Hertz Chat devices find and reach each other over the public I2P
+ * Two Gerin Chat devices find and reach each other over the public I2P
  * network - each device is its own I2P "destination" (the equivalent of a
  * Tor onion address), and contacts connect directly to that destination.
  * No server of ours (or anyone's) is involved: I2P is free, decentralized,
@@ -63,9 +65,14 @@ class I2pTransport @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private var router: Router? = null
-    private var socketManager: I2PSocketManager? = null
-    private var serverSocket: ServerSocket? = null
+    @Volatile private var router: Router? = null
+    @Volatile private var socketManager: I2PSocketManager? = null
+    @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var startGeneration = 0L
+    /** Accepted sockets not yet collected by the upper layer - closed on stop so buffered/pre-HELLO sockets never leak. */
+    private val acceptedSockets = ConcurrentHashMap.newKeySet<Socket>()
+    /** Chain of blocking teardowns; a restart joins it before booting a new router (same I2CP port and base dir). */
+    @Volatile private var pendingCleanup: Job? = null
 
     private val _state = MutableStateFlow(I2pState.NOT_STARTED)
     val state: StateFlow<I2pState> = _state
@@ -96,9 +103,9 @@ class I2pTransport @Inject constructor(
      * reads as frozen. Real progress (advanceTo calls backed by actual counters) always
      * takes priority: it raises the target immediately, past wherever the nudge got to.
      */
-    private fun startProgressTicker() {
+    private fun startProgressTicker(generation: Long) {
         scope.launch {
-            while (_state.value == I2pState.STARTING) {
+            while (_state.value == I2pState.STARTING && startGeneration == generation) {
                 val target = targetPercent.value
                 val shown = _bootstrapPercent.value
                 when {
@@ -135,24 +142,35 @@ class I2pTransport @Inject constructor(
      * [persistedPrivateKeyBase64] should be whatever [onKeySaved] returned the
      * first time this ran, so our destination stays stable across restarts.
      */
+    @Synchronized
     fun start(persistedPrivateKeyBase64: String, onKeySaved: (String) -> Unit) {
-        if (router != null) return
+        if (router != null || _state.value == I2pState.STARTING) return
+        val generation = ++startGeneration
         _error.value = null
+        _bootstrapPercent.value = 0
+        targetPercent.value = 0
+        _bootstrapLabel.value = null
         _state.value = I2pState.STARTING
         advanceTo(15, "Spouští se router I2P")
-        startProgressTicker()
+        startProgressTicker(generation)
 
         scope.launch {
+            // A previous stop() may still be shutting the old router down on IO; never
+            // boot a second router (same I2CP port and base dir) until that teardown
+            // has finished. join() runs here on IO, never on the caller's thread.
+            pendingCleanup?.join()
+            if (startGeneration != generation) return@launch
+
             val result = runCatching {
                 withTimeout(ROUTER_START_TIMEOUT_MS) {
-                    runInterruptible(Dispatchers.IO) { startRouter() }
+                    runInterruptible(Dispatchers.IO) { startRouter(generation) }
                 }
             }
             result.onFailure { e ->
-                _error.value = describeFailure(e, "Spuštění routeru I2P")
-                cleanup()
+                failStart(e, "Spuštění routeru I2P")
                 return@launch
             }
+            if (startGeneration != generation) return@launch
 
             advanceTo(35, "Otevírá se tvoje adresa v síti")
 
@@ -163,14 +181,14 @@ class I2pTransport @Inject constructor(
 
             val openResult = runCatching {
                 withTimeout(SOCKET_MANAGER_TIMEOUT_MS) {
-                    runInterruptible(Dispatchers.IO) { openDestination(persistedPrivateKeyBase64, onKeySaved) }
+                    runInterruptible(Dispatchers.IO) { openDestination(persistedPrivateKeyBase64, onKeySaved, generation) }
                 }
             }
             openResult.onFailure { e ->
-                _error.value = describeFailure(e, "Otevření adresy v síti I2P")
-                cleanup()
+                failStart(e, "Otevření adresy v síti I2P")
                 return@launch
             }
+            if (startGeneration != generation) return@launch
 
             advanceTo(45, "Hledají se routery v síti")
 
@@ -217,7 +235,7 @@ class I2pTransport @Inject constructor(
         }
     }
 
-    private fun startRouter() {
+    private fun startRouter(generation: Long) {
         val i2pDir = File(app.filesDir, "i2p")
         i2pDir.mkdirs()
         val logDir = File(i2pDir, "logs").apply { mkdirs() }
@@ -268,7 +286,21 @@ class I2pTransport @Inject constructor(
         }
 
         val r = Router(props)
-        router = r
+        // Publish the router under the same monitor stop() drains with, so a stop that
+        // lands while the router is being constructed either sees it (and shuts it down)
+        // or wins the race - in which case we never run the router at all.
+        val stale = synchronized(this) {
+            if (startGeneration != generation) {
+                true
+            } else {
+                router = r
+                false
+            }
+        }
+        if (stale) {
+            runCatching { r.shutdown(0) }
+            return
+        }
         r.runRouter()
     }
 
@@ -296,7 +328,7 @@ class I2pTransport @Inject constructor(
         setProperty("outbound.quantity", "2")
         setProperty("inbound.backupQuantity", "0")
         setProperty("outbound.backupQuantity", "0")
-        setProperty("inbound.nickname", "Hertz Chat")
+        setProperty("inbound.nickname", "Gerin Chat")
         setProperty("i2cp.reduceOnIdle", "false")
         setProperty("i2cp.closeOnIdle", "false")
         setProperty("i2cp.dontPublishLeaseSet", "false")
@@ -307,7 +339,7 @@ class I2pTransport @Inject constructor(
         setProperty("i2cp.disableLoopback", "true")
     }
 
-    private fun openDestination(persistedPrivateKeyBase64: String, onKeySaved: (String) -> Unit) {
+    private fun openDestination(persistedPrivateKeyBase64: String, onKeySaved: (String) -> Unit, generation: Long) {
         val keyBytes = if (persistedPrivateKeyBase64.isEmpty()) {
             val client = I2PClientFactory.createClient()
             val out = ByteArrayOutputStream()
@@ -334,22 +366,56 @@ class I2pTransport @Inject constructor(
         // once startup is kicked off, not once every subsystem is actually ready, so
         // this has to be retried instead of assumed to work on the first try.
         var manager: I2PSocketManager? = null
+        val deadline = System.currentTimeMillis() + SOCKET_MANAGER_TIMEOUT_MS
         while (manager == null) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) throw java.util.concurrent.TimeoutException("I2CP listener se nepodařilo otevřít v časovém limitu")
             manager = I2PSocketManagerFactory.createManager(ByteArrayInputStream(keyBytes), I2CP_HOST, I2CP_PORT, tunnelOptions())
-            if (manager == null) Thread.sleep(I2CP_RETRY_DELAY_MS)
+            if (manager == null) Thread.sleep(minOf(I2CP_RETRY_DELAY_MS, remaining))
         }
-        socketManager = manager
+        val mgr = checkNotNull(manager)
+        val standardServerSocket = mgr.standardServerSocket
+        // Publish under the same monitor stop() drains with: a stop that lands while the
+        // destination is opening either sees these (and tears them down) or wins the race,
+        // in which case we close what we just created instead of leaking it.
+        val stale = synchronized(this) {
+            if (startGeneration != generation) {
+                true
+            } else {
+                socketManager = mgr
+                serverSocket = standardServerSocket
+                false
+            }
+        }
+        if (stale) {
+            runCatching { standardServerSocket.close() }
+            runCatching { mgr.destroySocketManager() }
+            return
+        }
         if (_i2pDestination.value == null) {
-            _i2pDestination.value = manager.session.myDestination.toBase64()
+            _i2pDestination.value = mgr.session.myDestination.toBase64()
         }
-        val standardServerSocket = manager.standardServerSocket
-        serverSocket = standardServerSocket
         scope.launch {
             while (true) {
                 val incoming = runCatching { standardServerSocket.accept() }.getOrNull() ?: break
-                _incomingConnections.tryEmit(incoming)
+                acceptedSockets += incoming
+                // Stopped (or replaced) while accept() was in flight - close rather than leak.
+                if (serverSocket !== standardServerSocket) {
+                    acceptedSockets -= incoming
+                    runCatching { incoming.close() }
+                    break
+                }
+                if (!_incomingConnections.tryEmit(incoming)) {
+                    acceptedSockets -= incoming
+                    runCatching { incoming.close() }
+                }
             }
         }
+    }
+
+    /** Called by the upper layer when it takes ownership of an accepted socket. */
+    internal fun releaseAccepted(socket: Socket) {
+        acceptedSockets -= socket
     }
 
     // The destination is already open and usable for connections by the time this
@@ -421,18 +487,73 @@ class I2pTransport @Inject constructor(
         return manager.connectToSocket(dest, timeoutMs)
     }
 
+    /**
+     * Non-blocking: state is marked and every resource is drained under the monitor,
+     * but the blocking teardown (router.shutdown() joins the router's own shutdown
+     * tasks for up to a minute, two on ARM) runs on IO - so main-thread callers such
+     * as P2pForegroundService.onDestroy() and the UI's retry button never wait on it,
+     * and no monitor is held across router.shutdown()/socket close.
+     */
     fun stop() {
-        cleanup()
-        _state.value = I2pState.STOPPED
-        _i2pDestination.value = null
+        synchronized(this) {
+            startGeneration++
+            _state.value = I2pState.STOPPED
+            _bootstrapLabel.value = null
+            _i2pDestination.value = null
+            launchCleanupLocked(drainResources())
+        }
     }
 
-    private fun cleanup() {
-        runCatching { serverSocket?.close() }
-        serverSocket = null
-        runCatching { socketManager?.destroySocketManager() }
-        socketManager = null
-        runCatching { router?.shutdown(0) }
-        router = null
+    /** Same non-blocking snapshot-and-delegate shape as [stop]; called from the start block on IO. */
+    private fun failStart(e: Throwable, action: String) {
+        synchronized(this) {
+            startGeneration++
+            _error.value = describeFailure(e, action)
+            _bootstrapLabel.value = null
+            _state.value = I2pState.STOPPED
+            launchCleanupLocked(drainResources())
+        }
     }
+
+    /** Moves every stoppable resource out of the fields; call under the monitor. The blocking close runs on IO. */
+    private fun drainResources(): TeardownResources {
+        val resources = TeardownResources(
+            router = router,
+            socketManager = socketManager,
+            serverSocket = serverSocket,
+            accepted = acceptedSockets.toList(),
+        )
+        router = null
+        socketManager = null
+        serverSocket = null
+        acceptedSockets.clear()
+        return resources
+    }
+
+    /**
+     * Chains the blocking teardown behind any previous one and hands it to IO. A later
+     * [start] joins [pendingCleanup] before booting a new router, which preserves the
+     * old stop()-then-start() serialisation without blocking either caller.
+     */
+    private fun launchCleanupLocked(resources: TeardownResources) {
+        val previous = pendingCleanup
+        pendingCleanup = scope.launch {
+            previous?.join()
+            closeResources(resources)
+        }
+    }
+
+    private fun closeResources(resources: TeardownResources) {
+        runCatching { resources.serverSocket?.close() }
+        resources.accepted.forEach { runCatching { it.close() } }
+        runCatching { resources.socketManager?.destroySocketManager() }
+        runCatching { resources.router?.shutdown(0) }
+    }
+
+    private data class TeardownResources(
+        val router: Router?,
+        val socketManager: I2PSocketManager?,
+        val serverSocket: ServerSocket?,
+        val accepted: List<Socket>,
+    )
 }

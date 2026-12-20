@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,7 +38,16 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
-    val blocks = remember(text) { parseBlocks(text) }
+    // Bounded messages parse once in `remember`, so the first frame already has
+    // final layout. Larger messages stay plain from the first frame instead of
+    // running a large regex on main or swapping raw text for parsed blocks later.
+    if (text.length > MARKDOWN_MAX_CHARS) {
+        Column(modifier = modifier) {
+            Text(text, color = color, style = LocalTextStyle.current)
+        }
+        return
+    }
+    val blocks = remember(text, color) { parseBlocks(text, color.copy(alpha = 0.45f)) }
     Column(modifier = modifier) {
         blocks.forEach { block ->
             when (block) {
@@ -49,6 +57,8 @@ fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private const val MARKDOWN_MAX_CHARS = 2048
 
 private sealed interface MdBlock {
     data class Prose(val content: AnnotatedString) : MdBlock
@@ -96,14 +106,14 @@ private fun headingSize(level: Int): TextUnit = when (level) {
     else -> 16.sp
 }
 
-private fun parseBlocks(source: String): List<MdBlock> {
+private fun parseBlocks(source: String, ruleColor: Color): List<MdBlock> {
     val lines = source.lines()
     val blocks = mutableListOf<MdBlock>()
     val prose = mutableListOf<String>()
 
     fun flushProse() {
         if (prose.isEmpty()) return
-        blocks += MdBlock.Prose(buildMarkdown(prose))
+        blocks += MdBlock.Prose(buildMarkdown(prose, ruleColor))
         prose.clear()
     }
 
@@ -142,10 +152,11 @@ private fun MarkdownTable(table: MdBlock.Table, color: Color) {
         table.rows.maxOf { row -> row.getOrNull(col)?.length ?: 0 }.coerceAtLeast(3)
     }
 
-    Surface(
+    GlassSurface(
         modifier = Modifier.padding(vertical = 4.dp),
         shape = HertzShapes.Small,
-        color = color.copy(alpha = 0.08f),
+        fill = color.copy(alpha = 0.08f),
+        shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(8.dp)) {
             table.rows.forEachIndexed { index, row ->
@@ -174,7 +185,7 @@ private fun MarkdownTable(table: MdBlock.Table, color: Color) {
 private fun formatTableRow(row: List<String>, columnWidths: IntArray): String =
     columnWidths.indices.joinToString(" │ ") { col -> (row.getOrNull(col) ?: "").padEnd(columnWidths[col]) }
 
-private fun buildMarkdown(sourceLines: List<String>): AnnotatedString = buildAnnotatedString {
+private fun buildMarkdown(sourceLines: List<String>, ruleColor: Color): AnnotatedString = buildAnnotatedString {
     var inFence = false
     var firstLine = true
 
@@ -192,7 +203,7 @@ private fun buildMarkdown(sourceLines: List<String>): AnnotatedString = buildAnn
         }
 
         if (RulePattern.matches(line)) {
-            withStyle(SpanStyle(color = Color.Gray)) { append("────────") }
+            withStyle(SpanStyle(color = ruleColor)) { append("────────") }
             return@forEach
         }
 

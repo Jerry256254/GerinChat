@@ -29,5 +29,10 @@ keystore/
 *.jks
 *.keystore
 
-# Tor binaries unpacked into jniLibs by the :app:unpackTorBinaries Gradle task
+# Native binaries unpacked into jniLibs by Gradle tasks
 app/src/main/jniLibs/
+
+# Local diagnostics and alternate Gradle home - preserve locally, never commit
+.gradle-home/
+chyby/
+chyby.zip

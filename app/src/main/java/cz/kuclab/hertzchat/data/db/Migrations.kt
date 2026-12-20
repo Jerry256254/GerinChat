@@ -120,3 +120,32 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         db.execSQL("ALTER TABLE contacts ADD COLUMN pushTopic TEXT")
     }
 }
+
+/** Text and multiple attachments can share one logical message without rewriting existing rows. */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN batchId TEXT")
+        db.execSQL("ALTER TABLE messages ADD COLUMN batchIndex INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE messages ADD COLUMN batchTotal INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_messages_batchId ON messages(batchId)")
+    }
+}
+
+/**
+ * Thread history is always read ordered by (timestamp, seq) within one thread, and the
+ * read-marker watermark asks for MAX(timestamp) per thread - a composite index on
+ * (contactId, timestamp, seq) keeps both fast as history grows.
+ *
+ * Also re-asserts index_messages_batchId with IF NOT EXISTS. That index was previously
+ * created only by MIGRATION_14_15, so databases that were *fresh-installed* at v15 never
+ * got it (the entity only declares its indices from v16 on). Room validates the opened
+ * database against the entity's declared indices, so both must exist after this migration
+ * regardless of which path the database took to reach v15. IF NOT EXISTS makes this a
+ * no-op for databases that already have them.
+ */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_messages_batchId ON messages(batchId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_messages_contactId_timestamp_seq ON messages(contactId, timestamp, seq)")
+    }
+}

@@ -5,26 +5,29 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.hilt.navigation.compose.hiltViewModel
-import cz.kuclab.hertzchat.ui.call.CallScreen
 import cz.kuclab.hertzchat.ui.chat.ChatScreen
 import cz.kuclab.hertzchat.ui.chatlist.ChatListScreen
 import cz.kuclab.hertzchat.ui.contacts.ContactsScreen
 import cz.kuclab.hertzchat.ui.file.FileViewerScreen
 import cz.kuclab.hertzchat.ui.groupchat.GroupChatScreen
-import cz.kuclab.hertzchat.ui.assistant.HertzAssistantScreen
+import cz.kuclab.hertzchat.ui.assistant.GerinScreen
+import cz.kuclab.hertzchat.ui.assistant.GerinWebViewController
 import cz.kuclab.hertzchat.ui.migration.QrExportScreen
 import cz.kuclab.hertzchat.ui.migration.QrImportScreen
 import cz.kuclab.hertzchat.ui.onboarding.OnboardingScreen
@@ -39,25 +42,36 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
     val destination = startDestination ?: return
 
     val navController = rememberNavController()
-    // A ringing call surfaces its screen from anywhere - chat list, a thread,
-    // even a cold start through the notification tap.
-    val incoming by viewModel.incomingCall.collectAsState()
-    LaunchedEffect(incoming) {
-        incoming?.let {
-            if (navController.currentBackStackEntry?.destination?.route != Routes.CALL) {
-                navController.navigate(Routes.call(it.contactId))
-            }
-        }
+    val gerinContext = LocalContext.current
+    val gerinController = remember { GerinWebViewController(gerinContext.applicationContext) }
+    DisposableEffect(gerinController) {
+        onDispose { gerinController.destroy() }
     }
     // One shared screen motion: the new surface glides in over the old one,
-    // back pops the reverse. Subtle quarter-slide plus fade, never a full swap.
+    // back pops the reverse faster. Reduced motion resolves every spec to zero.
+    val enterOffsetSpec = HertzMotion.screenEnterSpec<IntOffset>()
+    val enterFadeSpec = HertzMotion.screenEnterSpec<Float>()
+    val exitOffsetSpec = HertzMotion.screenExitSpec<IntOffset>()
+    val exitFadeSpec = HertzMotion.screenExitSpec<Float>()
     NavHost(
         navController = navController,
         startDestination = destination,
-        enterTransition = { slideInHorizontally(initialOffsetX = { it / 4 }) + fadeIn() },
-        exitTransition = { slideOutHorizontally(targetOffsetX = { -it / 4 }) + fadeOut() },
-        popEnterTransition = { slideInHorizontally(initialOffsetX = { -it / 4 }) + fadeIn() },
-        popExitTransition = { slideOutHorizontally(targetOffsetX = { it / 4 }) + fadeOut() },
+        enterTransition = {
+            slideInHorizontally(animationSpec = enterOffsetSpec) { it / 4 } +
+                fadeIn(animationSpec = enterFadeSpec)
+        },
+        exitTransition = {
+            slideOutHorizontally(animationSpec = exitOffsetSpec) { -it / 4 } +
+                fadeOut(animationSpec = exitFadeSpec)
+        },
+        popEnterTransition = {
+            slideInHorizontally(animationSpec = exitOffsetSpec) { -it / 4 } +
+                fadeIn(animationSpec = exitFadeSpec)
+        },
+        popExitTransition = {
+            slideOutHorizontally(animationSpec = exitOffsetSpec) { it / 4 } +
+                fadeOut(animationSpec = exitFadeSpec)
+        },
     ) {
         composable(Routes.ONBOARDING) {
             OnboardingScreen(
@@ -88,17 +102,6 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
                 contactId = contactId,
                 onBack = { navController.popBackStack() },
                 onOpenFile = { messageId -> navController.navigate(Routes.fileViewer(messageId)) },
-                onOpenCall = { navController.navigate(Routes.call(contactId)) },
-            )
-        }
-        composable(
-            route = Routes.CALL,
-            arguments = listOf(navArgument("contactId") { type = NavType.StringType }),
-        ) { backStackEntry ->
-            val contactId = backStackEntry.arguments?.getString("contactId").orEmpty()
-            CallScreen(
-                contactId = contactId,
-                onDone = { navController.popBackStack() },
             )
         }
         composable(
@@ -120,10 +123,13 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
             )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenGerin = { navController.navigate(Routes.ASSISTANT_CHAT) },
+            )
         }
         composable(Routes.ASSISTANT_CHAT) {
-            HertzAssistantScreen(onBack = { navController.popBackStack() })
+            GerinScreen(controller = gerinController, onBack = { navController.popBackStack() })
         }
         composable(
             route = Routes.FILE_VIEWER,
@@ -142,10 +148,13 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
         }
     }
 
-    // Cold-start update nudge, once per launch and only past onboarding.
+    // Cold-start update nudge, once per launch and only on the chat list. The
+    // start destination is constant, so using it here would cover an open chat.
     val startupUpdate by viewModel.startupUpdate.collectAsState()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
     var updateDismissed by remember { mutableStateOf(false) }
-    if (startupUpdate != null && !updateDismissed && destination == Routes.CHAT_LIST) {
+    if (startupUpdate != null && !updateDismissed && currentRoute == Routes.CHAT_LIST) {
         val settingsVm: SettingsViewModel = hiltViewModel()
         val updateState by settingsVm.updateCheckState.collectAsState()
         val ctx = LocalContext.current

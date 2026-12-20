@@ -3,9 +3,9 @@ package cz.kuclab.hertzchat.ui.chat
 import android.media.MediaMetadataRetriever
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,12 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +39,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -51,14 +48,20 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.data.db.MessageEntity
+import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
-import cz.kuclab.hertzchat.ui.common.GlassSurface
-import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.Strands
+import cz.kuclab.hertzchat.ui.common.glassClickable
+import cz.kuclab.hertzchat.ui.common.glassEdge
+import cz.kuclab.hertzchat.ui.common.glassPressAlpha
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
+import cz.kuclab.hertzchat.ui.theme.HertzScrim
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
-import dev.chrisbanes.haze.haze
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
@@ -68,13 +71,16 @@ fun ImageBubble(
     threadMedia: List<MessageEntity> = listOf(message),
     mediaIndex: Int = 0,
     onDownload: (MessageEntity) -> Unit = {},
+    modifier: Modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
 ) {
     var showViewer by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = glassPressAlpha(interactionSource)
     Box(
-        modifier = Modifier
-            .size(220.dp)
+        modifier = modifier
             .clip(HertzShapes.Media)
-            .clickable { showViewer = true },
+            .glassClickable(interactionSource = interactionSource, onClick = { showViewer = true })
+            .glassEdge(HertzShapes.Media, interactionSource),
     ) {
         AsyncImage(
             model = message.mediaPath,
@@ -82,6 +88,12 @@ fun ImageBubble(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
+        // Short glass press tint instead of the removed Material ripple; the
+        // viewer still opens on release exactly as before. HertzOnScrim because
+        // this surface is always the dark scrim family, in both themes.
+        if (press > 0f) {
+            Box(Modifier.matchParentSize().background(HertzOnScrim.copy(alpha = 0.08f * press), HertzShapes.Media))
+        }
         DownloadBadge(onClick = { onDownload(message) }, modifier = Modifier.align(Alignment.BottomEnd))
     }
     if (showViewer) {
@@ -95,15 +107,18 @@ fun VideoBubble(
     threadMedia: List<MessageEntity> = listOf(message),
     mediaIndex: Int = 0,
     onDownload: (MessageEntity) -> Unit = {},
+    modifier: Modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
 ) {
     var showPlayer by remember { mutableStateOf(false) }
     val frame = rememberVideoFrame(message.mediaPath)
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = glassPressAlpha(interactionSource)
     Box(
-        modifier = Modifier
-            .size(220.dp)
+        modifier = modifier
             .clip(HertzShapes.Media)
-            .background(Color.Black)
-            .clickable { showPlayer = true },
+            .background(HertzScrim)
+            .glassClickable(interactionSource = interactionSource, onClick = { showPlayer = true })
+            .glassEdge(HertzShapes.Media, interactionSource),
         contentAlignment = Alignment.Center,
     ) {
         if (frame != null) {
@@ -113,27 +128,32 @@ fun VideoBubble(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            Box(modifier = Modifier.fillMaxSize().background(HertzScrim.copy(alpha = 0.25f)))
         }
         // The bare stroke glyph would drown in a bright thumbnail - a dimmed
         // disc behind it keeps the play button readable on any frame.
         Box(
-            modifier = Modifier.size(64.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+            modifier = Modifier.size(64.dp).background(HertzScrim.copy(alpha = 0.55f), HertzShapes.Pill),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(HertzIcons.Play, contentDescription = "Přehrát video", tint = Color.White, modifier = Modifier.size(32.dp))
+            Icon(HertzIcons.Play, contentDescription = "Přehrát video", tint = HertzOnScrim, modifier = Modifier.size(32.dp))
         }
         message.mediaDurationMs?.let { duration ->
             Text(
                 formatVoiceDuration(duration),
-                color = Color.White,
+                color = HertzOnScrim,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), HertzShapes.Small)
+                    .background(HertzScrim.copy(alpha = 0.6f), HertzShapes.Small)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
+        }
+        // Same short press tint as the image bubble; the player still opens on
+        // release. No Haze on this surface - it hosts external video frames.
+        if (press > 0f) {
+            Box(Modifier.matchParentSize().background(HertzOnScrim.copy(alpha = 0.08f * press), HertzShapes.Media))
         }
         DownloadBadge(onClick = { onDownload(message) }, modifier = Modifier.align(Alignment.BottomEnd))
     }
@@ -142,55 +162,100 @@ fun VideoBubble(
     }
 }
 
-/** Small round download button overlaid on media thumbnails. */
+/**
+ * Small round download button overlaid on media thumbnails. The clickable area is
+ * the full 48dp accessibility minimum; only the visible disc stays small (36dp).
+ * Press feedback is the shared glass tint on the disc - never the Material ripple.
+ */
 @Composable
 private fun DownloadBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.padding(4.dp).size(36.dp).background(Color.Black.copy(alpha = 0.55f), HertzShapes.Pill),
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = glassPressAlpha(interactionSource)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(48.dp)
+            .clip(HertzShapes.Pill)
+            .glassClickable(interactionSource = interactionSource, onClick = onClick),
     ) {
-        Icon(HertzIcons.Download, contentDescription = "Stáhnout", tint = Color.White, modifier = Modifier.size(20.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .background(HertzScrim.copy(alpha = 0.55f), HertzShapes.Pill)
+                // Gentle press tint on the visible disc only: the 48dp touch
+                // target stays invisible and the 36dp disc keeps its size.
+                .background(HertzOnScrim.copy(alpha = 0.10f * press), HertzShapes.Pill)
+                .glassEdge(HertzShapes.Pill, interactionSource),
+        ) {
+            Icon(HertzIcons.Download, contentDescription = "Stáhnout", tint = HertzOnScrim, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
 @Composable
 fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownload: (MessageEntity) -> Unit = {}) {
     var isPlaying by remember { mutableStateOf(false) }
-    val player = remember { android.media.MediaPlayer() }
+    var preparing by remember { mutableStateOf(false) }
+    val player = remember(message.messageId) { android.media.MediaPlayer() }
     val level = playbackLevel(player, isPlaying)
 
     DisposableEffect(message.messageId) {
-        onDispose { player.release() }
+        // prepareAsync reports back through these listeners: playback starts in
+        // onPrepared, so the click handler never blocks on a synchronous prepare().
+        player.setOnPreparedListener {
+            preparing = false
+            runCatching { player.start() }
+            isPlaying = true
+        }
+        player.setOnCompletionListener { isPlaying = false }
+        player.setOnErrorListener { _, _, _ ->
+            preparing = false
+            isPlaying = false
+            true
+        }
+        onDispose {
+            runCatching { player.release() }
+        }
     }
 
-    // A plain clickable Box rather than IconButton: IconButton forces a 48dp touch
-    // target with its own internal padding, which inside a bubble shows up as a wide
-    // gap on the left that the right side has no equivalent of - the content ends up
-    // visibly off-centre. The row keeps the same padding as FileBubble so every
-    // attachment bubble is inset identically.
+    // Glass clickable Boxes rather than IconButtons, so the 48dp accessible touch
+    // target wraps a smaller visual glyph explicitly; press feedback is the shared
+    // short tint, not the Material ripple. Both end controls get the
+    // same 48dp, which keeps the row symmetric - the old mixed sizes pushed the
+    // content visibly off-centre. The row keeps the same padding as FileBubble so
+    // every attachment bubble is inset identically.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
+        val playInteraction = remember { MutableInteractionSource() }
+        val playPress = glassPressAlpha(playInteraction)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(32.dp)
-                .clickable {
-                    if (isPlaying) {
-                        player.pause()
-                        isPlaying = false
-                    } else {
-                        message.mediaPath?.let { path ->
-                            player.reset()
-                            player.setDataSource(path)
-                            player.setOnCompletionListener { isPlaying = false }
-                            player.prepare()
-                            player.start()
-                            isPlaying = true
+                .size(48.dp)
+                .glassClickable(
+                    interactionSource = playInteraction,
+                    onClick = {
+                        // Logic unchanged: the icon state flips synchronously in
+                        // the click, so play/pause feedback stays immediate.
+                        if (isPlaying) {
+                            runCatching { player.pause() }
+                            isPlaying = false
+                        } else if (!preparing) {
+                            message.mediaPath?.let { path ->
+                                preparing = true
+                                runCatching {
+                                    player.reset()
+                                    player.setDataSource(path)
+                                    player.prepareAsync()
+                                }.onFailure { preparing = false }
+                            }
                         }
-                    }
-                },
+                    },
+                )
+                .glassEdge(HertzShapes.Pill, playInteraction),
         ) {
             Icon(
                 if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
@@ -198,6 +263,9 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
                 tint = accent,
                 modifier = Modifier.size(28.dp),
             )
+            if (playPress > 0f) {
+                Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.10f * playPress), HertzShapes.Pill))
+            }
         }
         // Mirrored gaps on both sides of the strands - the old start-only inset
         // pushed the whole wave visibly off-centre inside the bubble.
@@ -205,6 +273,9 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
             Strands(
                 level = level,
                 color = accent,
+                // The infinite phase only runs while this bubble actually plays;
+                // a paused bubble holds the static level-driven waveform.
+                active = isPlaying,
                 modifier = Modifier.fillMaxWidth().height(38.dp),
             )
             val seconds = ((message.mediaDurationMs ?: 0L) / 1000).toInt()
@@ -214,8 +285,19 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
                 color = onSurface.copy(alpha = 0.7f),
             )
         }
-        IconButton(onClick = { onDownload(message) }, modifier = Modifier.size(32.dp)) {
+        val downloadInteraction = remember { MutableInteractionSource() }
+        val downloadPress = glassPressAlpha(downloadInteraction)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
+                .glassEdge(HertzShapes.Pill, downloadInteraction),
+        ) {
             Icon(HertzIcons.Download, contentDescription = "Stáhnout hlasovku", tint = accent, modifier = Modifier.size(20.dp))
+            if (downloadPress > 0f) {
+                Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill))
+            }
         }
     }
 }
@@ -295,59 +377,46 @@ private fun MediaViewerDialog(
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(media.indices), pageCount = { media.size })
-        // Own Haze state: both the source and the frosted bar live inside this
-        // dialog window, so the blur works exactly like on a normal screen.
-        val hazeState = remember { dev.chrisbanes.haze.HazeState() }
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-            Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
-                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    val item = media[page]
-                    when (item.type) {
-                        cz.kuclab.hertzchat.data.db.MessageType.VIDEO -> ViewerVideoPage(
-                            path = item.mediaPath,
-                            active = pagerState.currentPage == page,
-                        )
-                        else -> ViewerImagePage(path = item.mediaPath)
-                    }
-                }
-            }
-            // The same floating frosted bar as the file viewer - back circle,
-            // title pill, download circle - over the fullscreen media.
-            Row(
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Zavřít",
-                    onClick = onDismiss,
-                    hazeState = hazeState,
-                )
-                GlassSurface(
-                    shape = HertzShapes.Pill,
-                    hazeState = hazeState,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                ) {
-                    Text(
-                        if (media.size > 1) "${pagerState.currentPage + 1} / ${media.size}" else "Náhled",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        // Always white: this bar floats over photos/video, never
-                        // over the theme background the glass tint assumes.
-                        color = Color.White,
-                        modifier = Modifier.align(Alignment.Center).padding(vertical = 11.dp, horizontal = 16.dp),
+        Box(modifier = Modifier.fillMaxSize().background(HertzScrim)) {
+            // Deliberately no Haze around the pager: it hosts PlayerView and other
+            // external surfaces a blur pass cannot sample (they render black and the
+            // blur costs a full-screen offscreen pass every frame). The chrome below
+            // is a static translucent scrim instead - readable over any frame.
+            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                val item = media[page]
+                when (item.type) {
+                    cz.kuclab.hertzchat.data.db.MessageType.VIDEO -> ViewerVideoPage(
+                        path = item.mediaPath,
+                        active = pagerState.currentPage == page,
                     )
+                    else -> ViewerImagePage(path = item.mediaPath)
                 }
-                GlassCircleButton(
-                    icon = HertzIcons.Download,
-                    contentDescription = "Stáhnout",
-                    onClick = { media.getOrNull(pagerState.currentPage)?.let(onDownload) },
-                    hazeState = hazeState,
-                )
             }
+            // The same floating bar geometry as the file viewer - back circle,
+            // title pill, download circle - but as a static dark scrim, since there
+            // is no blur behind it. Always white content: this bar floats over
+            // photos/video, never over the theme background glass tint assumes.
+            ExternalChromeBar(
+                title = if (media.size > 1) "${pagerState.currentPage + 1} / ${media.size}" else "Náhled",
+                onBack = onDismiss,
+                backContentDescription = "Zavřít",
+                backIcon = HertzIcons.Close,
+                actions = {
+                    GlassCircleButton(
+                        icon = HertzIcons.Download,
+                        contentDescription = "Stáhnout",
+                        onClick = { media.getOrNull(pagerState.currentPage)?.let(onDownload) },
+                        onScrim = true,
+                    )
+                },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
     }
 }
+
+/** Long-side cap for the fullscreen viewer's bounded image decode. */
+private const val VIEWER_IMAGE_MAX_PX = 1280
 
 @Composable
 private fun ViewerImagePage(path: String?) {
@@ -356,9 +425,16 @@ private fun ViewerImagePage(path: String?) {
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
 
-    // Full resolution, not screen size: zooming a screen-sized decode turns to mush.
+    // Bounded decode, not Size.ORIGINAL: a 48MP photo would otherwise decode in
+    // full (~200MB) just to fill a phone screen. A square 1280px target lets Coil
+    // downsample any large photo to a sane bitmap while staying crisp on screen
+    // and through the 2.5x double-tap zoom. Bubble thumbnails stay downsampled
+    // separately by AsyncImage's own view-size resolver.
     val request = remember(path) {
-        coil.request.ImageRequest.Builder(context).data(path).size(coil.size.Size.ORIGINAL).build()
+        coil.request.ImageRequest.Builder(context)
+            .data(path)
+            .size(coil.size.Size(VIEWER_IMAGE_MAX_PX, VIEWER_IMAGE_MAX_PX))
+            .build()
     }
     AsyncImage(
         model = request,
@@ -399,13 +475,16 @@ private fun ViewerImagePage(path: String?) {
 @Composable
 private fun ViewerVideoPage(path: String?, active: Boolean) {
     val context = LocalContext.current
-    val exoPlayer = remember {
+    // Keyed by path and disposed by player, so swiping a page off screen (or the
+    // dialog closing) always releases its ExoPlayer - no leaked players holding
+    // decoders and audio focus in the background.
+    val exoPlayer = remember(path) {
         ExoPlayer.Builder(context).build().apply {
             path?.let { setMediaItem(MediaItem.fromUri(File(it).toURI().toString())) }
             prepare()
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(exoPlayer) {
         onDispose { exoPlayer.release() }
     }
     androidx.compose.runtime.LaunchedEffect(active) {
@@ -421,30 +500,51 @@ private fun ViewerVideoPage(path: String?, active: Boolean) {
 /**
  * A representative frame of a local video file, decoded once per bubble for the
  * thumbnail. One second in, not at zero - time-zero is a black/blank frame on most
- * encodings. Capped at 720px wide: plenty sharp for a 220dp thumbnail, far lighter
- * than a full 4K frame.
+ * encodings. Capped at 720px on the long side: plenty sharp for a 220dp thumbnail,
+ * far lighter than a full 4K frame.
+ *
+ * The decode runs on [Dispatchers.IO] inside [produceState] - MediaMetadataRetriever
+ * must never run synchronously in composition. The state stays null while loading
+ * and on any error, so the bubble simply shows its play button over black until
+ * the frame arrives.
  */
 @Composable
 private fun rememberVideoFrame(path: String?): ImageBitmap? {
-    return remember(path) {
-        if (path == null) return@remember null
-        runCatching {
-            MediaMetadataRetriever().use { retriever ->
-                retriever.setDataSource(path)
-                val frame = retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: retriever.getFrameAtTime(0)
-                    ?: return@use null
-                val capped = if (frame.width > 720) {
-                    val h = (frame.height * 720f / frame.width).toInt().coerceAtLeast(1)
-                    android.graphics.Bitmap.createScaledBitmap(frame, 720, h, true).also { frame.recycle() }
-                } else {
-                    frame
+    return produceState<ImageBitmap?>(null, path) {
+        value = null
+        if (path == null) return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                MediaMetadataRetriever().use { retriever ->
+                    retriever.setDataSource(path)
+                    val frame = retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: retriever.getFrameAtTime(0)
+                        ?: return@use null
+                    val longSide = max(frame.width, frame.height)
+                    val capped = if (longSide <= VIDEO_FRAME_MAX_PX) {
+                        frame
+                    } else {
+                        // createScaledBitmap returns a new bitmap here (the dimensions
+                        // always differ), so the source is recycled in all outcomes -
+                        // also when the scale itself throws.
+                        val scale = VIDEO_FRAME_MAX_PX / longSide.toFloat()
+                        val w = (frame.width * scale).toInt().coerceAtLeast(1)
+                        val h = (frame.height * scale).toInt().coerceAtLeast(1)
+                        try {
+                            android.graphics.Bitmap.createScaledBitmap(frame, w, h, true)
+                        } finally {
+                            frame.recycle()
+                        }
+                    }
+                    capped.asImageBitmap()
                 }
-                capped.asImageBitmap()
-            }
-        }.getOrNull()
-    }
+            }.getOrNull()
+        }
+    }.value
 }
+
+/** Long-side cap for decoded video thumbnails. */
+private const val VIDEO_FRAME_MAX_PX = 720
 
 /**
  * A received/sent arbitrary file: name, size, tap to preview in the built-in viewer,
@@ -461,9 +561,15 @@ fun FileBubble(
     val file = message.mediaPath?.let { File(it) }
     val name = message.mediaFileName ?: file?.name ?: "Soubor"
 
+    // Same feedback language as the GlassMenuItem rows: no ripple, a short tint
+    // while held and an instant focus ring; the viewer still opens on release.
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = glassPressAlpha(interactionSource)
     Row(
         modifier = Modifier
-            .clickable { onOpenFile(message) }
+            .background(onSurface.copy(alpha = 0.08f * press), HertzShapes.Small)
+            .glassClickable(interactionSource = interactionSource, onClick = { onOpenFile(message) })
+            .glassEdge(HertzShapes.Small, interactionSource)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -483,8 +589,20 @@ fun FileBubble(
                 )
             }
         }
-        IconButton(onClick = { onDownload(message) }, modifier = Modifier.size(32.dp)) {
+        // 48dp touch target around the 20dp glyph, same as the voice bubble.
+        val downloadInteraction = remember { MutableInteractionSource() }
+        val downloadPress = glassPressAlpha(downloadInteraction)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
+                .glassEdge(HertzShapes.Pill, downloadInteraction),
+        ) {
             Icon(HertzIcons.Download, contentDescription = "Stáhnout soubor", tint = onSurface, modifier = Modifier.size(20.dp))
+            if (downloadPress > 0f) {
+                Box(Modifier.matchParentSize().background(onSurface.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill))
+            }
         }
     }
 }

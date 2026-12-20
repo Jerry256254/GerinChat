@@ -58,7 +58,7 @@ class MediaStorage @Inject constructor(@ApplicationContext private val context: 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             saveViaMediaStore(src, mimeType, displayName)
         } else {
-            val dir = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "HertzChat").apply { mkdirs() }
+            val dir = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "GerinChat").apply { mkdirs() }
             val dest = File(dir, displayName)
             src.copyTo(dest, overwrite = true)
             dest.absolutePath
@@ -73,16 +73,16 @@ class MediaStorage @Inject constructor(@ApplicationContext private val context: 
         val relativePath: String
         if (mimeType != null && mimeType.startsWith("image/")) {
             collection = android.provider.MediaStore.Images.Media.getContentUri(volume)
-            relativePath = "Pictures/HertzChat"
+            relativePath = "Pictures/GerinChat"
         } else if (mimeType != null && mimeType.startsWith("video/")) {
             collection = android.provider.MediaStore.Video.Media.getContentUri(volume)
-            relativePath = "Movies/HertzChat"
+            relativePath = "Movies/GerinChat"
         } else if (mimeType != null && mimeType.startsWith("audio/")) {
             collection = android.provider.MediaStore.Audio.Media.getContentUri(volume)
-            relativePath = "Music/HertzChat"
+            relativePath = "Music/GerinChat"
         } else {
             collection = android.provider.MediaStore.Downloads.getContentUri(volume)
-            relativePath = "Download/HertzChat"
+            relativePath = "Download/GerinChat"
         }
         val values = android.content.ContentValues()
         values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, displayName)

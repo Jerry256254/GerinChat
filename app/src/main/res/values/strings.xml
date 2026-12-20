@@ -1,49 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hertz Chat</string>
+    <string name="app_name">Gerin Chat</string>
+    <string name="chat_list_new_chat">Nový chat</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Vítej v Hertz Chat</string>
-    <string name="onboarding_intro">Hertz Chat je čistě peer-to-peer šifrovaná chatovací aplikace. Žádný server neukládá tvoje zprávy, kontakty ani média – všechno zůstává pouze na tvém zařízení a je end-to-end šifrované.</string>
+    <string name="onboarding_welcome_title">Vítej v aplikaci Gerin Chat</string>
+    <string name="onboarding_intro">Gerin Chat je decentralizovaná anonymní I2P chatovací aplikace s integrací Gerin a end-to-end šifrováním. Je oficiálním aplikačním kanálem Gerin („Official Gerin app channel“), nikoli webovým rozhraním; nejde o výhradní ani jediný možný způsob komunikace s Gerin. Nemá centrální firemní server pro ukládání zpráv, kontaktů ani médií; chaty zůstávají na zařízeních účastníků.</string>
     <string name="onboarding_nickname_label">Přezdívka (nepovinné)</string>
-    <string name="onboarding_nickname_hint">Necháš-li pole prázdné, vygeneruje se ti anonymní přezdívka. Registrace přes telefonní číslo ani e-mail není potřeba – tvoje identita je vázaná jen na toto zařízení.</string>
+    <string name="onboarding_nickname_hint">Necháš-li pole prázdné, vygeneruje se ti anonymní přezdívka. Registrace přes telefonní číslo ani e-mail není potřeba – tvoje identita je uložená na tomto zařízení. Nová identita se vytváří pouze při prvním nastavení; čtení uložené identity nikdy nevytvoří náhradu.</string>
     <string name="onboarding_language_label">Jazyk appky</string>
     <string name="onboarding_accept_terms">Souhlasím s Podmínkami užití a Zásadami ochrany soukromí</string>
     <string name="onboarding_show_terms">Zobrazit podmínky</string>
     <string name="onboarding_show_privacy">Zobrazit soukromí</string>
     <string name="onboarding_create_identity">Vytvořit identitu a začít</string>
-    <string name="onboarding_restore_qr">Už mám identitu na jiném zařízení - naskenovat QR</string>
+    <string name="onboarding_restore_qr">Obnovit identitu z QR kódu (pouze čistá instalace bez databáze)</string>
     <string name="common_close">Zavřít</string>
 
     <!-- Settings -->
     <string name="settings_title">Nastavení</string>
     <string name="settings_section_appearance">Vzhled</string>
-    <string name="settings_theme_label">Motiv</string>
-    <string name="settings_theme_system">Podle systému</string>
-    <string name="settings_theme_light">Světlý</string>
-    <string name="settings_theme_dark">Tmavý</string>
     <string name="settings_section_language">Jazyk</string>
     <string name="settings_language_label">Jazyk appky</string>
     <string name="settings_section_notifications">Oznámení</string>
     <string name="settings_notifications_title">Oznámení o nových zprávách</string>
     <string name="settings_notifications_subtitle">Vyskakovací upozornění, i když je appka zavřená (pokud má telefon internet)</string>
     <string name="settings_push_title">Probouzení zpráv</string>
-    <string name="settings_push_subtitle">Prázdný signál přes ntfy, když P2P nedosáhne. Bez obsahu zpráv, bez Googlu.</string>
-    <string name="settings_push_server_title">ntfy server</string>
-    <string name="settings_push_server_dialog_title">Adresa ntfy serveru</string>
+    <string name="settings_push_subtitle">Automatické probouzení bez konfigurace přes ntfy (výchozí https://ntfy.sh). Posílají se pouze prázdné signály bez obsahu zpráv; poskytovatel může vidět IP adresu, časování a metadata náhodného tématu. Dialog pro nastavení serveru se nenabízí; existující vlastní URL zůstávají v kódu respektovány.</string>
     <string name="common_save">Uložit</string>
     <string name="settings_section_privacy">Soukromí a síť</string>
     <string name="settings_discoverable_title">Být dosažitelný</string>
     <string name="settings_discoverable_subtitle">Vypnutím se úplně zastaví síť I2P i služba na pozadí - nikdo tě nenajde ani ti nemůže poslat zprávu, ale appka nespotřebovává baterii navíc.</string>
     <string name="settings_auto_accept_title">Automaticky přijímat žádosti o přátelství</string>
     <string name="settings_auto_accept_subtitle">Nové kontakty se přidají rovnou, bez tvého potvrzení.</string>
-    <string name="settings_section_assistant">AI asistent</string>
-    <string name="settings_assistant_about">AI asistent KucLab Hertz (kuclab.org/hertz) zabudovaný přímo v appce. Přihlásíš se svým KucLab účtem a login zůstane uložený.</string>
-    <string name="settings_assistant_show_title">Zobrazovat AI asistenta</string>
-    <string name="settings_assistant_show_subtitle">Trvalá položka v Kontaktech a v seznamu chatů.</string>
-    <string name="settings_assistant_open">Otevřít asistenta</string>
+    <string name="settings_section_assistant">Gerin</string>
+    <string name="settings_assistant_about">Oficiální aplikační kanál Gerin („Official Gerin app channel“) integruje https://heygerin.com/app/ v Android WebView s localStorage a cookies podle původu webu, nahráváním více souborů a explicitními oprávněními pro kameru a mikrofon. Data, která zadáš nebo nahraješ, zpracovávají servery Gerin; nejde o lokální model ani součást E2E chatů.</string>
+    <string name="settings_assistant_open">Otevřít Gerin</string>
     <string name="settings_section_media">Média</string>
-    <string name="settings_media_quality_label">Kvalita odesílaných obrázků</string>
+    <string name="settings_media_quality_label">Kvalita odesílaných obrázků (nové instalace: BALANCED)</string>
     <string name="settings_media_quality_original">Původní kvalita</string>
     <string name="settings_media_quality_high">Vysoká</string>
     <string name="settings_media_quality_balanced">Vyvážená</string>
@@ -59,8 +52,8 @@
     <string name="settings_open_release">Otevřít stránku ke stažení</string>
     <string name="settings_download_install">Stáhnout a nainstalovat</string>
     <string name="settings_downloading">Stahuji… %1$d%%</string>
-    <string name="settings_install_blocked">Povol instalaci aplikací z Hertz Chatu a zkus to znovu</string>
+    <string name="settings_install_blocked">Povol instalaci aplikací z Gerin Chat a zkus to znovu</string>
     <string name="settings_open_install_settings">Otevřít nastavení</string>
     <string name="settings_section_about">O aplikaci</string>
-    <string name="settings_about_description">Open source, žádný server, end-to-end šifrované přes Signal Protokol, přenos přes síť I2P.</string>
+    <string name="settings_about_description">Open source decentralizovaný anonymní I2P chat s integrací Gerin, end-to-end šifrováním Signal Protocol a přenosem přes LAN nebo I2P. Oficiální aplikační kanál Gerin, nikoli webové rozhraní.</string>
 </resources>

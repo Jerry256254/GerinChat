@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HertzChat"
+rootProject.name = "GerinChat"
 include(":app")

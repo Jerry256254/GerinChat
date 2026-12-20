@@ -1,18 +1,17 @@
 package cz.kuclab.hertzchat.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -20,6 +19,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import java.io.File
@@ -34,10 +35,10 @@ import java.io.File
 /**
  * The shared message composer for 1:1 and group threads: one floating glass
  * island (same frosted material as the top bar) with messages scrolling
- * behind it. The row is fully symmetric - a 40dp circle on each end (attach
- * left, send/mic right, both exactly centered) with the text in the middle -
- * and the whole island stands exactly as tall as the top bar (48dp pill plus
- * the 8dp margin). Only the center swaps between the text field, the
+ * behind it. The row is fully symmetric - a 48dp touch target on each end
+ * (attach left, send/mic right) around a smaller visual circle, with the text
+ * in the middle - and the whole island stands exactly as tall as the top bar
+ * (48dp pill plus the 8dp margin). Only the center swaps between the text field, the
  * recording indicator and the voice preview; the action slot is the same
  * composition in every mode, so a press-and-hold recording survives the
  * center swapping underneath the finger instead of being disposed mid-press.
@@ -68,10 +69,13 @@ fun ThreadInputBar(
 ) {
     val canSend = pendingVoice != null || draft.isNotBlank() || attachments.isNotEmpty()
     val textMode = pendingVoice == null && !isRecording
+    // Share the field's focus with the island edge, matching HertzTextField's
+    // instant 2dp primary focus ring without adding a second interaction source.
+    val fieldInteractionSource = remember { MutableInteractionSource() }
     // A lone line is a pill; a paragraph becomes a rounded sheet instead of a
     // stretched broken sausage - the radius stays fixed while the island grows.
     val islandShape = if (textMode && isSheetIsland(draft)) {
-        androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+        HertzShapes.InputSheet
     } else {
         HertzShapes.Pill
     }
@@ -79,20 +83,24 @@ fun ThreadInputBar(
     // which already offsets for the nav bar - adding it again floated the whole
     // island a nav-bar-height above the thread's bottom clearance and the newest
     // message hid underneath it, unreachable by scrolling.
-    Column(modifier = modifier.fillMaxWidth().imePadding()) {
+    // IME inset is owned once by the host thread's root Box, not here and
+    // again on the LazyColumn; this keeps the island and list in lockstep.
+    Column(modifier = modifier.fillMaxWidth()) {
         PendingAttachmentsTray(
             attachments = attachments,
             onRemove = onRemoveAttachment,
             modifier = Modifier.padding(bottom = if (attachments.isEmpty()) 0.dp else 8.dp),
         )
         // The scroll-down dot lives in this column (not in a Scaffold FAB slot),
-        // so it always rides exactly above the send circle - same 40dp glass,
-        // same blur, same x (16dp + half the dot = the send circle's center) -
+        // so it always rides exactly above the send circle - same 48dp glass,
+        // same blur, same x (16dp + half the dot = the centered send disc's center) -
         // and lifts with the island above the keyboard instead of sinking under it.
         AnimatedVisibility(
             visible = scrollDownVisible && onScrollDown != null,
-            enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+            enter = fadeIn(animationSpec = HertzMotion.overlayEnterSpec()) +
+                expandVertically(animationSpec = HertzMotion.overlayEnterSpec(), expandFrom = Alignment.Bottom),
+            exit = fadeOut(animationSpec = HertzMotion.overlayExitSpec()) +
+                shrinkVertically(animationSpec = HertzMotion.overlayExitSpec(), shrinkTowards = Alignment.Bottom),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp),
@@ -102,24 +110,32 @@ fun ThreadInputBar(
                     icon = HertzIcons.ScrollDown,
                     contentDescription = "Sjet dolů",
                     onClick = { onScrollDown?.invoke() },
-                    size = 40.dp,
+                    size = 48.dp,
                     hazeState = hazeState,
                 )
             }
         }
         GlassSurface(
             shape = islandShape,
-            // The island breathes with the text instead of snapping - paragraphs
-            // grow it smoothly, sending shrinks it back the same way.
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).animateContentSize(),
+            fill = HertzGlass.fillPinned(),
+            // The island changes height immediately with the text. Animating a
+            // blurred container would re-render Haze on every frame and can move
+            // the action buttons under the finger; continuity comes from the
+            // fixed end slots and the shared container motion elsewhere.
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
             hazeState = hazeState,
+            interactionSource = fieldInteractionSource,
         ) {
             Row(
-                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+                // The 48dp targets fill the island's minimum height; the smaller
+                // visual discs are centered inside them, preserving the old pixels.
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 if (leading != null) {
-                    leading()
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        leading()
+                    }
                 } else {
                     Box(modifier = Modifier.size(10.dp))
                 }
@@ -138,10 +154,11 @@ fun ThreadInputBar(
                     BasicTextField(
                         value = draft,
                         onValueChange = onDraftChange,
-                        modifier = Modifier.fillMaxWidth().alpha(if (textMode) 1f else 0f),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).alpha(if (textMode) 1f else 0f),
                         textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         maxLines = 5,
+                        interactionSource = fieldInteractionSource,
                         decorationBox = { innerTextField ->
                             if (draft.isEmpty()) {
                                 Text(
@@ -163,7 +180,10 @@ fun ThreadInputBar(
                         isRecording -> VoiceRecordingContent(elapsedMs = recordElapsedMs, level = recordLevel)
                     }
                 }
-                Box(modifier = Modifier.padding(start = 4.dp)) {
+                Box(
+                    modifier = Modifier.padding(start = 4.dp).size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (canSend) {
                         ChatInputSendButton(
                             onClick = onSend,

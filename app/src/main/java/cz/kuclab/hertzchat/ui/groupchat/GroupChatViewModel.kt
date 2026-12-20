@@ -16,7 +16,9 @@ import cz.kuclab.hertzchat.data.db.MessageDao
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.ThreadReadStateDao
 import cz.kuclab.hertzchat.data.db.ThreadReadStateEntity
+import cz.kuclab.hertzchat.data.model.MessageBatch
 import cz.kuclab.hertzchat.data.model.PayloadKind
+import cz.kuclab.hertzchat.data.repository.DebouncedDraftSaver
 import cz.kuclab.hertzchat.data.repository.DraftStore
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.media.MediaStorage
@@ -26,8 +28,11 @@ import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,6 +42,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 data class MentionSuggestion(val id: String, val label: String)
 
@@ -61,6 +69,7 @@ class GroupChatViewModel @Inject constructor(
 
     val groupId: String = checkNotNull(savedStateHandle["groupId"])
     private val myId = identityKeyManager.contactId()
+    private val draftSaver = DebouncedDraftSaver(draftStore, groupId, viewModelScope)
 
     /** One-shot user-facing notices (cold-start deferred send, ...). */
     private val _userNotice = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -77,8 +86,8 @@ class GroupChatViewModel @Inject constructor(
         // live connections instead of paying a dial per member.
         p2pChatService.warmGroup(groupId)
         viewModelScope.launch {
-            messageDao.observeMessages(groupId).collect { list ->
-                list.maxOfOrNull { it.timestamp }?.let { newest ->
+            messageDao.observeNewestTimestamp(groupId).collect { newest ->
+                if (newest != null) {
                     readStateDao.upsert(ThreadReadStateEntity(groupId, newest))
                 }
             }
@@ -87,6 +96,8 @@ class GroupChatViewModel @Inject constructor(
 
     override fun onCleared() {
         if (activeChatTracker.activeThreadId.value == groupId) activeChatTracker.activeThreadId.value = null
+        draftSaver.flush(_draft.value)
+        super.onCleared()
     }
 
     val groupName = groupDao.observeGroup(groupId)
@@ -120,8 +131,15 @@ class GroupChatViewModel @Inject constructor(
     val messages = messageDao.observeMessages(groupId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _draft = MutableStateFlow(draftStore.get(groupId))
+    private val _draft = MutableStateFlow("")
     val draft: StateFlow<String> = _draft
+
+    init {
+        viewModelScope.launch {
+            val restored = withContext(Dispatchers.IO) { draftStore.get(groupId) }
+            if (draftSaver.canRestore()) _draft.value = restored
+        }
+    }
 
     /** The `@partial` token currently being typed at the end of the draft, if any - drives the mention suggestion popup. */
     val mentionQuery: StateFlow<String?> = _draft.map { text ->
@@ -140,14 +158,16 @@ class GroupChatViewModel @Inject constructor(
 
     fun onDraftChange(value: String) {
         _draft.value = value
-        draftStore.set(groupId, value)
+        draftSaver.save(value)
     }
 
     fun selectMention(suggestion: MentionSuggestion) {
         val text = _draft.value
         val at = text.lastIndexOf('@')
         if (at == -1) return
-        _draft.value = text.substring(0, at) + "@" + suggestion.label + " "
+        val updated = text.substring(0, at) + "@" + suggestion.label + " "
+        _draft.value = updated
+        draftSaver.save(updated)
     }
 
     fun send() {
@@ -155,14 +175,40 @@ class GroupChatViewModel @Inject constructor(
         val staged = _pending.value
         if (text.isEmpty() && staged.isEmpty()) return
         warnIfOffline()
-        if (text.isNotEmpty()) p2pChatService.sendGroupText(groupId, text)
-        // Staged files stream straight off disk - a video or APK never sits in RAM.
-        viewModelScope.launch(Dispatchers.IO) {
-            staged.forEach { p2pChatService.sendGroupMedia(groupId, it.file, it.mimeType, it.kind, it.fileName) }
-            clearPending()
+        val hasText = text.isNotEmpty()
+        val batch = if ((hasText && staged.isNotEmpty()) || staged.size > 1) {
+            MessageBatch(
+                id = UUID.randomUUID().toString(),
+                index = 0,
+                total = staged.size + if (hasText) 1 else 0,
+                sentAt = System.currentTimeMillis(),
+            )
+        } else {
+            null
+        }
+        if (hasText) p2pChatService.sendGroupText(groupId, text, batch)
+        if (staged.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val pool = Semaphore(2)
+                staged.mapIndexed { index, attachment ->
+                    async {
+                        pool.withPermit {
+                            p2pChatService.sendGroupMediaAwait(
+                                groupId = groupId,
+                                sourceFile = attachment.file,
+                                mimeType = attachment.mimeType,
+                                kind = attachment.kind,
+                                fileName = attachment.fileName,
+                                batch = batch?.copy(index = index + if (hasText) 1 else 0),
+                            )
+                        }
+                    }
+                }.awaitAll()
+                clearPending(staged)
+            }
         }
         _draft.value = ""
-        draftStore.clear(groupId)
+        draftSaver.clear()
     }
 
     /** Stages picked bytes without sending - they go out with [send] together with the message. */
@@ -182,26 +228,37 @@ class GroupChatViewModel @Inject constructor(
      * (Edited photos still arrive as bytes via [stageAttachment]; those already
      * went through an in-memory editor and are JPEG-capped.)
      */
-    fun stageAttachmentUri(uri: Uri, kind: PayloadKind) {
+    fun stageAttachmentUri(uri: Uri, kind: PayloadKind) = stageAttachments(listOf(uri), kind)
+
+    fun stageAttachments(uris: List<Uri>, kind: PayloadKind) {
+        if (uris.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val resolver = context.contentResolver
-            val mimeType = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(uri.toString().substringAfterLast('.', ""))
-                ?: "application/octet-stream"
-            val dir = File(context.cacheDir, "pending").apply { mkdirs() }
-            val ext = mediaStorage.extensionFor(mimeType)
-            val file = File(dir, "pending_${System.currentTimeMillis()}_${(0..9999).random()}.$ext")
-            val staged = runCatching {
-                resolver.openInputStream(uri)?.use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                } ?: error("Nelze otevřít vybraný soubor")
-            }.isSuccess
-            if (!staged || file.length() <= 0) {
-                runCatching { file.delete() }
-                return@launch
-            }
-            _pending.value = _pending.value + PendingAttachment(file, mimeType, kind, displayNameOf(uri).takeIf { kind == PayloadKind.FILE })
+            val pool = Semaphore(2)
+            val staged = uris.map { uri ->
+                async { pool.withPermit { copyPendingAttachment(uri, kind) } }
+            }.awaitAll().filterNotNull()
+            _pending.value = _pending.value + staged
         }
+    }
+
+    private fun copyPendingAttachment(uri: Uri, kind: PayloadKind): PendingAttachment? {
+        val resolver = context.contentResolver
+        val mimeType = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(uri.toString().substringAfterLast('.', ""))
+            ?: "application/octet-stream"
+        val dir = File(context.cacheDir, "pending").apply { mkdirs() }
+        val ext = mediaStorage.extensionFor(mimeType)
+        val file = File(dir, "pending_${System.currentTimeMillis()}_${(0..9999).random()}.$ext")
+        val staged = runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("Nelze otevřít vybraný soubor")
+        }.isSuccess
+        if (!staged || file.length() <= 0) {
+            runCatching { file.delete() }
+            return null
+        }
+        return PendingAttachment(file, mimeType, kind, displayNameOf(uri).takeIf { kind == PayloadKind.FILE })
     }
 
     fun removePending(attachment: PendingAttachment) {
@@ -209,10 +266,10 @@ class GroupChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { runCatching { attachment.file.delete() } }
     }
 
-    private fun clearPending() {
-        val staged = _pending.value
-        _pending.value = emptyList()
-        viewModelScope.launch(Dispatchers.IO) { staged.forEach { runCatching { it.file.delete() } } }
+    private fun clearPending(sent: List<PendingAttachment>) {
+        val sentPaths = sent.map { it.file.absolutePath }.toSet()
+        _pending.value = _pending.value.filterNot { it.file.absolutePath in sentPaths }
+        viewModelScope.launch(Dispatchers.IO) { sent.forEach { runCatching { it.file.delete() } } }
     }
 
     fun sendVoice(file: File, durationMs: Long) {

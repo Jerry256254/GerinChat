@@ -14,7 +14,10 @@ import cz.kuclab.hertzchat.ui.theme.HertzShapes
 fun AppCard(
     modifier: Modifier = Modifier,
     containerColor: Color = HertzGlass.fill(),
-    shadowElevation: Dp = 10.dp,
+    shadowElevation: Dp = 0.dp,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     GlassSurface(
@@ -22,6 +25,9 @@ fun AppCard(
         shape = HertzShapes.Card,
         fill = containerColor,
         shadowElevation = shadowElevation,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        enabled = enabled,
     ) {
         Column(content = content)
     }

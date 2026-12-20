@@ -1,38 +1,68 @@
 ---
 schema_version: 1
-app_name: Hertz Chat
-package_id: cz.kuclab.hertzchat
-version_name: "0.27.0"
-version_code: 34
-last_updated: 2026-09-27
+app_name: Gerin Chat
+package_id: cz.kuclab.gerinchat
+version_name: "0.44.0"
+version_code: 51
+last_updated: 2026-12-20
 license: MIT
-category: Komunikace
+category: Communication
 short_description: >-
-  Peer-to-peer, end-to-end šifrovaný chat bez serveru, přes síť I2P.
+  Decentralized anonymous I2P chat with Gerin integration and end-to-end
+  encryption. Official Gerin app channel, not the web interface.
 full_description: |-
-  Hertz Chat je chatovací aplikace, za kterou nestojí žádný server - ani náš,
-  ani cizí. Dvě zařízení se najdou a spojí přímo přes veřejnou síť I2P
-  (každé si otevře vlastní "destinaci" - I2P obdobu adresy), zdarma, bez
-  registrace, bez jakékoliv firmy uprostřed. Text, obrázky, videa i hlasové
-  zprávy jsou navíc šifrované Signal Protokolem (X3DH + Double Ratchet),
-  takže je nikdy nikdo jiný nemůže přečíst - ani autor aplikace.
+  Gerin Chat is a decentralized, anonymous I2P chat application with Gerin
+  integration and end-to-end encryption. It is the Official Gerin app channel,
+  an official application channel rather than the Gerin web interface.
+  Devices connect directly on a local network or through public I2P,
+  whose volunteer routers carry encrypted traffic. Text, images, videos, and
+  voice messages use Signal Protocol (X3DH + Double Ratchet) end-to-end
+  encryption. P2P speed and availability are not guaranteed.
 
-  Identita je čistě zařízení - žádné telefonní číslo, e-mail ani registrace.
-  Bez centrálního adresáře nejde procházet cizí online uživatele - kontakty
-  se přidávají podle Hertz ID (QR kód nebo text), které si sdílíte mimo
-  appku. Když příjemce nemá zrovna internet, zpráva u odesílatele počká a
-  appka to zkouší znovu, dokud se nedoručí.
+  A new identity is created only during fresh onboarding; identity reads never
+  generate a replacement. Contacts are added using a shared Gerin ID (QR code
+  or text). QR identity import is restricted to a fresh, database-free install
+  so old sessions/prekeys cannot be mixed with a new identity. New installs
+  default to BALANCED photo quality; existing explicit choices remain.
+
+  Automatic zero-config ntfy wake-up uses https://ntfy.sh by default and sends
+  only empty wake-up pings, never message content. The provider may see IP,
+  timing, and random-topic metadata. No server setup dialog is offered;
+  existing custom URLs remain honored in code. The app is dark-only with a
+  #0C0C0D background, #C8282B action red, and transparent blur surfaces.
+  Gerin integration opens https://heygerin.com/app/ in an Android WebView with
+  origin-scoped localStorage/cookies, uploads, and explicit permissions. Gerin
+  servers process data entered or uploaded there under their own terms.
 tags:
   - messaging
   - encryption
   - p2p
   - privacy
   - i2p
-repository_url: https://github.com/Jerry256254/HertzChat
-download_url: https://github.com/Jerry256254/HertzChat/releases/latest
+repository_url: https://github.com/Jerry256254/GerinChat
+download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.44.0"
+    date: 2026-12-20
+    notes:
+      - "Gerin Chat 0.44.0 (versionCode 51) introduces the Gerin Chat and Gerin ID rebrand, the cz.kuclab.gerinchat applicationId, and Official Gerin app channel positioning."
+      - "Adds the dark-only #0C0C0D background, #C8282B action red, and transparent blur design; light and system theme selection is no longer offered."
+      - "Makes ntfy wake-up automatic and zero-config with empty pings only, documents provider metadata, removes server setup UI, and preserves existing custom URLs."
+      - "Defaults new installs to BALANCED photo quality while preserving explicit existing choices."
+      - "Creates identities only during fresh onboarding, never on identity reads, and limits QR import to a fresh database-free install to isolate old sessions/prekeys."
+      - "Keeps Gerin at https://heygerin.com/app/ in WebView with origin localStorage/cookies, uploads, and explicit permissions; no background push behavior is promised."
+  - version: "0.43.0"
+    date: 2026-12-20
+    notes:
+      - "Spolehlivější P2P životní cyklus, Signal relace, socket timeouty a opakované doručování; vypnutí dosažitelnosti už nespouští službu znovu na pozadí."
+      - "Více příloh a text tvoří jednu logickou zprávu s galerií, společným stavem a omezeným poolem dvou přenosů."
+      - "Nefunkční volání přes I2P byla odebrána; staré nabídky volání se bezpečně odmítnou."
+      - "Hertz agent byl nahrazen Gerin (heygerin.com) v retained WebView s localStorage/cookies, hromadným nahráváním a samostatným souhlasem pro kameru/mikrofon."
+      - "Sjednocený průhledný glass design pro obrazovky, menu, dialogy, sheet a animace včetně reduced motion a menšího blur/animačního budgetu."
+      - "Drafty se ukládají debouncovaně na IO; náhledy médií, Markdown, QR/PDF a úložiště médií se přesouvají mimo hlavní vlákno."
+      - "Release hesla keystore už nejsou v repozitáři; podepisování používá lokální property nebo environment proměnnou."
   - version: "0.27.0"
     date: 2026-09-27
     notes:
@@ -272,29 +302,52 @@ changelog:
       - Rozšířené nastavení soukromí a sítě
 ---
 
-# Hertz Chat
+# Gerin Chat
 
-Peer-to-peer, end-to-end šifrovaný chat bez serveru, přes síť I2P.
+Decentralized anonymous I2P chat with Gerin integration and end-to-end encryption.
 
-## Popis
+## Description
 
-Hertz Chat je chatovací aplikace, za kterou nestojí žádný server - ani náš,
-ani cizí. Dvě zařízení se najdou a spojí přímo přes veřejnou síť I2P, zdarma,
-bez registrace. Text, obrázky, videa i hlasové zprávy jsou navíc šifrované
-Signal Protokolem (X3DH + Double Ratchet), takže je nikdy nikdo jiný nemůže
-přečíst - ani autor aplikace.
+Gerin Chat is the **Official Gerin app channel**, an official application
+channel rather than the Gerin web interface. This does not claim exclusivity or
+that it is the only way to communicate with Gerin. Devices connect directly on
+a local network or through public I2P, whose volunteer routers carry encrypted
+traffic. Text, images, videos, and voice messages are end-to-end encrypted with
+the Signal Protocol (X3DH + Double Ratchet).
 
-Identita je čistě zařízení - žádné telefonní číslo, e-mail ani registrace.
-Kontakty se přidávají podle sdíleného Hertz ID (QR kód nebo text), ne
-procházením cizích online uživatelů, a identitu lze přenést na nové zařízení
-naskenováním QR kódu.
+A new identity is created only during fresh onboarding; identity reads never
+generate a replacement. Contacts are added using a shared **Gerin ID** (QR code
+or text), not by browsing strangers. QR identity import is intentionally
+restricted to a fresh, database-free install so old sessions/prekeys cannot be
+mixed with a new identity. New installs default to **BALANCED** photo quality;
+existing explicit choices remain.
+
+Automatic zero-config ntfy wake-up uses `https://ntfy.sh` by default and sends
+only empty wake-up pings, never message content. The provider may see IP,
+timing, and random-topic metadata. No server setup dialog is offered; existing
+custom URLs remain honored in code. The app is dark-only with a `#0C0C0D`
+background, `#C8282B` action red, and transparent blur surfaces.
+
+Gerin integration opens `https://heygerin.com/app/` in an Android WebView with
+origin-scoped localStorage/cookies, multi-file uploads, and explicit
+camera/microphone permissions. Gerin servers process data entered or uploaded
+there under their own terms. No background push behavior is promised for the
+WebView integration.
+
+## Current release
+
+- Version: **0.44.0** (versionCode **51**)
+- applicationId: `cz.kuclab.gerinchat`
+- Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 
 ## Logo
 
-![Hertz Chat logo](store/logo.png)
+![Gerin Chat logo](store/logo.png)
 
-## Odkazy
+## Links
 
-- Zdrojový kód: <https://github.com/Jerry256254/HertzChat>
-- Stažení nejnovější verze: <https://github.com/Jerry256254/HertzChat/releases/latest>
-- Licence: [MIT](LICENSE)
+- Source code: <https://github.com/Jerry256254/GerinChat>
+- Download the latest release: <https://github.com/Jerry256254/GerinChat/releases/latest>
+- License: [MIT](LICENSE)
+- Privacy: [PRIVACY.md](PRIVACY.md)
+- Terms: [TERMS.md](TERMS.md)

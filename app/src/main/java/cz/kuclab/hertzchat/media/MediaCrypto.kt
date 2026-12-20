@@ -15,7 +15,7 @@ import javax.crypto.spec.SecretKeySpec
  * without buffering the whole file in memory). The key itself is only ever
  * delivered inside a normal Signal-Protocol-encrypted [cz.kuclab.hertzchat.data.model.ChatPayload],
  * so it still has full end-to-end forward secrecy - nothing about the
- * attachment is ever visible to the P2P transport or signaling relay.
+ * attachment is ever visible to the P2P transport or I2P routers.
  */
 object MediaCrypto {
     const val CHUNK_SIZE = 16 * 1024

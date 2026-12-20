@@ -4,16 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
+import cz.kuclab.hertzchat.data.repository.FriendRequestSendStatus
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.network.p2p.HertzId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -21,7 +24,7 @@ import kotlinx.serialization.json.Json
 class ContactsViewModel @Inject constructor(
     private val p2pChatService: P2pChatService,
     private val contactDao: ContactDao,
-    identityKeyManager: IdentityKeyManager,
+    private val identityKeyManager: IdentityKeyManager,
 ) : ViewModel() {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -51,6 +54,9 @@ class ContactsViewModel @Inject constructor(
     private val _addSuccess = MutableStateFlow(false)
     val addSuccess: StateFlow<Boolean> = _addSuccess
 
+    private val _addInfo = MutableStateFlow<String?>(null)
+    val addInfo: StateFlow<String?> = _addInfo
+
     private val _addSending = MutableStateFlow(false)
     /** True while the request is on its way - the scanner already closed, so the card must show progress instead of silence. */
     val addSending: StateFlow<Boolean> = _addSending
@@ -67,21 +73,45 @@ class ContactsViewModel @Inject constructor(
             return
         }
         _addError.value = null
-        _addSending.value = true
+        _addInfo.value = null
+        _addSuccess.value = false
         viewModelScope.launch {
-            p2pChatService.sendFriendRequest(id).fold(
-                onSuccess = {
-                    _addSuccess.value = true
-                    _addError.value = null
-                },
-                onFailure = { error -> _addError.value = error.message ?: "Žádost se nepodařilo odeslat" },
-            )
-            _addSending.value = false
+            _addSending.value = true
+            try {
+                val selfId = withContext(Dispatchers.IO) { identityKeyManager.contactId() }
+                if (id.contactId == selfId) {
+                    _addInfo.value = "Tohle je tvůj vlastní kód. Žádost se neposílá."
+                    return@launch
+                }
+                val existing = withContext(Dispatchers.IO) { contactDao.find(id.contactId) }
+                if (existing != null) {
+                    _addInfo.value = "Tenhle kontakt už máš uložený. Žádost se neposílá."
+                    return@launch
+                }
+                p2pChatService.sendFriendRequest(id).fold(
+                    onSuccess = { status ->
+                        when (status) {
+                            FriendRequestSendStatus.SENT -> _addSuccess.value = true
+                            FriendRequestSendStatus.ALREADY_TRUSTED ->
+                                _addInfo.value = "Tenhle kontakt už máš uložený. Žádost se neposílá."
+                            FriendRequestSendStatus.SELF ->
+                                _addInfo.value = "Tohle je tvůj vlastní kód. Žádost se neposílá."
+                            FriendRequestSendStatus.GROUP ->
+                                _addInfo.value = "Tohle ID už patří skupině. Žádost se neposílá."
+                            FriendRequestSendStatus.ALREADY_PENDING ->
+                                _addInfo.value = "Žádost už čeká na přijetí. Znovu se neposílá."
+                        }
+                    },
+                    onFailure = { error -> _addError.value = error.message ?: "Žádost se nepodařilo odeslat" },
+                )
+            } finally {
+                _addSending.value = false
+            }
         }
     }
 
     /**
-     * "Neplatné Hertz ID" on its own gives the user nothing to act on - every failure
+     * "Neplatné Gerin ID" on its own gives the user nothing to act on - every failure
      * looked identical whether they scanned the wrong code, the other phone was still
      * connecting, or it runs a version that predates I2P. Each of those needs a
      * different thing done about it, so each says so.
@@ -96,16 +126,20 @@ class ContactsViewModel @Inject constructor(
                 "Tohle je kód pro přenos vlastní identity na nové zařízení, ne pro přidání kontaktu. Na druhém telefonu otevři Profil a ukaž QR kód odtamtud."
             // Pre-0.9 builds shared a Tor onion address; those can't be reached at all now.
             looksLikeJson && text.contains("\"onionAddress\"") ->
-                "QR kód pochází z verze aplikace starší než 0.9, která používala síť Tor. Aktualizuj Hertz Chat na druhém telefonu a ukaž kód znovu."
+                "QR kód pochází z verze aplikace starší než 0.9, která používala síť Tor. Aktualizuj Gerin Chat na druhém telefonu a ukaž kód znovu."
             looksLikeJson ->
-                "Kód se přečetl, ale nemá tvar Hertz ID - nejspíš pochází z jiné verze aplikace. Zkontroluj, že máte oba stejnou verzi."
+                "Kód se přečetl, ale nemá tvar Gerin ID - nejspíš pochází z jiné verze aplikace. Zkontroluj, že máte oba stejnou verzi."
             else ->
-                "Tohle není Hertz ID - kód obsahuje něco jiného: „${text.take(30)}${if (text.length > 30) "…" else ""}“. " +
+                "Tohle není Gerin ID - kód obsahuje něco jiného: „${text.take(30)}${if (text.length > 30) "…" else ""}“. " +
                     "Na druhém telefonu otevři Profil a ukaž QR kód."
         }
     }
 
     fun clearAddSuccess() {
         _addSuccess.value = false
+    }
+
+    fun clearAddInfo() {
+        _addInfo.value = null
     }
 }

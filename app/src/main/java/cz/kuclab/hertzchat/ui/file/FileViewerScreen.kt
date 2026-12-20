@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -20,19 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,11 +36,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,18 +51,32 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
-import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.common.GlassPillButton
+import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Renders text past this size truncated - a 50MB log must not become a 50MB Text composable. */
-private const val MAX_TEXT_PREVIEW_BYTES = 512 * 1024
+/**
+ * Caps the IO read and the single vertical-scroll Text composition. A 50MB log must
+ * never become a 50MB Text; 128 kB also bounds the one-time main-thread measure of
+ * a large monospace document instead of allowing the old 512 kB layout spike.
+ */
+private const val MAX_TEXT_PREVIEW_BYTES = 128 * 1024
 
 private fun isPreviewableText(mimeType: String?, name: String): Boolean {
     if (mimeType?.startsWith("text/") == true) return true
@@ -79,6 +87,26 @@ private fun isPreviewableText(mimeType: String?, name: String): Boolean {
 
 private fun isPdf(mimeType: String?, name: String): Boolean =
     mimeType == "application/pdf" || name.lowercase().endsWith(".pdf")
+
+/** Result of the off-main-thread existence probe for one media path. */
+private data class FileProbe(val path: String?, val file: File?)
+
+/**
+ * Probes [path] on [Dispatchers.IO]; File.exists() must never run in composition.
+ * Null means the probe for the current path is still in flight, so the screen can
+ * keep its spinner instead of flashing "missing" for a file that actually exists.
+ */
+@Composable
+private fun rememberFileProbe(path: String?): FileProbe? {
+    val probe by produceState<FileProbe?>(null, path) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            FileProbe(path, path?.let { File(it) }?.takeIf { it.exists() })
+        }
+    }
+    // A result computed for a previous path says nothing about the current one.
+    return probe?.takeIf { it.path == path }
+}
 
 /**
  * The built-in, offline file viewer: text-like files render as monospace, PDFs page by
@@ -96,20 +124,25 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
         viewModel.notice.collect { snackbar.showSnackbar(it) }
     }
 
-    val file = message?.mediaPath?.let { File(it) }?.takeIf { it.exists() }
-    val name = message?.mediaFileName ?: file?.name ?: "Soubor"
+    val path = message?.mediaPath
+    val probe = rememberFileProbe(path)
+    val file = probe?.file
+    val name = message?.mediaFileName ?: path?.let { File(it).name } ?: "Soubor"
     val mime = message?.mediaMimeType
 
     val hazeState = remember { HazeState() }
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { GlassSnackbarHost(snackbar) },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
             Box(modifier = Modifier.fillMaxSize().padding(top = 76.dp)) {
             when {
                 message == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
+                }
+                probe == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
                 }
                 file == null -> UnsupportedContent(
                     name = name,
@@ -182,7 +215,7 @@ private fun TextPreview(file: File) {
     val content = text
     if (content == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
         }
     } else {
         // Pinch scales the text; panning is deliberately left alone so the
@@ -191,7 +224,7 @@ private fun TextPreview(file: File) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (truncated) {
                 Text(
-                    "Náhled je zkrácený (prvních 512 kB)",
+                    "Náhled je zkrácený (prvních ${MAX_TEXT_PREVIEW_BYTES / 1024} kB)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -216,55 +249,117 @@ private fun TextPreview(file: File) {
     }
 }
 
+/**
+ * Every PdfRenderer native call (open, page render, close) is funneled through this
+ * single-threaded dispatcher: off the main thread, and serialized so a close can
+ * never race an in-flight page render.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+private val pdfDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+private val pdfCloseScope = CoroutineScope(SupervisorJob() + pdfDispatcher)
+
+/** Hard per-side cap for a rendered PDF page bitmap. */
+private const val MAX_PDF_BITMAP_PX = 2048
+
+/** Owns a [PdfRenderer] and the descriptor it was opened from; [close] releases both. */
+private class OpenPdf(val renderer: PdfRenderer, val pageCount: Int, private val descriptor: ParcelFileDescriptor) {
+    fun close() {
+        runCatching { renderer.close() }
+        runCatching { descriptor.close() }
+    }
+}
+
+/** Opens [file] on the caller's thread; returns null on any failure. */
+private fun openPdf(file: File): OpenPdf? = runCatching {
+    val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    try {
+        val renderer = PdfRenderer(descriptor)
+        OpenPdf(renderer, renderer.pageCount, descriptor)
+    } catch (t: Throwable) {
+        // The constructor failed, so the renderer never took ownership of the
+        // descriptor - close it here or it leaks.
+        runCatching { descriptor.close() }
+        throw t
+    }
+}.getOrNull()
+
 @Composable
 private fun PdfPreview(file: File) {
+    val context = LocalContext.current
     var pageCount by remember(file) { mutableIntStateOf(0) }
     var pageIndex by remember(file) { mutableIntStateOf(0) }
     var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(file) { mutableStateOf(false) }
 
-    val renderer = remember(file) {
-        runCatching { PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) }.getOrNull()
+    // Open the renderer off the main thread - PdfRenderer's constructor parses the
+    // file and must not run synchronously in composition. NonCancellable so a
+    // disposal mid-open still delivers the handle to the finally below instead of
+    // leaking the descriptor.
+    val openState = produceState<OpenPdf?>(null, file) {
+        val open = withContext(NonCancellable + pdfDispatcher) { openPdf(file) }
+        if (open == null) {
+            failed = true
+            return@produceState
+        }
+        value = open
+        pageCount = open.pageCount
+        awaitDispose {
+            // Close renderer + descriptor on disposal, serialized against any
+            // in-flight page render without blocking the main thread.
+            pdfCloseScope.launch { open.close() }
+        }
     }
-    DisposableEffect(file) {
-        onDispose { runCatching { renderer?.close() } }
+    val open = openState.value
+
+    // Recycle the previous page's bitmap only once it has left the composition, so
+    // a frame still being drawn never touches a recycled bitmap.
+    val shownBitmap = bitmap
+    DisposableEffect(shownBitmap) {
+        onDispose { shownBitmap?.let { runCatching { it.recycle() } } }
     }
 
-    LaunchedEffect(renderer, pageIndex) {
-        val r = renderer
-        if (r == null) {
-            failed = true
-            return@LaunchedEffect
-        }
-        withContext(Dispatchers.IO) {
+    LaunchedEffect(open, pageIndex) {
+        val current = open
+        // null means "still opening" or "failed to open" - the failed flag and the
+        // spinner below distinguish those; there is nothing to render either way.
+        if (current == null) return@LaunchedEffect
+        val rendered = withContext(pdfDispatcher) {
             runCatching {
-                pageCount = r.pageCount
-                r.openPage(pageIndex.coerceIn(0, r.pageCount - 1)).use { page ->
-                    // 3x rasterization so pinch-zoom stays crisp, capped so a huge
-                    // page doesn't OOM the viewer.
-                    val scale = 3f
-                    val width = (page.width * scale).toInt().coerceAtMost(3200)
-                    val height = (page.height * width / page.width).coerceAtMost(3200)
+                current.renderer.openPage(pageIndex.coerceIn(0, current.pageCount - 1)).use { page ->
+                    // Bounded to the display size with 2x headroom for pinch zoom and
+                    // a hard per-side cap - the old fixed 3x raster could OOM on huge pages.
+                    val metrics = context.resources.displayMetrics
+                    val maxWidth = (metrics.widthPixels * 2).coerceAtMost(MAX_PDF_BITMAP_PX)
+                    val maxHeight = (metrics.heightPixels * 2).coerceAtMost(MAX_PDF_BITMAP_PX)
+                    val scale = minOf(maxWidth / page.width.toFloat(), maxHeight / page.height.toFloat())
+                    val width = (page.width * scale).toInt().coerceIn(1, maxWidth)
+                    val height = (page.height * scale).toInt().coerceIn(1, maxHeight)
                     Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     }
                 }
-            }.onSuccess { bitmap = it }.onFailure { failed = true }
+            }.getOrNull()
+        }
+        if (rendered == null) {
+            failed = true
+        } else {
+            bitmap = rendered
         }
     }
 
-    var pdfScale by remember(file, pageIndex) { mutableFloatStateOf(1f) }
-    var pdfOffset by remember(file, pageIndex) { mutableStateOf(Offset.Zero) }
-    fun resetPdfZoom() {
-        pdfScale = 1f
-        pdfOffset = Offset.Zero
-    }
+    // Double-tap zoom uses the shared container spec (an instant cut with reduced
+    // motion); pinch remains direct manipulation through snapTo.
+    val pdfScale = remember(file, pageIndex) { Animatable(1f) }
+    val pdfOffsetX = remember(file, pageIndex) { Animatable(0f) }
+    val pdfOffsetY = remember(file, pageIndex) { Animatable(0f) }
+    val pdfZoomSpec = HertzMotion.containerSpec<Float>()
+    val pdfZoomScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 failed -> Text("PDF se nepodařilo otevřít", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                bitmap == null -> CircularProgressIndicator()
+                bitmap == null -> AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
                 else -> Image(
                     bitmap = bitmap!!.asImageBitmap(),
                     contentDescription = "Strana ${pageIndex + 1}",
@@ -272,32 +367,41 @@ private fun PdfPreview(file: File) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(8.dp)
-                        .graphicsLayer(
-                            scaleX = pdfScale,
-                            scaleY = pdfScale,
-                            translationX = pdfOffset.x,
-                            translationY = pdfOffset.y,
-                        )
+                        .graphicsLayer {
+                            scaleX = pdfScale.value
+                            scaleY = pdfScale.value
+                            translationX = pdfOffsetX.value
+                            translationY = pdfOffsetY.value
+                        }
                         .pointerInput(file, pageIndex) {
                             detectTapGestures(
                                 onDoubleTap = {
-                                    if (pdfScale > 1f) resetPdfZoom() else pdfScale = 2.5f
+                                    pdfZoomScope.launch {
+                                        if (pdfScale.value > 1f) {
+                                            launch { pdfScale.animateTo(1f, pdfZoomSpec) }
+                                            launch { pdfOffsetX.animateTo(0f, pdfZoomSpec) }
+                                            launch { pdfOffsetY.animateTo(0f, pdfZoomSpec) }
+                                        } else {
+                                            pdfScale.animateTo(2.5f, pdfZoomSpec)
+                                        }
+                                    }
                                 },
                             )
                         }
                         .pointerInput(file, pageIndex) {
                             detectTransformGestures { _, pan, zoom, _ ->
-                                val next = (pdfScale * zoom).coerceIn(1f, 4f)
-                                pdfScale = next
-                                pdfOffset = if (next == 1f) {
-                                    Offset.Zero
-                                } else {
-                                    // Bounded pan: the page can't be pushed clean off screen.
-                                    val bound = 1200f * next
-                                    Offset(
-                                        (pdfOffset.x + pan.x).coerceIn(-bound, bound),
-                                        (pdfOffset.y + pan.y).coerceIn(-bound, bound),
-                                    )
+                                pdfZoomScope.launch {
+                                    val next = (pdfScale.value * zoom).coerceIn(1f, 4f)
+                                    pdfScale.snapTo(next)
+                                    if (next == 1f) {
+                                        pdfOffsetX.snapTo(0f)
+                                        pdfOffsetY.snapTo(0f)
+                                    } else {
+                                        // Bounded pan: the page can't be pushed clean off screen.
+                                        val bound = 1200f * next
+                                        pdfOffsetX.snapTo((pdfOffsetX.value + pan.x).coerceIn(-bound, bound))
+                                        pdfOffsetY.snapTo((pdfOffsetY.value + pan.y).coerceIn(-bound, bound))
+                                    }
                                 }
                             }
                         },
@@ -310,13 +414,19 @@ private fun PdfPreview(file: File) {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { pageIndex = (pageIndex - 1 + pageCount) % pageCount }, enabled = bitmap != null) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = "Předchozí strana")
-                }
+                GlassCircleButton(
+                    icon = HertzIcons.ChevronLeft,
+                    contentDescription = "Předchozí strana",
+                    onClick = { pageIndex = (pageIndex - 1 + pageCount) % pageCount },
+                    enabled = bitmap != null,
+                )
                 Text("${pageIndex + 1} / $pageCount", style = MaterialTheme.typography.labelLarge)
-                IconButton(onClick = { pageIndex = (pageIndex + 1) % pageCount }, enabled = bitmap != null) {
-                    Icon(Icons.Filled.ChevronRight, contentDescription = "Další strana")
-                }
+                GlassCircleButton(
+                    icon = HertzIcons.ChevronRight,
+                    contentDescription = "Další strana",
+                    onClick = { pageIndex = (pageIndex + 1) % pageCount },
+                    enabled = bitmap != null,
+                )
             }
         }
     }
@@ -344,16 +454,21 @@ private fun UnsupportedContent(name: String, reason: String, onOpenExternal: (()
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
         if (onDownload != null) {
-            Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
-                Icon(HertzIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Stáhnout")
-            }
+            GlassPillButton(
+                text = "Stáhnout",
+                onClick = onDownload,
+                icon = HertzIcons.Download,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         if (onOpenExternal != null) {
-            OutlinedButton(onClick = onOpenExternal, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Otevřít v jiné appce")
-            }
+            GlassPillButton(
+                text = "Otevřít v jiné appce",
+                onClick = onOpenExternal,
+                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                filled = false,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
         }
     }
 }

@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,34 +13,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,41 +39,39 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.MessageEntity
+import cz.kuclab.hertzchat.data.db.groupLogicalMessages
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.media.VoiceRecorder
-import cz.kuclab.hertzchat.ui.chat.FileBubble
-import cz.kuclab.hertzchat.ui.chat.ImageBubble
+import cz.kuclab.hertzchat.ui.chat.LogicalMessageBubble
 import cz.kuclab.hertzchat.ui.chat.PhotoEditorDialog
 import cz.kuclab.hertzchat.ui.chat.PhotoSource
-import cz.kuclab.hertzchat.ui.chat.VideoBubble
-import cz.kuclab.hertzchat.ui.chat.VoiceBubble
 import cz.kuclab.hertzchat.ui.common.GlassMenu
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
-import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.AttachmentMenu
 import cz.kuclab.hertzchat.ui.common.ChatSearchBar
 import cz.kuclab.hertzchat.ui.common.HoldToRecordButton
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
+import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
-import cz.kuclab.hertzchat.ui.common.GlassDialogTheme
+import cz.kuclab.hertzchat.ui.common.GlassPillButton
+import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
+import cz.kuclab.hertzchat.ui.common.GlassTextButton
+import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
-import cz.kuclab.hertzchat.ui.common.WindowBlurBehind
-import cz.kuclab.hertzchat.ui.common.CollapsibleMessageText
 import cz.kuclab.hertzchat.ui.common.MessageEntrance
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
-import cz.kuclab.hertzchat.ui.common.highlightQuery
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
@@ -117,6 +104,8 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     var matchIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var matchPos by remember { mutableStateOf(0) }
     var attachMenuOpen by remember { mutableStateOf(false) }
+    var mentionSheetHeightPx by remember { mutableIntStateOf(0) }
+    var composerHeightPx by remember { mutableIntStateOf(0) }
 
     var isRecording by remember { mutableStateOf(false) }
     var recordStartedAt by remember { mutableLongStateOf(0L) }
@@ -125,6 +114,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     var pendingVoice by remember { mutableStateOf<Pair<File, Long>?>(null) }
 
     val context = LocalContext.current
+    val density = LocalDensity.current
     val voiceRecorder = remember { VoiceRecorder(context) }
     val listState = rememberLazyListState()
     val hazeState = remember { HazeState() }
@@ -174,11 +164,18 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
         matchPos = 0
     }
 
-    val displayItems = remember(messages) { messages.asReversed() }
+    val displayGroups = remember(messages) { groupLogicalMessages(messages).asReversed() }
+    val animatedPendingKey = remember(displayGroups) {
+        displayGroups.firstOrNull { group ->
+            group.items.any {
+                it.fromMe && (it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING)
+            }
+        }?.key
+    }
 
-    LaunchedEffect(matchIds, matchPos) {
+    LaunchedEffect(matchIds, matchPos, displayGroups) {
         val id = matchIds.getOrNull(matchPos) ?: return@LaunchedEffect
-        val displayIndex = displayItems.indexOfFirst { it.messageId == id }
+        val displayIndex = displayGroups.indexOfFirst { group -> group.items.any { it.messageId == id } }
         if (displayIndex != -1) listState.animateScrollToItem(displayIndex)
     }
 
@@ -199,14 +196,18 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
         }
         cameraOutputUri = null
     }
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        editingImageUri = uri
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        when {
+            uris.isEmpty() -> Unit
+            uris.size == 1 -> editingImageUri = uris.first()
+            else -> viewModel.stageAttachments(uris, PayloadKind.IMAGE)
+        }
     }
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { viewModel.stageAttachmentUri(it, PayloadKind.VIDEO) }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        viewModel.stageAttachments(uris, PayloadKind.VIDEO)
     }
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { viewModel.stageAttachmentUri(it, PayloadKind.FILE) }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        viewModel.stageAttachments(uris, PayloadKind.FILE)
     }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) scope.launch { snackbar.showSnackbar("Hlasové zprávy potřebují oprávnění k mikrofonu.") }
@@ -217,14 +218,23 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
 
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { GlassSnackbarHost(snackbar) },
     ) { padding ->
         val threadMedia = remember(messages) {
             messages.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
         }
-        val mentionRows = if (mentionQuery != null && !isRecording && pendingVoice == null) viewModel.mentionSuggestions().size else 0
-        val islandBottomPad = 72.dp + (if (pending.isEmpty()) 0.dp else 84.dp) + (minOf(mentionRows, 6) * 46).dp
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val mentionsVisible = mentionQuery != null && !isRecording && pendingVoice == null
+        val mentionSheetHeight = with(density) { mentionSheetHeightPx.toDp() }
+        val composerBottomPadding = if (composerHeightPx > 0) {
+            with(density) { composerHeightPx.toDp() } + 8.dp
+        } else {
+            72.dp + (if (pending.isEmpty()) 0.dp else 84.dp)
+        }
+        val islandBottomPad = composerBottomPadding +
+            (if (mentionsVisible) mentionSheetHeight else 0.dp)
+        // One IME owner for the whole thread: list and floating composer are
+        // siblings inside this box, so neither stacks a second keyboard inset.
+        Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
             // Flat backdrop plus the thread; the floating bars above blur this
             // content behind themselves, so it scrolls underneath the frost.
             Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
@@ -232,22 +242,24 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    // Same as 1:1 - the thread's bottom edge rides above the
-                    // keyboard with the island, so the newest messages stay
-                    // reachable while typing.
-                    modifier = Modifier.fillMaxSize().imePadding(),
+                    // Same as 1:1: the root Box owns the single IME inset for
+                    // this list and its sibling composer.
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 92.dp, bottom = islandBottomPad),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                items(displayItems, key = { it.messageId }) { message ->
-                    MessageEntrance(isNew = message.timestamp > openedAt) {
-                        GroupMessageBubble(
-                            message,
-                            senderNickname = message.senderContactId?.let { nicknamesById[it] },
-                            senderAvatarPath = message.senderContactId?.let { avatarsById[it] },
+                items(displayGroups, key = { it.key }) { group ->
+                    MessageEntrance(isNew = group.newest.timestamp > openedAt) {
+                        val senderId = group.first.senderContactId
+                        LogicalMessageBubble(
+                            group = group,
+                            showSender = true,
+                            senderNickname = senderId?.let { nicknamesById[it] },
+                            senderAvatarPath = senderId?.let { avatarsById[it] },
                             searchQuery = if (searchOpen) searchQuery else "",
-                            isCurrentMatch = searchOpen && matchIds.getOrNull(matchPos) == message.messageId,
+                            currentMatchId = if (searchOpen) matchIds.getOrNull(matchPos) else null,
                             threadMedia = threadMedia,
+                            animatePending = group.key == animatedPendingKey,
                             onDownload = viewModel::downloadMessage,
                             onOpenFile = { onOpenFile(it.messageId) },
                         )
@@ -294,18 +306,29 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                             shape = HertzShapes.Card,
                             shadowElevation = 8.dp,
                             hazeState = hazeState,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 8.dp)
+                                .onSizeChanged { mentionSheetHeightPx = it.height },
                         ) {
                             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                 suggestions.forEach { suggestion ->
-                                    Text(
-                                        "@" + suggestion.label,
-                                        color = HertzGlass.contentOnGlass(),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { viewModel.selectMention(suggestion) }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    )
+                                    GlassSurface(
+                                        shape = HertzShapes.Small,
+                                        fill = Color.Transparent,
+                                        shadowElevation = 0.dp,
+                                        onClick = { viewModel.selectMention(suggestion) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            "@" + suggestion.label,
+                                            color = HertzGlass.contentOnGlass(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -321,7 +344,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                                 icon = HertzIcons.Attach,
                                 contentDescription = "Přiložit",
                                 onClick = { attachMenuOpen = true },
-                                size = 40.dp,
+                                size = 48.dp,
                             )
                             AttachmentMenu(
                                 expanded = attachMenuOpen,
@@ -375,6 +398,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                         )
                     },
                     hazeState = hazeState,
+                    modifier = Modifier.onSizeChanged { composerHeightPx = it.height },
                     scrollDownVisible = showScrollDown && !searchOpen && pending.isEmpty(),
                     onScrollDown = { scope.launch { listState.animateScrollToItem(0) } },
                 )
@@ -383,59 +407,52 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     }
 
     if (membersDialogOpen) {
-        GlassDialogTheme {
-        AlertDialog(
+        HertzAlertDialog(
             onDismissRequest = { membersDialogOpen = false },
-            title = { WindowBlurBehind(); Text("Členové skupiny") },
+            title = { Text("Členové skupiny") },
             text = {
                 Column {
                     membersUi.forEach { member ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (member.avatarPath != null) {
-                                    AsyncImage(
-                                        model = File(member.avatarPath),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                    )
-                                } else {
-                                    Text(member.nickname.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                }
-                            }
+                            GlassAvatar(
+                                nickname = member.nickname,
+                                avatarPath = member.avatarPath,
+                                size = 36.dp,
+                            )
                             Text(
                                 if (member.isSelf) "Já" else member.nickname,
                                 modifier = Modifier.padding(start = 10.dp).weight(1f),
                             )
                             if (isOwner && !member.isSelf) {
-                                IconButton(onClick = { viewModel.removeMember(member.contactId) }) {
-                                    Icon(Icons.Filled.PersonRemove, contentDescription = "Odebrat ${member.nickname}", tint = MaterialTheme.colorScheme.error)
-                                }
+                                GlassCircleButton(
+                                    icon = Icons.Filled.PersonRemove,
+                                    contentDescription = "Odebrat ${member.nickname}",
+                                    onClick = { viewModel.removeMember(member.contactId) },
+                                    danger = true,
+                                )
                             }
                         }
                     }
                     if (isOwner) {
-                        TextButton(onClick = { addMembersOpen = true }, modifier = Modifier.padding(top = 8.dp)) {
-                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("  Přidat člena")
-                        }
+                        GlassPillButton(
+                            text = "Přidat člena",
+                            onClick = { addMembersOpen = true },
+                            filled = false,
+                            icon = Icons.Filled.PersonAdd,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { membersDialogOpen = false }) { Text("Zavřít") } },
+            confirmButton = { GlassTextButton(text = "Zavřít", onClick = { membersDialogOpen = false }) },
         )
-        }
     }
 
     if (addMembersOpen) {
         var selected by remember { mutableStateOf(setOf<String>()) }
-        GlassDialogTheme {
-        AlertDialog(
+        HertzAlertDialog(
             onDismissRequest = { addMembersOpen = false },
-            title = { WindowBlurBehind(); Text("Přidat člena") },
+            title = { Text("Přidat člena") },
             text = {
                 if (addableContacts.isEmpty()) {
                     Text("Všechny tvoje kontakty jsou už ve skupině.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -447,29 +464,38 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                         addableContacts.forEach { contact ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selected = if (contact.contactId in selected) selected - contact.contactId else selected + contact.contactId }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            GlassSurface(
+                                shape = HertzShapes.Small,
+                                fill = Color.Transparent,
+                                shadowElevation = 0.dp,
+                                onClick = {
+                                    selected = if (contact.contactId in selected) selected - contact.contactId else selected + contact.contactId
+                                },
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Checkbox(checked = contact.contactId in selected, onCheckedChange = null)
-                                Text(contact.nickname, modifier = Modifier.padding(start = 4.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(checked = contact.contactId in selected, onCheckedChange = null)
+                                    Text(contact.nickname, modifier = Modifier.padding(start = 4.dp))
+                                }
                             }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                GlassTextButton(
+                    text = "Přidat",
                     enabled = selected.isNotEmpty(),
                     onClick = { viewModel.addMembers(selected.toList()); addMembersOpen = false },
-                ) { Text("Přidat") }
+                )
             },
-            dismissButton = { TextButton(onClick = { addMembersOpen = false }) { Text("Zrušit") } },
+            dismissButton = { GlassTextButton(text = "Zrušit", onClick = { addMembersOpen = false }) },
         )
-        }
     }
 
     editingImageUri?.let { uri ->
@@ -485,45 +511,43 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     }
 
     if (confirmClear) {
-        GlassDialogTheme {
-        AlertDialog(
+        HertzAlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { WindowBlurBehind(); Text("Vyčistit konverzaci?") },
+            title = { Text("Vyčistit konverzaci?") },
             text = { Text("Smaže se celá historie zpráv v této skupině na tomto zařízení. Členství ve skupině zůstane.") },
             confirmButton = {
-                TextButton(onClick = { confirmClear = false; viewModel.clearChat() }) { Text("Vyčistit") }
+                GlassTextButton(text = "Vyčistit", onClick = { confirmClear = false; viewModel.clearChat() })
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Zrušit") } },
+            dismissButton = { GlassTextButton(text = "Zrušit", onClick = { confirmClear = false }) },
         )
-        }
     }
 
     if (confirmLeave) {
-        GlassDialogTheme {
-        AlertDialog(
+        HertzAlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { WindowBlurBehind(); Text("Opustit skupinu?") },
+            title = { Text("Opustit skupinu?") },
             text = { Text("Místní historie zpráv této skupiny se smaže. Ostatní členové o tom nebudou automaticky informováni.") },
             confirmButton = {
-                TextButton(onClick = { confirmLeave = false; viewModel.leaveGroup(); onLeft() }) { Text("Opustit") }
+                GlassTextButton(text = "Opustit", onClick = { confirmLeave = false; viewModel.leaveGroup(); onLeft() })
             },
-            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Zrušit") } },
+            dismissButton = { GlassTextButton(text = "Zrušit", onClick = { confirmLeave = false }) },
         )
-        }
     }
 
     if (confirmDeleteGroup) {
-        GlassDialogTheme {
-        AlertDialog(
+        HertzAlertDialog(
             onDismissRequest = { confirmDeleteGroup = false },
-            title = { WindowBlurBehind(); Text("Smazat skupinu?") },
+            title = { Text("Smazat skupinu?") },
             text = { Text("Skupina se smaže tobě i všem členům včetně jejich historie. Členové, kteří jsou zrovna offline, o ni přijdou, jakmile se připojí. Tohle nejde vzít zpět.") },
             confirmButton = {
-                TextButton(onClick = { confirmDeleteGroup = false; viewModel.deleteGroup(); onLeft() }) { Text("Smazat", color = MaterialTheme.colorScheme.error) }
+                GlassTextButton(
+                    text = "Smazat",
+                    destructive = true,
+                    onClick = { confirmDeleteGroup = false; viewModel.deleteGroup(); onLeft() },
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteGroup = false }) { Text("Zrušit") } },
+            dismissButton = { GlassTextButton(text = "Zrušit", onClick = { confirmDeleteGroup = false }) },
         )
-        }
     }
 }
 
@@ -550,7 +574,7 @@ private fun FloatingGroupBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassCircleButton(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            icon = HertzIcons.Back,
             contentDescription = "Zpět",
             onClick = onBack,
             hazeState = hazeState,
@@ -583,7 +607,7 @@ private fun FloatingGroupBar(
         }
         Box {
             GlassCircleButton(
-                icon = Icons.Filled.MoreVert,
+                icon = HertzIcons.MoreVert,
                 contentDescription = "Možnosti",
                 onClick = { onOverflowChange(true) },
                 hazeState = hazeState,
@@ -615,105 +639,6 @@ private fun FloatingGroupBar(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GroupMessageBubble(
-    message: MessageEntity,
-    senderNickname: String?,
-    senderAvatarPath: String?,
-    searchQuery: String = "",
-    isCurrentMatch: Boolean = false,
-    threadMedia: List<MessageEntity> = emptyList(),
-    onDownload: (MessageEntity) -> Unit = {},
-    onOpenFile: (MessageEntity) -> Unit = {},
-) {
-    val bubbleFill = when {
-        isCurrentMatch -> MaterialTheme.colorScheme.primaryContainer
-        message.fromMe -> HertzGlass.bubbleMine()
-        else -> HertzGlass.bubbleTheirs()
-    }
-    val textColor = when {
-        isCurrentMatch -> MaterialTheme.colorScheme.onPrimaryContainer
-        message.fromMe -> androidx.compose.ui.graphics.Color.White
-        else -> HertzGlass.contentOnGlass()
-    }
-    val alignment = if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart
-
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start) {
-        // Bubbles hug their text but never take more than 80% of the row - the
-        // empty fifth on the other side is what tells mine from theirs.
-        Box(
-            modifier = Modifier.fillMaxWidth(0.8f).align(if (message.fromMe) Alignment.End else Alignment.Start),
-            contentAlignment = alignment,
-        ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                if (!message.fromMe) {
-                    Box(
-                        modifier = Modifier.padding(end = 4.dp).size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (senderAvatarPath != null) {
-                            AsyncImage(
-                                model = File(senderAvatarPath),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            )
-                        } else {
-                            Text(
-                                senderNickname.orEmpty().take(1).uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                }
-                Column {
-                    val label = if (!message.fromMe) senderNickname else null
-                    label?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                        )
-                    }
-                    val bubbleShape = if (message.fromMe) HertzShapes.BubbleMine else HertzShapes.BubbleTheirs
-                    val gallery = threadMedia.ifEmpty { listOf(message) }
-                    val galleryIndex = threadMedia.indexOfFirst { it.messageId == message.messageId }.coerceAtLeast(0)
-                    // Pure content bubbles: no clock, no ticks, no day chips - the
-                    // message itself is the whole UI. Glass edges carry the shape.
-                    when (message.type) {
-                        MessageType.IMAGE -> ImageBubble(message = message, threadMedia = gallery, mediaIndex = galleryIndex, onDownload = onDownload)
-                        MessageType.VIDEO -> VideoBubble(message = message, threadMedia = gallery, mediaIndex = galleryIndex, onDownload = onDownload)
-                        MessageType.VOICE -> GlassSurface(shape = bubbleShape, fill = bubbleFill, shadowElevation = 0.dp) {
-                            VoiceBubble(message, onSurface = textColor, accent = textColor, onDownload = onDownload)
-                        }
-                        MessageType.FILE -> GlassSurface(shape = bubbleShape, fill = bubbleFill, shadowElevation = 0.dp) {
-                            FileBubble(message, onSurface = textColor, onOpenFile = onOpenFile, onDownload = onDownload)
-                        }
-                        else -> GlassSurface(shape = bubbleShape, fill = bubbleFill, shadowElevation = 0.dp) {
-                            val pad = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                            if (searchQuery.isBlank()) {
-                                CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
-                            } else {
-                                Text(highlightQuery(message.text.orEmpty(), searchQuery), color = textColor, modifier = pad)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (message.fromMe && (message.deliveryState == DeliveryState.PENDING || message.deliveryState == DeliveryState.SENT)) {
-            AtomSpinner(
-                color = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-                size = 16.dp,
-                modifier = Modifier.padding(top = 3.dp, bottom = 1.dp, end = 10.dp),
-            )
         }
     }
 }

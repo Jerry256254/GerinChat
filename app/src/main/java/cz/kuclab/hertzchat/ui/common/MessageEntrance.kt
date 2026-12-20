@@ -2,13 +2,13 @@ package cz.kuclab.hertzchat.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 
 /**
  * Entrance for a chat message that landed while the thread is open: a quick
@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
  */
 @Composable
 fun MessageEntrance(isNew: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (!isNew) {
+    if (!isNew || HertzMotion.reduced) {
         content()
         return
     }
@@ -26,7 +26,9 @@ fun MessageEntrance(isNew: Boolean, modifier: Modifier = Modifier, content: @Com
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(
         visibleState = visibleState,
-        enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 } + scaleIn(tween(180), initialScale = 0.97f),
+        enter = fadeIn(animationSpec = HertzMotion.microSpec()) +
+            slideInVertically(animationSpec = HertzMotion.microSpec()) { it / 12 } +
+            scaleIn(animationSpec = HertzMotion.microSpec(), initialScale = 0.98f),
         modifier = modifier,
     ) {
         content()

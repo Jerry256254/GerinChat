@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.BuildConfig
+import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.AppSettings
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.locale.LocalePrefs
@@ -16,6 +17,7 @@ import cz.kuclab.hertzchat.update.UpdateInstaller
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,7 @@ sealed interface UpdateCheckState {
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    private val identityKeyManager: IdentityKeyManager,
     private val settingsRepository: SettingsRepository,
     private val mediaStorage: MediaStorage,
     private val updateChecker: UpdateChecker,
@@ -44,8 +47,14 @@ class SettingsViewModel @Inject constructor(
 
     val settings = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
-    private val _mediaBytes = MutableStateFlow(mediaStorage.mediaStorageBytes())
+    private val _mediaBytes = MutableStateFlow(0L)
     val mediaBytes: StateFlow<Long> = _mediaBytes
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            _mediaBytes.value = mediaStorage.mediaStorageBytes()
+        }
+    }
 
     val currentVersion: String = BuildConfig.VERSION_NAME
 
@@ -53,15 +62,18 @@ class SettingsViewModel @Inject constructor(
     val updateCheckState: StateFlow<UpdateCheckState> = _updateCheckState
 
     fun setDiscoverable(value: Boolean) {
-        viewModelScope.launch { settingsRepository.setDiscoverable(value) }
-        if (value) {
-            // The foreground service stops itself the moment discoverable goes false, so
-            // turning it back on here needs to actively restart it, not just flip a flag.
-            val intent = Intent(context, P2pForegroundService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (value && !identityKeyManager.hasIdentity) return@launch
+            // Persist first: starting the service before DataStore emits the new value
+            // lets its settings collector read the old value and immediately stop it.
+            settingsRepository.setDiscoverable(value)
+            if (value) {
+                val intent = Intent(context, P2pForegroundService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
     }
@@ -69,8 +81,6 @@ class SettingsViewModel @Inject constructor(
     fun setMediaQuality(value: String) = viewModelScope.launch { settingsRepository.setMediaQuality(value) }
     fun setNotificationsEnabled(value: Boolean) = viewModelScope.launch { settingsRepository.setNotificationsEnabled(value) }
     fun setPushWakeEnabled(value: Boolean) = viewModelScope.launch { settingsRepository.setPushWakeEnabled(value) }
-    fun setNtfyServerUrl(value: String) = viewModelScope.launch { settingsRepository.setNtfyServerUrl(value) }
-    fun setThemeMode(value: String) = viewModelScope.launch { settingsRepository.setThemeMode(value) }
     fun setAutoAcceptFriendRequests(value: Boolean) = viewModelScope.launch { settingsRepository.setAutoAcceptFriendRequests(value) }
 
     /** Persists the choice to both stores - the reactive DataStore copy and the fast synchronous one [MainActivity][cz.kuclab.hertzchat.MainActivity] reads at cold start. The caller is responsible for recreating the Activity to apply it immediately. */
@@ -80,8 +90,10 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun clearMediaCache() {
-        mediaStorage.clearMedia()
-        _mediaBytes.value = mediaStorage.mediaStorageBytes()
+        viewModelScope.launch(Dispatchers.IO) {
+            mediaStorage.clearMedia()
+            _mediaBytes.value = mediaStorage.mediaStorageBytes()
+        }
     }
 
     fun checkForUpdates() {
@@ -109,7 +121,7 @@ class SettingsViewModel @Inject constructor(
         }
         _updateCheckState.value = UpdateCheckState.Downloading(version, 0f)
         viewModelScope.launch {
-            val dest = java.io.File(java.io.File(context.cacheDir, "updates").apply { mkdirs() }, "hertzchat-$version.apk")
+            val dest = java.io.File(java.io.File(context.cacheDir, "updates").apply { mkdirs() }, "gerinchat-$version.apk")
             UpdateInstaller.downloadApk(apkUrl, dest) { progress ->
                 _updateCheckState.value = UpdateCheckState.Downloading(version, progress)
             }.fold(

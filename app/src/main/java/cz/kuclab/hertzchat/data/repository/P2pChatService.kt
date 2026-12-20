@@ -18,6 +18,7 @@ import cz.kuclab.hertzchat.data.db.MessageDao
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.model.ChatPayload
+import cz.kuclab.hertzchat.data.model.MessageBatch
 import cz.kuclab.hertzchat.data.model.MessageSequencer
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.media.FileChunks
@@ -40,23 +41,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.resume
 
 // Wire framing prefix byte for the length-prefixed frames sent over a P2pConnection.
 private const val FRAME_HELLO: Byte = 0
@@ -71,10 +75,12 @@ private const val RETRY_INTERVAL_MS = 15_000L
 private const val HEARTBEAT_MS = 180_000L
 /** A send that doesn't leave the device within this long is treated as a dead connection and re-dialled, instead of blocking behind TCP retransmits. */
 private const val SEND_TIMEOUT_MS = 12_000L
-/** How long a SENT message waits for a delivery receipt before it's confirmed optimistically (the peer may run a version that never sends receipts). */
-private const val ACK_GRACE_MS = 10 * 60_000L
-/** A SENT message unacked past this age gets its payload re-sent to solicit a fresh receipt (idempotent - the receiver just re-acks). */
+/** A SENT text unacked past this age gets its payload re-sent to solicit a fresh receipt (idempotent - the receiver just re-acks). */
 private const val ACK_RESOLICIT_MS = 30_000L
+/** Media is much more expensive to repeat, so an lost media ack backs off further before a full re-stream. */
+private const val MEDIA_ACK_RESOLICIT_MS = 120_000L
+private const val RETRY_BACKOFF_MAX_MS = 5 * 60_000L
+private const val RETRY_LANE_LIMIT = 50
 /** Incoming transfers with no progress past this age are discarded (their file handle closed, partial file deleted). */
 private const val STALE_TRANSFER_MS = 30 * 60_000L
 /** Attempts per chunk before the whole transfer is abandoned - re-dialing between attempts. */
@@ -91,16 +97,12 @@ data class IncomingFriendRequest(val contactId: String, val nickname: String, va
 sealed interface ChatServiceEvent {
     data class FriendRequestReceived(val request: IncomingFriendRequest) : ChatServiceEvent
     data class MessageReceived(val threadId: String, val message: MessageEntity) : ChatServiceEvent
-    /** One decrypted call packet (signaling or audio) - consumed by CallManager, never stored. */
-    data class CallSignaling(val contactId: String, val payload: ChatPayload) : ChatServiceEvent
 }
 
 /**
- * Orchestrates the whole P2P pipeline: I2P destinations are the transport
- * (no server of ours or anyone's is ever involved in finding a peer or
- * carrying a message/media byte), and the Signal Protocol session per
- * contact is the end-to-end encryption. A message never exists in
- * plaintext anywhere except on the two devices party to the conversation.
+ * Orchestrates LAN + I2P transport and per-contact Signal encryption.
+ * Message/media bytes travel only between the two devices over those transports;
+ * the optional ntfy wake-up service carries empty pings, never message content.
  */
 @Singleton
 class P2pChatService @Inject constructor(
@@ -117,7 +119,10 @@ class P2pChatService @Inject constructor(
     private val pushPinger: cz.kuclab.hertzchat.p2p.PushPinger,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    /** Process-lifetime scope for one-off database writes and queued sends. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Recreated for every start and cancelled on stop, so collectors never accumulate. */
+    @Volatile private var lifecycleScope: CoroutineScope? = null
 
     /**
      * Sockets we dialled, by contact - the send path. Kept strictly separate from
@@ -128,14 +133,25 @@ class P2pChatService @Inject constructor(
     private val outgoingConnections = java.util.concurrent.ConcurrentHashMap<String, P2pConnection>()
     /** Sockets peers dialled to us, by contact - the receive path. Never used for sending. */
     private val incomingConnections = java.util.concurrent.ConcurrentHashMap<String, P2pConnection>()
-    private val ciphers = mutableMapOf<String, MessageCipher>()
+    /**
+     * Every accepted inbound socket from the moment we collect it until its read loop
+     * ends - including pre-HELLO sockets that are not in [incomingConnections] yet.
+     * [stop] closes these so no accepted socket (or its blocked reader) ever leaks.
+     */
+    private val pendingSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
+    private val ciphers = ConcurrentHashMap<String, MessageCipher>()
     /** Serializes retry sweeps - the loop, the event-driven flushes and a manual send may all fire at once. */
     private val retryMutex = Mutex()
+    private val retryAttempts = ConcurrentHashMap<String, Int>()
+    private val retryNotBefore = ConcurrentHashMap<String, Long>()
     /** One dial at a time per contact - parallel dials evict each other's connections mid-write (see [sendFrameTo]). */
     private val dialMutexes = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private fun dialMutexFor(contactId: String): Mutex = dialMutexes.getOrPut(contactId) { Mutex() }
     /** Avatar hashes already pull-requested per contact - stops every incoming message re-requesting the same photo while its transfer is still in flight. */
     private val requestedAvatarHashes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val sentProfileStamps = ConcurrentHashMap<String, Pair<String, String?>>()
+    private val localAvatarStamps = ConcurrentHashMap<String, Pair<String, String?>>()
+    private val groupSyncFingerprints = ConcurrentHashMap<String, Int>()
     @Volatile private var cachedAvatarHash: String? = null
     @Volatile private var cachedAvatarHashValid = false
 
@@ -159,8 +175,8 @@ class P2pChatService @Inject constructor(
     private val _events = MutableSharedFlow<ChatServiceEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<ChatServiceEvent> = _events
 
-    private var blockedContactIds: Set<String> = emptySet()
-    private var started = false
+    @Volatile private var blockedContactIds: Set<String> = emptySet()
+    @Volatile private var started = false
 
     internal fun nextSeq(sentAtMs: Long): Long = MessageSequencer.next(sentAtMs)
 
@@ -181,6 +197,9 @@ class P2pChatService @Inject constructor(
         val mimeType: String,
         val fileName: String?,
         val durationMs: Long?,
+        val batchId: String?,
+        val batchIndex: Int,
+        val batchTotal: Int,
         val outputFile: File,
         val out: RandomAccessFile,
         /** Which chunk indexes already landed - retried chunks would otherwise "complete" a transfer early with holes. */
@@ -190,31 +209,41 @@ class P2pChatService @Inject constructor(
 
     private val incomingTransfers = ConcurrentHashMap<String, IncomingTransfer>()
 
+    /** What [stop] marked for teardown; the blocking closes run on IO outside the lifecycle monitor. */
+    private data class TeardownSnapshot(
+        val outgoing: List<P2pConnection>,
+        val incoming: List<P2pConnection>,
+        val pending: List<Socket>,
+        val transfers: List<IncomingTransfer>,
+    )
+
     private data class PendingChunks(val startedAt: Long = System.currentTimeMillis(), val chunks: MutableMap<Int, ByteArray> = mutableMapOf())
     /** Chunks that beat their control payload here - held until it arrives (or they go stale), never dropped on the floor. */
     private val pendingChunks = ConcurrentHashMap<String, PendingChunks>()
 
+    @Synchronized
     fun start() {
         if (started) return
         started = true
-        scope.launch { contactDao.observeBlocked().collect { blocked -> blockedContactIds = blocked.map { it.contactId }.toSet() } }
-        i2pTransport.start(identityKeyManager.i2pPrivateKey) { newKey -> identityKeyManager.i2pPrivateKey = newKey }
-        scope.launch {
+        val lifecycle = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        lifecycleScope = lifecycle
+
+        lifecycle.launch { contactDao.observeBlocked().collect { blocked -> blockedContactIds = blocked.map { it.contactId }.toSet() } }
+        lifecycle.launch {
             i2pTransport.i2pDestination.collect { address -> if (address != null) identityKeyManager.i2pDestination = address }
         }
-        scope.launch {
+        lifecycle.launch {
             i2pTransport.incomingConnections.collect { socket -> handleIncomingSocket(socket, viaLan = false) }
         }
-        lanTransport.start(identityKeyManager.contactId())
-        scope.launch {
+        lifecycle.launch {
             lanTransport.incomingConnections.collect { socket -> handleIncomingSocket(socket, viaLan = true) }
         }
-        scope.launch { retryPendingLoop() }
-        scope.launch { heartbeatLoop() }
+        lifecycle.launch { retryPendingLoop() }
+        lifecycle.launch { heartbeatLoop() }
         // Event-driven flushes: the moment the network (or a specific peer)
         // proves reachable, anything waiting goes out immediately instead of
         // sitting until the next retry tick.
-        scope.launch {
+        lifecycle.launch {
             // StateFlow already drops consecutive repeats, so this only fires
             // on genuine transitions into CONNECTED.
             i2pTransport.state.collect { state ->
@@ -231,12 +260,12 @@ class P2pChatService @Inject constructor(
                 }
             }
         }
-        scope.launch {
+        lifecycle.launch {
             lanTransport.peerCount.collect {
                 runCatching { retryPendingNow() }
             }
         }
-        scope.launch {
+        lifecycle.launch {
             ensureSelfContact()
             // Backfill our own destination once I2P opens it, so the self entry isn't
             // left permanently address-less on the very first run.
@@ -246,6 +275,9 @@ class P2pChatService @Inject constructor(
                 contactDao.update(it.copy(i2pDestination = destination))
             }
         }
+
+        i2pTransport.start(identityKeyManager.i2pPrivateKey) { newKey -> identityKeyManager.i2pPrivateKey = newKey }
+        lanTransport.start(identityKeyManager.contactId())
     }
 
     /**
@@ -260,7 +292,7 @@ class P2pChatService @Inject constructor(
      * Everyone has themselves in their contacts, the way "Message yourself" works
      * elsewhere - and unconditionally, from the first launch onward.
      *
-     * This used to run the full friend-request pipeline against our own Hertz ID once
+     * This used to run the full friend-request pipeline against our own Gerin ID once
      * I2P reached CONNECTED, to establish a genuine Signal session rather than a
      * shortcut. That session buys nothing now that notes to self are delivered locally
      * (see [isSelf]) and it cost the entry outright whenever the network never got
@@ -283,22 +315,53 @@ class P2pChatService @Inject constructor(
         )
     }
 
+    /**
+     * Non-blocking teardown. Synchronously: mark stopped, cancel the lifecycle scope
+     * and snapshot every tracked connection/socket/transfer. The blocking closes
+     * (sockets, transfer file handles) then run on IO, and the transports finish their
+     * own teardown (router.shutdown() can join shutdown tasks for up to a minute) on
+     * their IO scopes as well - so the caller, often main in
+     * [cz.kuclab.hertzchat.p2p.P2pForegroundService.onDestroy], never waits on it and
+     * no lifecycle monitor is held across router.shutdown()/socket close.
+     */
     fun stop() {
-        i2pTransport.stop()
-        lanTransport.stop()
-        outgoingConnections.values.forEach { it.close() }
-        outgoingConnections.clear()
-        incomingConnections.values.forEach { it.close() }
-        incomingConnections.clear()
-        started = false
+        val teardown = synchronized(this) {
+            if (!started) return
+            started = false
+            val lifecycle = lifecycleScope
+            lifecycleScope = null
+            val snapshot = TeardownSnapshot(
+                outgoing = outgoingConnections.values.toList().also { outgoingConnections.clear() },
+                incoming = incomingConnections.values.toList().also { incomingConnections.clear() },
+                pending = pendingSockets.toList().also { pendingSockets.clear() },
+                transfers = incomingTransfers.values.toList().also { incomingTransfers.clear() },
+            )
+            pendingChunks.clear()
+            // Synchronous cancellation: receiveCancellable's cancellation handler hands
+            // its socket close to the worker pool, so this never blocks the caller.
+            lifecycle?.cancel()
+            // Both transports snapshot under their own lock and finish teardown on IO,
+            // so these calls are non-blocking; running them under this lock keeps a
+            // concurrent start() from interleaving its transport start between our
+            // marking and these calls.
+            i2pTransport.stop()
+            lanTransport.stop()
+            snapshot
+        }
+        scope.launch {
+            teardown.outgoing.forEach { runCatching { it.close() } }
+            teardown.incoming.forEach { runCatching { it.close() } }
+            teardown.pending.forEach { runCatching { it.close() } }
+            teardown.transfers.forEach { runCatching { it.out.close() } }
+        }
     }
 
     private fun cipherFor(contactId: String): MessageCipher =
-        ciphers.getOrPut(contactId) { MessageCipher(protocolStore, contactId) }
+        ciphers.computeIfAbsent(contactId) { MessageCipher(protocolStore, it) }
 
     // --- Identity / friend requests ---
 
-    /** Null until I2P has opened our destination - there's no usable Hertz ID to share before that. */
+    /** Null until I2P has opened our destination - there's no usable Gerin ID to share before that. */
     fun myHertzId(): HertzId? {
         val address = i2pTransport.i2pDestination.value ?: return null
         return HertzId(
@@ -310,9 +373,21 @@ class P2pChatService @Inject constructor(
     }
 
     /** Result carries a human-readable reason on failure, since "nothing happened" after scanning a QR code is a bad silent failure mode. */
-    suspend fun sendFriendRequest(target: HertzId, viaGroupId: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun sendFriendRequest(target: HertzId, viaGroupId: String? = null): Result<FriendRequestSendStatus> = withContext(Dispatchers.IO) {
+        if (target.i2pDestination.isBlank() || target.contactId.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Neplatné Gerin ID (chybí adresa)"))
+        }
+        // One classification point for scans, pasted IDs and group auto-introductions.
+        // This also closes the race where the contact lands between scanning and dialling.
+        val guard = friendRequestGuardStatus(
+            targetContactId = target.contactId,
+            selfContactId = identityKeyManager.contactId(),
+            contactExists = contactDao.find(target.contactId) != null,
+            groupExists = groupDao.find(target.contactId) != null,
+            requestPending = hasPendingRequestTo(target.contactId),
+        )
+        if (guard != null) return@withContext Result.success(guard)
         val me = myHertzId() ?: return@withContext Result.failure(IllegalStateException("Síť I2P ještě není připravená - zkus to za chvíli znovu"))
-        if (target.i2pDestination.isBlank()) return@withContext Result.failure(IllegalStateException("Neplatné Hertz ID (chybí adresa)"))
         val result = runCatching {
             val payload = FriendRequestPayload(
                 nickname = me.nickname,
@@ -322,14 +397,21 @@ class P2pChatService @Inject constructor(
                 viaGroupId = viaGroupId,
                 pushTopic = settingsRepository.pushTopic(),
             )
-            val connection = dialAndRegister(target.contactId, target.i2pDestination)
-            connection.send(frame(FRAME_FRIEND_REQUEST, json.encodeToString(payload).encodeToByteArray()))
+            val connection = dialAndRegisterLocked(target.contactId, target.i2pDestination)
+            check(connection.sendWithTimeout(frame(FRAME_FRIEND_REQUEST, json.encodeToString(payload).encodeToByteArray()), SEND_TIMEOUT_MS))
         }
         // A sent request may still never land (they were offline) - the retry
         // sweep keeps re-sending until they accept (or it expires).
         if (result.isSuccess) rememberPendingRequest(target)
-        result
+        result.map { FriendRequestSendStatus.SENT }
     }
+
+    private fun hasPendingRequestTo(contactId: String): Boolean =
+        identityKeyManager.pendingFriendRequests.any { entry ->
+            runCatching {
+                json.decodeFromString(HertzId.serializer(), entry.substringAfter("\n", ""))
+            }.getOrNull()?.contactId == contactId
+        }
 
     private fun rememberPendingRequest(target: HertzId) {
         val entry = "${System.currentTimeMillis()}\n${json.encodeToString(target)}"
@@ -370,8 +452,8 @@ class P2pChatService @Inject constructor(
             preKeyBundle = identityKeyManager.currentPreKeyBundle().toWire(),
             pushTopic = settingsRepository.pushTopic(),
         )
-        val connection = dialAndRegister(target.contactId, target.i2pDestination)
-        connection.send(frame(FRAME_FRIEND_REQUEST, json.encodeToString(payload).encodeToByteArray()))
+        val connection = dialAndRegisterLocked(target.contactId, target.i2pDestination)
+        check(connection.sendWithTimeout(frame(FRAME_FRIEND_REQUEST, json.encodeToString(payload).encodeToByteArray()), SEND_TIMEOUT_MS))
     }
 
     /**
@@ -385,59 +467,55 @@ class P2pChatService @Inject constructor(
      * insert alongside it never guaranteed.
      */
     fun respondFriendRequest(request: IncomingFriendRequest, accept: Boolean) {
-        _incomingRequests.value = _incomingRequests.value.filterNot { it.contactId == request.contactId }
-        // Their request is answered - if we also had one pending to them, it served its purpose.
-        forgetPendingRequest(request.contactId)
         scope.launch {
-            if (accept) {
-                addTrustedContact(
-                    request.contactId,
-                    request.nickname,
-                    request.request.identityKeyBase64,
-                    request.request.i2pDestination,
-                    request.request.pushTopic,
-                )
-                runCatching {
-                    cipherFor(request.contactId).establishSessionFromBundle(request.request.preKeyBundle.toPreKeyBundle())
-                }
-                // Push mine and pull theirs: either direction alone can miss while
-                // the fresh session settles, together the photos land on both sides.
-                sendProfileTo(request.contactId)
-                requestProfile(request.contactId)
-            }
-            val me = myHertzId() ?: return@launch
-            val response = FriendResponsePayload(
-                accepted = accept,
-                nickname = me.nickname,
-                identityKeyBase64 = me.identityKeyBase64,
-                i2pDestination = me.i2pDestination,
-                // The other half of the symmetric handshake described above - lets the
-                // original requester establish their own side of the session too.
-                preKeyBundle = if (accept) identityKeyManager.currentPreKeyBundle().toWire() else null,
-                pushTopic = if (accept) settingsRepository.pushTopic() else null,
-            )
+            _incomingRequests.value = _incomingRequests.value.withoutIncomingContact(request.contactId)
+            // Their request is answered - if we also had one pending to them, it served its purpose.
+            forgetPendingRequest(request.contactId)
             runCatching {
-                val connection = dialAndRegister(request.contactId, request.request.i2pDestination)
-                connection.send(frame(FRAME_FRIEND_RESPONSE, json.encodeToString(response).encodeToByteArray()))
+                if (accept) {
+                    addTrustedContact(
+                        request.contactId,
+                        request.nickname,
+                        request.request.identityKeyBase64,
+                        request.request.i2pDestination,
+                        request.request.pushTopic,
+                    )
+                    runCatching {
+                        cipherFor(request.contactId).establishSessionFromBundle(request.request.preKeyBundle.toPreKeyBundle())
+                    }
+                    // Push mine and pull theirs: either direction alone can miss while
+                    // the fresh session settles, together the photos land on both sides.
+                    sendProfileTo(request.contactId, force = true)
+                    requestProfile(request.contactId)
+                }
+                val me = myHertzId() ?: return@runCatching
+                val response = FriendResponsePayload(
+                    accepted = accept,
+                    nickname = me.nickname,
+                    identityKeyBase64 = me.identityKeyBase64,
+                    i2pDestination = me.i2pDestination,
+                    // The other half of the symmetric handshake described above - lets the
+                    // original requester establish their own side of the session too.
+                    preKeyBundle = if (accept) identityKeyManager.currentPreKeyBundle().toWire() else null,
+                    pushTopic = if (accept) settingsRepository.pushTopic() else null,
+                )
+                val connection = dialAndRegisterLocked(request.contactId, request.request.i2pDestination)
+                check(connection.sendWithTimeout(frame(FRAME_FRIEND_RESPONSE, json.encodeToString(response).encodeToByteArray()), SEND_TIMEOUT_MS))
             }
         }
     }
 
     private suspend fun addTrustedContact(contactId: String, nickname: String, identityKeyBase64: String, i2pDestination: String, pushTopic: String? = null) {
-        run {
-            // Never clobber an already-exchanged topic with a null from an older peer.
-            val previous = contactDao.find(contactId)?.pushTopic
-            contactDao.upsert(
-                ContactEntity(
-                    contactId = contactId,
-                    nickname = nickname,
-                    identityKeyBytes = Base64.decode(identityKeyBase64, Base64.NO_WRAP),
-                    i2pDestination = i2pDestination,
-                    addedAt = System.currentTimeMillis(),
-                    pushTopic = pushTopic ?: previous,
-                ),
-            )
-        }
+        val contact = mergeTrustedContact(
+            previous = contactDao.find(contactId),
+            contactId = contactId,
+            nickname = nickname,
+            identityKeyBytes = Base64.decode(identityKeyBase64, Base64.NO_WRAP),
+            i2pDestination = i2pDestination,
+            pushTopic = pushTopic,
+            addedAtMs = System.currentTimeMillis(),
+        )
+        contactDao.upsert(contact)
     }
 
     // --- Groups ---
@@ -586,19 +664,35 @@ class P2pChatService @Inject constructor(
     fun syncGroupStateTo(contactId: String) {
         scope.launch {
             val myId = identityKeyManager.contactId()
-            runCatching { groupDao.allGroups() }.getOrDefault(emptyList())
+            val invites = runCatching { groupDao.allGroups() }.getOrDefault(emptyList())
                 .filter { it.ownerId == myId }
-                .forEach { group ->
+                .mapNotNull { group ->
                     val members = groupMemberDao.findMembers(group.groupId)
-                    if (members.none { it.contactId == contactId }) return@forEach
-                    groupInvitePayload(group)?.let { trySendPayload(contactId, it) }
+                    if (members.none { it.contactId == contactId }) return@mapNotNull null
+                    groupInvitePayload(group)
                 }
-            identityKeyManager.deletedGroupIds.forEach { groupId ->
-                trySendPayload(
-                    contactId,
-                    ChatPayload(UUID.randomUUID().toString(), System.currentTimeMillis(), PayloadKind.GROUP_DELETE, groupId = groupId),
-                )
+            val deletes = identityKeyManager.deletedGroupIds.sorted()
+            // Invite IDs/timestamps are intentionally excluded: only a real roster or
+            // tombstone change may trigger another sync. Failed sends are never marked.
+            val fingerprint = (
+                invites.map { it.copy(messageId = "", sentAt = 0L, seq = 0L) }.toString() +
+                    deletes.toString()
+                ).hashCode()
+            if (groupSyncFingerprints[contactId] == fingerprint) return@launch
+            var allSent = true
+            invites.forEach { invite ->
+                if (!runCatching { trySendPayload(contactId, invite) }.getOrDefault(false)) allSent = false
             }
+            deletes.forEach { groupId ->
+                val sent = runCatching {
+                    trySendPayload(
+                        contactId,
+                        ChatPayload(UUID.randomUUID().toString(), System.currentTimeMillis(), PayloadKind.GROUP_DELETE, groupId = groupId),
+                    )
+                }.getOrDefault(false)
+                if (!sent) allSent = false
+            }
+            if (allSent) groupSyncFingerprints[contactId] = fingerprint else groupSyncFingerprints.remove(contactId)
         }
     }
 
@@ -707,13 +801,16 @@ class P2pChatService @Inject constructor(
 
     // --- Messaging ---
 
-    fun sendText(contactId: String, text: String) {
-        val now = System.currentTimeMillis()
+    fun sendText(contactId: String, text: String, batch: MessageBatch? = null) {
+        val now = batch?.sentAt ?: System.currentTimeMillis()
         val payload = ChatPayload(
             messageId = UUID.randomUUID().toString(),
             sentAt = now,
             kind = PayloadKind.TEXT,
             seq = nextSeq(now),
+            batchId = batch?.id,
+            batchIndex = batch?.index ?: 0,
+            batchTotal = batch?.total ?: 1,
             text = text,
         )
         scope.launch {
@@ -727,6 +824,9 @@ class P2pChatService @Inject constructor(
                     timestamp = payload.sentAt,
                     seq = payload.seq,
                     deliveryState = DeliveryState.PENDING,
+                    batchId = batch?.id,
+                    batchIndex = batch?.index ?: 0,
+                    batchTotal = batch?.total ?: 1,
                 ),
             )
             if (isSelf(contactId)) {
@@ -739,12 +839,12 @@ class P2pChatService @Inject constructor(
     }
 
     /** Fans the message out individually to every member (each already has its own 1:1 Signal session - there's no group sender-key ratchet here). */
-    fun sendGroupText(groupId: String, text: String) {
+    fun sendGroupText(groupId: String, text: String, batch: MessageBatch? = null) {
         scope.launch {
             val members = groupMemberDao.findMembers(groupId)
             val mentions = resolveMentions(groupId, text)
             val messageId = UUID.randomUUID().toString()
-            val now = System.currentTimeMillis()
+            val now = batch?.sentAt ?: System.currentTimeMillis()
             val seq = nextSeq(now)
             messageDao.upsert(
                 MessageEntity(
@@ -757,6 +857,9 @@ class P2pChatService @Inject constructor(
                     seq = seq,
                     deliveryState = DeliveryState.PENDING,
                     mentionedContactIds = mentions.takeIf { it.isNotEmpty() }?.joinToString(","),
+                    batchId = batch?.id,
+                    batchIndex = batch?.index ?: 0,
+                    batchTotal = batch?.total ?: 1,
                 ),
             )
             if (members.isEmpty()) {
@@ -765,7 +868,17 @@ class P2pChatService @Inject constructor(
                 messageDao.updateState(messageId, DeliveryState.DELIVERED)
                 return@launch
             }
-            val payload = ChatPayload(messageId, now, PayloadKind.TEXT, seq = seq, text = text, groupId = groupId)
+            val payload = ChatPayload(
+                messageId = messageId,
+                sentAt = now,
+                kind = PayloadKind.TEXT,
+                seq = seq,
+                batchId = batch?.id,
+                batchIndex = batch?.index ?: 0,
+                batchTotal = batch?.total ?: 1,
+                text = text,
+                groupId = groupId,
+            )
             // Members dial in parallel - sequential dials would multiply one
             // slow I2P handshake by the member count on every group message.
             val delivered = coroutineScope {
@@ -784,9 +897,6 @@ class P2pChatService @Inject constructor(
      * encrypted can't be sent either way, so "not delivered" is the correct outcome,
      * not a crash.
      */
-    /** Sends one call-signaling or audio packet - through the same E2E session as chat, so calls are encrypted exactly like messages. */
-    suspend fun sendCallPayload(contactId: String, payload: ChatPayload): Boolean = trySendPayload(contactId, payload)
-
     private suspend fun trySendPayload(contactId: String, payload: ChatPayload): Boolean = runCatching {
         val contact = contactDao.find(contactId) ?: return false
         // Every payload carries who we currently are - the receiver syncs our
@@ -803,38 +913,40 @@ class P2pChatService @Inject constructor(
     }.getOrDefault(false)
 
     private suspend fun sendFrameTo(contactId: String, i2pDestination: String, bytes: ByteArray): Boolean {
-        val cached = outgoingConnections[contactId]
-        if (cached != null) {
-            val ok = runCatching { withTimeout(SEND_TIMEOUT_MS) { cached.send(bytes) } }.isSuccess
-            if (ok) return true
-            // Dead connection: drop it so the re-dial below (and the next send)
-            // doesn't trip over the same corpse again. Closing also unblocks the
-            // timed-out write still stuck in its socket.
-            outgoingConnections.remove(contactId, cached)
-            runCatching { cached.close() }
+        // A TCP stream is full-duplex. Reusing an inbound stream for replies avoids a
+        // dial-back/HELLO loop while the separate maps still prevent simultaneous dials
+        // from evicting each other.
+        connectionForSend(contactId)?.let { cached ->
+            if (cached.sendWithTimeout(bytes, SEND_TIMEOUT_MS)) return true
+            evictConnection(contactId, cached)
         }
-        // Parallel sends to the same peer (a tap on send racing the retry sweep
-        // or a flush) used to dial in parallel: each multi-second I2P dial then
-        // evicted the previous connection out from under its in-flight write,
-        // failing messages that had a working socket - the flakiness that read
-        // as "the app is unstable". One dial per contact at a time; whoever
-        // waited rechecks the cache first, since the winner already connected.
-        // The dial keeps its own (longer) connect timeout - only the write is
-        // bounded, so a slow-but-working I2P dial is never cut short.
+        // One dial per contact at a time; whoever waited rechecks both caches first,
+        // since the winner may already have connected or received an inbound stream.
         return dialMutexFor(contactId).withLock {
-            outgoingConnections[contactId]?.let { winner ->
-                if (runCatching { withTimeout(SEND_TIMEOUT_MS) { winner.send(bytes) } }.isSuccess) return@withLock true
-                outgoingConnections.remove(contactId, winner)
-                runCatching { winner.close() }
+            connectionForSend(contactId)?.let { winner ->
+                if (winner.sendWithTimeout(bytes, SEND_TIMEOUT_MS)) return@withLock true
+                evictConnection(contactId, winner)
             }
             runCatching {
                 val fresh = dialAndRegister(contactId, i2pDestination)
-                withTimeout(SEND_TIMEOUT_MS) { fresh.send(bytes) }
-            }.isSuccess
+                val sent = fresh.sendWithTimeout(bytes, SEND_TIMEOUT_MS)
+                if (!sent) evictConnection(contactId, fresh)
+                sent
+            }.getOrDefault(false)
         }
     }
 
+    private fun connectionForSend(contactId: String): P2pConnection? =
+        outgoingConnections[contactId] ?: incomingConnections[contactId]
+
+    private fun evictConnection(contactId: String, connection: P2pConnection) {
+        outgoingConnections.remove(contactId, connection)
+        incomingConnections.remove(contactId, connection)
+        connection.close()
+    }
+
     private suspend fun dialAndRegister(contactId: String, i2pDestination: String): P2pConnection = withContext(Dispatchers.IO) {
+        val lifecycle = checkNotNull(lifecycleScope) { "P2P služba není spuštěná" }
         // Same local network wins: it's direct, near-instant, works with no internet at
         // all, and needs no bootstrap of any kind. I2P is the fallback for everyone else.
         val socket: Socket = if (lanTransport.addressFor(contactId) != null) {
@@ -843,18 +955,68 @@ class P2pChatService @Inject constructor(
             i2pTransport.connectTo(i2pDestination)
         }
         val connection = P2pConnection(socket)
-        connection.send(frame(FRAME_HELLO, identityKeyManager.contactId().encodeToByteArray()))
-        registerOutgoing(contactId, connection)
-        scope.launch { readLoop(contactId, connection) }
+        if (!connection.sendWithTimeout(frame(FRAME_HELLO, identityKeyManager.contactId().encodeToByteArray()), SEND_TIMEOUT_MS)) {
+            // Same failure as the old check { }, but the half-open socket is closed
+            // instead of leaked.
+            connection.close()
+            throw IllegalStateException("HELLO se nepodařilo odeslat")
+        }
+        // The service may have been stopped while the dial was in flight - never
+        // register (or leak) a connection that outlives the lifecycle that created it.
+        if (!lifecycle.isActive || !registerOutgoing(contactId, connection)) {
+            connection.close()
+            throw IllegalStateException("P2P služba není spuštěná")
+        }
+        lifecycle.launch { readLoop(contactId, connection) }
         connection
     }
 
-    private fun registerOutgoing(contactId: String, connection: P2pConnection) {
-        outgoingConnections.put(contactId, connection)?.let { old -> if (old !== connection) old.close() }
+    /** Friend requests and responses obey the same one-dial-per-contact rule as messages. */
+    private suspend fun dialAndRegisterLocked(contactId: String, i2pDestination: String): P2pConnection =
+        dialMutexFor(contactId).withLock {
+            connectionForSend(contactId) ?: dialAndRegister(contactId, i2pDestination)
+        }
+
+    /**
+     * Registers under the same monitor [stop] clears with, so a dial racing a stop
+     * either lands in stop's snapshot (and is closed there) or is rejected here.
+     * Returns false - and closes [connection] - when the service is no longer started.
+     */
+    private fun registerOutgoing(contactId: String, connection: P2pConnection): Boolean {
+        var evicted: P2pConnection? = null
+        val registered = synchronized(this) {
+            if (!started) {
+                false
+            } else {
+                evicted = outgoingConnections.put(contactId, connection)
+                true
+            }
+        }
+        if (!registered) {
+            connection.close()
+            return false
+        }
+        evicted?.let { if (it !== connection) it.close() }
+        return true
     }
 
-    private fun registerIncoming(contactId: String, connection: P2pConnection) {
-        incomingConnections.put(contactId, connection)?.let { old -> if (old !== connection) old.close() }
+    /** Same race-safe registration for the inbound path; see [registerOutgoing]. */
+    private fun registerIncoming(contactId: String, connection: P2pConnection): Boolean {
+        var evicted: P2pConnection? = null
+        val registered = synchronized(this) {
+            if (!started) {
+                false
+            } else {
+                evicted = incomingConnections.put(contactId, connection)
+                true
+            }
+        }
+        if (!registered) {
+            connection.close()
+            return false
+        }
+        evicted?.let { if (it !== connection) it.close() }
+        return true
     }
 
     // --- Media ---
@@ -865,65 +1027,99 @@ class P2pChatService @Inject constructor(
      * file. Chunks stream from the local copy (not the staged file, which the caller
      * deletes right after this returns). Must be called off the main thread.
      */
-    fun sendMedia(contactId: String, sourceFile: File, mimeType: String, kind: PayloadKind, fileName: String?, durationMs: Long? = null) {
-        val size = sourceFile.length()
-        val transferId = UUID.randomUUID()
-        val key = MediaCrypto.generateKey()
-        val nonceSalt = MediaCrypto.generateNonceSalt()
-        val extension = mediaStorage.extensionFor(mimeType)
-        val localCopy = runCatching { mediaStorage.newOutgoingCopyFromFile(sourceFile, extension) }.getOrNull()
-        val messageId = UUID.randomUUID().toString()
-        val chunkCount = FileChunks.chunkCount(size, MediaCrypto.CHUNK_SIZE).coerceAtLeast(1)
-
-        val now = System.currentTimeMillis()
-        val control = ChatPayload(
-            messageId = messageId,
-            sentAt = now,
-            kind = kind,
-            seq = nextSeq(now),
-            mediaMimeType = mimeType,
-            mediaFileName = fileName,
-            mediaSizeBytes = size,
-            mediaDurationMs = durationMs,
-            mediaTransferId = transferId.toString(),
-            mediaKeyBase64 = Base64.encodeToString(key, Base64.NO_WRAP),
-            mediaNonceSaltBase64 = Base64.encodeToString(nonceSalt, Base64.NO_WRAP),
-            mediaChunkCount = chunkCount,
-        )
-
+    fun sendMedia(
+        contactId: String,
+        sourceFile: File,
+        mimeType: String,
+        kind: PayloadKind,
+        fileName: String?,
+        durationMs: Long? = null,
+        batch: MessageBatch? = null,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
         scope.launch {
-            messageDao.upsert(
-                MessageEntity(
+            var delivered = false
+            try {
+                val size = sourceFile.length()
+                val transferId = UUID.randomUUID()
+                val key = MediaCrypto.generateKey()
+                val nonceSalt = MediaCrypto.generateNonceSalt()
+                val extension = mediaStorage.extensionFor(mimeType)
+                val localCopy = runCatching { mediaStorage.newOutgoingCopyFromFile(sourceFile, extension) }.getOrNull()
+                val messageId = UUID.randomUUID().toString()
+                val chunkCount = FileChunks.chunkCount(size, MediaCrypto.CHUNK_SIZE).coerceAtLeast(1)
+                val now = batch?.sentAt ?: System.currentTimeMillis()
+                val control = ChatPayload(
                     messageId = messageId,
-                    contactId = contactId,
-                    fromMe = true,
-                    type = kind.toMessageType(),
-                    mediaPath = localCopy?.absolutePath,
+                    sentAt = now,
+                    kind = kind,
+                    seq = nextSeq(now),
+                    batchId = batch?.id,
+                    batchIndex = batch?.index ?: 0,
+                    batchTotal = batch?.total ?: 1,
                     mediaMimeType = mimeType,
                     mediaFileName = fileName,
+                    mediaSizeBytes = size,
                     mediaDurationMs = durationMs,
-                    timestamp = control.sentAt,
-                    seq = control.seq,
-                    deliveryState = DeliveryState.PENDING,
-                ),
-            )
+                    mediaTransferId = transferId.toString(),
+                    mediaKeyBase64 = Base64.encodeToString(key, Base64.NO_WRAP),
+                    mediaNonceSaltBase64 = Base64.encodeToString(nonceSalt, Base64.NO_WRAP),
+                    mediaChunkCount = chunkCount,
+                )
 
-            if (localCopy == null || size <= 0) {
-                messageDao.updateState(messageId, DeliveryState.FAILED)
-                return@launch
+                messageDao.upsert(
+                    MessageEntity(
+                        messageId = messageId,
+                        contactId = contactId,
+                        fromMe = true,
+                        type = kind.toMessageType(),
+                        mediaPath = localCopy?.absolutePath,
+                        mediaMimeType = mimeType,
+                        mediaFileName = fileName,
+                        mediaDurationMs = durationMs,
+                        timestamp = control.sentAt,
+                        seq = control.seq,
+                        deliveryState = DeliveryState.PENDING,
+                        batchId = batch?.id,
+                        batchIndex = batch?.index ?: 0,
+                        batchTotal = batch?.total ?: 1,
+                    ),
+                )
+
+                if (localCopy == null || size <= 0) {
+                    messageDao.updateState(messageId, DeliveryState.FAILED)
+                    return@launch
+                }
+                if (isSelf(contactId)) {
+                    messageDao.updateState(messageId, DeliveryState.DELIVERED)
+                    delivered = true
+                    return@launch
+                }
+
+                val contact = contactDao.find(contactId)
+                delivered = contact != null && runCatching {
+                    check(trySendPayload(contactId, control))
+                    check(sendChunkStreamFromFile(contactId, contact.i2pDestination, transferId, key, nonceSalt, localCopy, chunkCount))
+                }.isSuccess
+                messageDao.updateState(messageId, if (delivered) DeliveryState.SENT else DeliveryState.PENDING)
+            } finally {
+                onComplete?.invoke(delivered)
             }
+        }
+    }
 
-            if (isSelf(contactId)) {
-                messageDao.updateState(messageId, DeliveryState.DELIVERED)
-                return@launch
-            }
-
-            val contact = contactDao.find(contactId)
-            val delivered = contact != null && runCatching {
-                check(trySendPayload(contactId, control))
-                check(sendChunkStreamFromFile(contactId, contact.i2pDestination, transferId, key, nonceSalt, localCopy, chunkCount))
-            }.isSuccess
-            messageDao.updateState(messageId, if (delivered) DeliveryState.SENT else DeliveryState.PENDING)
+    /** Awaitable variant used by the bounded multi-attachment pool. */
+    suspend fun sendMediaAwait(
+        contactId: String,
+        sourceFile: File,
+        mimeType: String,
+        kind: PayloadKind,
+        fileName: String?,
+        durationMs: Long? = null,
+        batch: MessageBatch? = null,
+    ): Boolean = suspendCancellableCoroutine { continuation ->
+        sendMedia(contactId, sourceFile, mimeType, kind, fileName, durationMs, batch) { delivered ->
+            continuation.resume(delivered)
         }
     }
 
@@ -1041,73 +1237,105 @@ class P2pChatService @Inject constructor(
      * Large-file variant of group send - same off-disk chunking as [sendMedia],
      * fanned out per member. Must be called off the main thread.
      */
-    fun sendGroupMedia(groupId: String, sourceFile: File, mimeType: String, kind: PayloadKind, fileName: String?, durationMs: Long? = null) {
-        val size = sourceFile.length()
-        val transferId = UUID.randomUUID()
-        val key = MediaCrypto.generateKey()
-        val nonceSalt = MediaCrypto.generateNonceSalt()
-        val extension = mediaStorage.extensionFor(mimeType)
-        val localCopy = runCatching { mediaStorage.newOutgoingCopyFromFile(sourceFile, extension) }.getOrNull()
-        val messageId = UUID.randomUUID().toString()
-        val chunkCount = FileChunks.chunkCount(size, MediaCrypto.CHUNK_SIZE).coerceAtLeast(1)
-
-        val now = System.currentTimeMillis()
-        val control = ChatPayload(
-            messageId = messageId,
-            sentAt = now,
-            kind = kind,
-            seq = nextSeq(now),
-            mediaMimeType = mimeType,
-            mediaFileName = fileName,
-            mediaSizeBytes = size,
-            mediaDurationMs = durationMs,
-            mediaTransferId = transferId.toString(),
-            mediaKeyBase64 = Base64.encodeToString(key, Base64.NO_WRAP),
-            mediaNonceSaltBase64 = Base64.encodeToString(nonceSalt, Base64.NO_WRAP),
-            mediaChunkCount = chunkCount,
-            groupId = groupId,
-        )
-
+    fun sendGroupMedia(
+        groupId: String,
+        sourceFile: File,
+        mimeType: String,
+        kind: PayloadKind,
+        fileName: String?,
+        durationMs: Long? = null,
+        batch: MessageBatch? = null,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
         scope.launch {
-            messageDao.upsert(
-                MessageEntity(
+            var delivered = false
+            try {
+                val size = sourceFile.length()
+                val transferId = UUID.randomUUID()
+                val key = MediaCrypto.generateKey()
+                val nonceSalt = MediaCrypto.generateNonceSalt()
+                val extension = mediaStorage.extensionFor(mimeType)
+                val localCopy = runCatching { mediaStorage.newOutgoingCopyFromFile(sourceFile, extension) }.getOrNull()
+                val messageId = UUID.randomUUID().toString()
+                val chunkCount = FileChunks.chunkCount(size, MediaCrypto.CHUNK_SIZE).coerceAtLeast(1)
+                val now = batch?.sentAt ?: System.currentTimeMillis()
+                val control = ChatPayload(
                     messageId = messageId,
-                    contactId = groupId,
-                    fromMe = true,
-                    type = kind.toMessageType(),
-                    mediaPath = localCopy?.absolutePath,
+                    sentAt = now,
+                    kind = kind,
+                    seq = nextSeq(now),
+                    batchId = batch?.id,
+                    batchIndex = batch?.index ?: 0,
+                    batchTotal = batch?.total ?: 1,
                     mediaMimeType = mimeType,
                     mediaFileName = fileName,
+                    mediaSizeBytes = size,
                     mediaDurationMs = durationMs,
-                    timestamp = control.sentAt,
-                    seq = control.seq,
-                    deliveryState = DeliveryState.PENDING,
-                ),
-            )
+                    mediaTransferId = transferId.toString(),
+                    mediaKeyBase64 = Base64.encodeToString(key, Base64.NO_WRAP),
+                    mediaNonceSaltBase64 = Base64.encodeToString(nonceSalt, Base64.NO_WRAP),
+                    mediaChunkCount = chunkCount,
+                    groupId = groupId,
+                )
 
-            if (localCopy == null || size <= 0) {
-                messageDao.updateState(messageId, DeliveryState.FAILED)
-                return@launch
-            }
+                messageDao.upsert(
+                    MessageEntity(
+                        messageId = messageId,
+                        contactId = groupId,
+                        fromMe = true,
+                        type = kind.toMessageType(),
+                        mediaPath = localCopy?.absolutePath,
+                        mediaMimeType = mimeType,
+                        mediaFileName = fileName,
+                        mediaDurationMs = durationMs,
+                        timestamp = control.sentAt,
+                        seq = control.seq,
+                        deliveryState = DeliveryState.PENDING,
+                        batchId = batch?.id,
+                        batchIndex = batch?.index ?: 0,
+                        batchTotal = batch?.total ?: 1,
+                    ),
+                )
 
-            val members = groupMemberDao.findMembers(groupId)
-            if (members.isEmpty()) {
-                // Solo group (just me) - see sendGroupText.
-                messageDao.updateState(messageId, DeliveryState.DELIVERED)
-                return@launch
+                if (localCopy == null || size <= 0) {
+                    messageDao.updateState(messageId, DeliveryState.FAILED)
+                    return@launch
+                }
+                val members = groupMemberDao.findMembers(groupId)
+                if (members.isEmpty()) {
+                    messageDao.updateState(messageId, DeliveryState.DELIVERED)
+                    delivered = true
+                    return@launch
+                }
+                delivered = coroutineScope {
+                    members.map { member ->
+                        async {
+                            val contact = contactDao.find(member.contactId)
+                            contact != null && runCatching {
+                                check(trySendPayload(member.contactId, control))
+                                check(sendChunkStreamFromFile(member.contactId, contact.i2pDestination, transferId, key, nonceSalt, localCopy, chunkCount))
+                            }.isSuccess
+                        }
+                    }.awaitAll().any { it }
+                }
+                messageDao.updateState(messageId, if (delivered) DeliveryState.SENT else DeliveryState.PENDING)
+            } finally {
+                onComplete?.invoke(delivered)
             }
-            val delivered = coroutineScope {
-                members.map { member ->
-                    async {
-                        val contact = contactDao.find(member.contactId)
-                        contact != null && runCatching {
-                            check(trySendPayload(member.contactId, control))
-                            check(sendChunkStreamFromFile(member.contactId, contact.i2pDestination, transferId, key, nonceSalt, localCopy, chunkCount))
-                        }.isSuccess
-                    }
-                }.awaitAll().any { it }
-            }
-            messageDao.updateState(messageId, if (delivered) DeliveryState.SENT else DeliveryState.PENDING)
+        }
+    }
+
+    suspend fun sendGroupMediaAwait(
+        groupId: String,
+        sourceFile: File,
+        mimeType: String,
+        kind: PayloadKind,
+        fileName: String?,
+        durationMs: Long? = null,
+        batch: MessageBatch? = null,
+    ): Boolean = suspendCancellableCoroutine { continuation ->
+        sendGroupMedia(groupId, sourceFile, mimeType, kind, fileName, durationMs, batch) { delivered ->
+            continuation.resume(delivered)
         }
     }
 
@@ -1184,7 +1412,7 @@ class P2pChatService @Inject constructor(
         scope.launch {
             mediaStorage.selfAvatarFile().writeBytes(ImageEditor.downscaleAvatar(jpegBytes))
             cachedAvatarHashValid = false
-            broadcastProfile()
+            broadcastProfile(force = true)
         }
     }
 
@@ -1197,7 +1425,7 @@ class P2pChatService @Inject constructor(
             val myId = identityKeyManager.contactId()
             contactDao.find(myId)?.let { contactDao.update(it.copy(nickname = trimmed)) }
         }
-        broadcastProfile()
+        broadcastProfile(force = true)
     }
 
     /** Hash of our current avatar for the per-payload profile stamp - cached, the file only changes through [updateMyAvatar]. Null when we have no photo. */
@@ -1211,6 +1439,19 @@ class P2pChatService @Inject constructor(
 
     private fun sha256Hex(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun localAvatarHash(contactId: String, path: String?): String? {
+        val file = path?.let { File(it) }?.takeIf { it.exists() }
+        if (file == null) {
+            localAvatarStamps.remove(contactId)
+            return null
+        }
+        val cached = localAvatarStamps[contactId]
+        if (cached?.first == file.absolutePath) return cached.second
+        val hash = runCatching { sha256Hex(file.readBytes()) }.getOrNull()
+        localAvatarStamps[contactId] = file.absolutePath to hash
+        return hash
+    }
 
     /**
      * Applies the sender profile stamped on an incoming payload: the nickname lands
@@ -1235,10 +1476,10 @@ class P2pChatService @Inject constructor(
             }
             if (updated != contact) contactDao.update(updated)
             val remoteHash = payload.senderAvatarHash
-            val localHash = contact.avatarPath?.let { File(it) }?.takeIf { it.exists() }
-                ?.let { runCatching { sha256Hex(it.readBytes()) }.getOrNull() }
+            val localHash = localAvatarHash(contactId, contact.avatarPath)
             if (remoteHash == localHash) return@launch
             if (remoteHash == null) {
+                localAvatarStamps.remove(contactId)
                 contact.avatarPath?.let { runCatching { File(it).delete() } }
                 contactDao.find(contactId)?.let { contactDao.update(it.copy(avatarPath = null)) }
             } else if (requestedAvatarHashes[contactId] != remoteHash) {
@@ -1253,20 +1494,22 @@ class P2pChatService @Inject constructor(
      * on their side without anyone re-scanning a QR code. Called after an avatar change
      * and after a nickname change alike - profile data is tiny and changes are rare.
      */
-    fun broadcastProfile() {
+    fun broadcastProfile(force: Boolean = false) {
         scope.launch {
             val myId = identityKeyManager.contactId()
             contactDao.observeContacts().first().forEach { contact ->
                 if (contact.contactId == myId) return@forEach
-                sendProfileTo(contact.contactId)
+                sendProfileTo(contact.contactId, force)
             }
         }
     }
 
-    /** Pushes our current nickname and avatar to one contact - accept-time sync, profile pulls, broadcasts. */
-    fun sendProfileTo(contactId: String) {
+    /** Sends a profile only when its stamp changed, unless the peer explicitly asks or it is new. */
+    fun sendProfileTo(contactId: String, force: Boolean = false) {
         scope.launch {
-            runCatching {
+            val stamp = identityKeyManager.nickname to myAvatarHash()
+            if (!force && sentProfileStamps[contactId] == stamp) return@launch
+            val sent = runCatching {
                 trySendPayload(
                     contactId,
                     ChatPayload(
@@ -1277,7 +1520,9 @@ class P2pChatService @Inject constructor(
                         pushTopic = settingsRepository.pushTopic(),
                     ),
                 )
-            }
+            }.getOrDefault(false)
+            if (!sent) return@launch
+            sentProfileStamps[contactId] = stamp
             mediaStorage.selfAvatarFile().takeIf { it.exists() }?.let { sendAvatarTo(contactId, ImageEditor.downscaleAvatar(it.readBytes())) }
         }
     }
@@ -1360,6 +1605,9 @@ class P2pChatService @Inject constructor(
             mimeType = mimeType,
             fileName = payload.mediaFileName,
             durationMs = payload.mediaDurationMs,
+            batchId = payload.batchId,
+            batchIndex = payload.batchIndex,
+            batchTotal = payload.batchTotal,
             outputFile = outputFile,
             out = RandomAccessFile(outputFile, "rw"),
         )
@@ -1415,6 +1663,7 @@ class P2pChatService @Inject constructor(
             // The photo we pulled has landed - the hash guard lifts, so a
             // *newer* photo later pulls again instead of being swallowed.
             requestedAvatarHashes.remove(transfer.contactId)
+            localAvatarStamps.remove(transfer.contactId)
             scope.launch {
                 contactDao.find(transfer.contactId)?.let {
                     val previous = it.avatarPath?.let { path -> java.io.File(path) }
@@ -1440,6 +1689,9 @@ class P2pChatService @Inject constructor(
             seq = transfer.seq,
             deliveryState = DeliveryState.DELIVERED,
             senderContactId = transfer.senderContactId,
+            batchId = transfer.batchId,
+            batchIndex = transfer.batchIndex,
+            batchTotal = transfer.batchTotal,
         )
         scope.launch {
             // Retries reuse the message id, so a completed transfer may simply be the
@@ -1476,12 +1728,12 @@ class P2pChatService @Inject constructor(
      * of paying the multi-second I2P dial. No-op when already connected.
      */
     fun warmConnection(contactId: String) {
-        if (outgoingConnections.containsKey(contactId)) return
+        if (connectionForSend(contactId) != null) return
         scope.launch {
             val contact = contactDao.find(contactId) ?: return@launch
             if (contact.contactId in blockedContactIds) return@launch
             dialMutexFor(contactId).withLock {
-                if (outgoingConnections.containsKey(contactId)) return@withLock
+                if (connectionForSend(contactId) != null) return@withLock
                 runCatching { dialAndRegister(contactId, contact.i2pDestination) }
             }
         }
@@ -1507,9 +1759,7 @@ class P2pChatService @Inject constructor(
             val myId = identityKeyManager.contactId()
             val threads = runCatching { messageDao.recentThreadIds(WARMUP_CONTACTS) }.getOrDefault(emptyList())
                 .filter { it != myId }
-            coroutineScope {
-                threads.map { async { warmConnection(it) } }.awaitAll()
-            }
+            threads.forEach { warmConnection(it) }
         }
     }
 
@@ -1519,8 +1769,8 @@ class P2pChatService @Inject constructor(
             // Only already-open connections: a ping must never dial, or every
             // heartbeat would wake every dead peer like a retry sweep. The ping
             // still carries the profile stamp, so it doubles as profile refresh.
-            outgoingConnections.keys.forEach { contactId ->
-                if (!outgoingConnections.containsKey(contactId)) return@forEach
+            (outgoingConnections.keys + incomingConnections.keys).distinct().forEach { contactId ->
+                if (connectionForSend(contactId) == null) return@forEach
                 runCatching {
                     trySendPayload(contactId, ChatPayload(UUID.randomUUID().toString(), System.currentTimeMillis(), PayloadKind.PING))
                 }
@@ -1534,17 +1784,20 @@ class P2pChatService @Inject constructor(
         if (!retryMutex.tryLock()) return
         try {
             sweepStaleTransfers()
-            // Each thread gets its own lane: the sweep used to walk every unsent
-            // message in one sequence, so a 45s dial timeout to one dead peer
-            // head-of-line-blocked everything behind it and one unreachable
-            // contact starved all the reachable ones for minutes. Within a lane
-            // the sends stay ordered and stop at the first failure - if the
-            // peer were up, the first message would have gone through.
+            val unsent = messageDao.findUnsent()
+            val activeIds = unsent.mapTo(mutableSetOf()) { it.messageId }
+            retryAttempts.keys.retainAll(activeIds)
+            retryNotBefore.keys.retainAll(activeIds)
+            // Each thread gets its own bounded lane, so one dead peer or an
+            // unbounded history cannot starve every other conversation.
             coroutineScope {
-                messageDao.findUnsent().groupBy { it.contactId }.values.map { lane ->
+                unsent.groupBy { it.contactId }.values.map { lane ->
                     async {
-                        for (message in lane) {
-                            if (!retryMessage(message)) {
+                        for (message in lane.take(RETRY_LANE_LIMIT)) {
+                            if (System.currentTimeMillis() < (retryNotBefore[message.messageId] ?: 0L)) continue
+                            val delivered = retryMessage(message)
+                            scheduleNextRetry(message.messageId)
+                            if (!delivered) {
                                 // Direct P2P to this thread is down right now - wake the
                                 // peer(s) with an empty ntfy ping so their worker starts
                                 // the service and the queue can flow. Rate-limited inside.
@@ -1560,6 +1813,25 @@ class P2pChatService @Inject constructor(
         }
     }
 
+    private suspend fun scheduleNextRetry(messageId: String) {
+        val current = messageDao.find(messageId)
+        if (current == null || (current.deliveryState != DeliveryState.PENDING && current.deliveryState != DeliveryState.SENT)) {
+            retryAttempts.remove(messageId)
+            retryNotBefore.remove(messageId)
+            return
+        }
+        val attempt = (retryAttempts[messageId] ?: 0) + 1
+        retryAttempts[messageId] = attempt
+        val base = when {
+            current.deliveryState == DeliveryState.SENT && current.type != MessageType.TEXT -> MEDIA_ACK_RESOLICIT_MS
+            current.deliveryState == DeliveryState.SENT -> ACK_RESOLICIT_MS
+            else -> RETRY_INTERVAL_MS
+        }
+        val multiplier = 1L shl (attempt - 1).coerceIn(0, 4)
+        val delayMs = (base * multiplier).coerceAtMost(RETRY_BACKOFF_MAX_MS)
+        retryNotBefore[messageId] = System.currentTimeMillis() + delayMs
+    }
+
     /** Wakes one thread's peer(s) after a failed retry sweep - a 1:1 thread pings its contact, a group thread pings every member. Never pings self. */
     private suspend fun pingThread(threadId: String) {
         if (groupDao.find(threadId) != null) {
@@ -1570,21 +1842,17 @@ class P2pChatService @Inject constructor(
         }
     }
 
-    /** Pushes out everything waiting for one contact - called the moment they prove reachable (their HELLO just arrived), without waiting for the retry tick. */
-    private suspend fun flushFor(contactId: String) {
-        if (!retryMutex.tryLock()) return
-        try {
-            messageDao.findUnsent().forEach { message ->
-                if (message.contactId == contactId) {
-                    retryMessage(message)
-                } else if (groupDao.find(message.contactId) != null &&
+    /** Pushes out everything waiting for one contact as soon as their HELLO proves reachability. */
+    private suspend fun flushFor(contactId: String) = retryMutex.withLock {
+        val pending = messageDao.findUnsent().filter { message ->
+            message.contactId == contactId || (
+                groupDao.find(message.contactId) != null &&
                     groupMemberDao.findMembers(message.contactId).any { it.contactId == contactId }
-                ) {
-                    retryMessage(message)
-                }
-            }
-        } finally {
-            retryMutex.unlock()
+                )
+        }.take(RETRY_LANE_LIMIT)
+        for (message in pending) {
+            if (!retryMessage(message)) break
+            scheduleNextRetry(message.messageId)
         }
     }
 
@@ -1596,13 +1864,6 @@ class P2pChatService @Inject constructor(
      */
     private suspend fun retryMessage(message: MessageEntity): Boolean {
         val age = System.currentTimeMillis() - message.timestamp
-        // SENT without a receipt past the grace period means the peer runs a version
-        // that never sends receipts (or is gone) - confirm optimistically instead of
-        // spinning under the message forever.
-        if (message.deliveryState == DeliveryState.SENT && age > ACK_GRACE_MS) {
-            messageDao.updateState(message.messageId, DeliveryState.DELIVERED)
-            return true
-        }
         // SENT but only briefly unacked: re-send the payload to solicit a fresh
         // receipt. A lost ack must never wedge the message at "sent" forever -
         // and re-sends are idempotent on the receiving side (same message id,
@@ -1613,13 +1874,33 @@ class P2pChatService @Inject constructor(
         if (groupDao.find(message.contactId) != null) {
             return retryGroupMessage(message.contactId, message)
         }
-        val contact = contactDao.find(message.contactId) ?: return true
-        if (contact.contactId in blockedContactIds) return true
+        val contact = contactDao.find(message.contactId)
+        if (contact == null || contact.contactId in blockedContactIds) {
+            messageDao.updateState(message.messageId, DeliveryState.FAILED)
+            return true
+        }
         val delivered = if (message.type == MessageType.TEXT) {
-            trySendPayload(message.contactId, ChatPayload(message.messageId, message.timestamp, PayloadKind.TEXT, seq = message.seq, text = message.text))
+            trySendPayload(
+                message.contactId,
+                ChatPayload(
+                    message.messageId,
+                    message.timestamp,
+                    PayloadKind.TEXT,
+                    seq = message.seq,
+                    batchId = message.batchId,
+                    batchIndex = message.batchIndex,
+                    batchTotal = message.batchTotal,
+                    text = message.text,
+                ),
+            )
         } else {
             val file = message.mediaPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
-            file != null && resendMedia(message, file, contact.i2pDestination, groupId = null, toContactId = message.contactId)
+            if (file == null) {
+                messageDao.updateState(message.messageId, DeliveryState.FAILED)
+                true
+            } else {
+                resendMedia(message, file, contact.i2pDestination, groupId = null, toContactId = message.contactId)
+            }
         }
         if (delivered && !resolicit) messageDao.updateState(message.messageId, DeliveryState.SENT)
         return delivered
@@ -1634,12 +1915,26 @@ class P2pChatService @Inject constructor(
             return true
         }
         val delivered = if (message.type == MessageType.TEXT) {
-            val payload = ChatPayload(message.messageId, message.timestamp, PayloadKind.TEXT, seq = message.seq, text = message.text, groupId = groupId)
+            val payload = ChatPayload(
+                message.messageId,
+                message.timestamp,
+                PayloadKind.TEXT,
+                seq = message.seq,
+                batchId = message.batchId,
+                batchIndex = message.batchIndex,
+                batchTotal = message.batchTotal,
+                text = message.text,
+                groupId = groupId,
+            )
             coroutineScope {
                 members.map { async { trySendPayload(it.contactId, payload) } }.awaitAll().any { it }
             }
         } else {
-            val file = message.mediaPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 } ?: return true
+            val file = message.mediaPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
+            if (file == null) {
+                messageDao.updateState(message.messageId, DeliveryState.FAILED)
+                return true
+            }
             coroutineScope {
                 members.map { member ->
                     async {
@@ -1673,6 +1968,9 @@ class P2pChatService @Inject constructor(
                 else -> PayloadKind.FILE
             },
             seq = message.seq,
+            batchId = message.batchId,
+            batchIndex = message.batchIndex,
+            batchTotal = message.batchTotal,
             mediaMimeType = message.mediaMimeType,
             mediaFileName = message.mediaFileName,
             mediaSizeBytes = size,
@@ -1739,6 +2037,10 @@ class P2pChatService @Inject constructor(
             incomingTransfers.remove(id)?.let { transfer ->
                 runCatching { transfer.out.close() }
                 runCatching { transfer.outputFile.delete() }
+                if (transfer.kind == PayloadKind.AVATAR) {
+                    requestedAvatarHashes.remove(transfer.contactId)
+                    localAvatarStamps.remove(transfer.contactId)
+                }
             }
         }
         pendingChunks.entries.removeIf { (_, pending) -> pending.startedAt < cutoff }
@@ -1747,56 +2049,85 @@ class P2pChatService @Inject constructor(
     // --- Connection handling ---
 
     private fun handleIncomingSocket(socket: Socket, viaLan: Boolean) {
-        scope.launch {
-            val connection = P2pConnection(socket)
-            var fromContactId: String? = null
-            try {
-                while (true) {
-                    val bytes = withContext(Dispatchers.IO) { connection.receive() }
-                    if (bytes.isEmpty()) continue
-                    when (bytes[0]) {
-                        FRAME_HELLO -> {
-                            val claimed = bytes.copyOfRange(1, bytes.size).decodeToString()
-                            // Over I2P the destination that dialled us is itself proof of identity.
-                            // A LAN socket proves nothing, so only honour the claim if mDNS actually
-                            // announced that contact at this address - see LanTransport.matchesDiscovered.
-                            val identityPlausible = !viaLan || lanTransport.matchesDiscovered(claimed, socket.inetAddress)
-                            if (!identityPlausible || claimed in blockedContactIds) return@launch
-                            fromContactId = claimed
-                            registerIncoming(claimed, connection)
-                            // They just proved reachable - flush anything waiting
-                            // for them instead of sitting until the retry tick, and
-                            // push our profile: they may have missed every broadcast
-                            // we sent while they were offline.
-                            scope.launch { runCatching { flushFor(claimed) } }
-                            sendProfileTo(claimed)
-                            syncGroupStateTo(claimed)
+        // stop() uses this same monitor. Registration, transport ownership
+        // handoff and reader launch are atomic with its pending-socket snapshot;
+        // a rejected socket is closed on IO outside the monitor.
+        val launched = try {
+            synchronized(this) {
+                val lifecycle = lifecycleScope
+                if (lifecycle == null || !lifecycle.isActive) {
+                    if (viaLan) lanTransport.releaseAccepted(socket) else i2pTransport.releaseAccepted(socket)
+                    false
+                } else {
+                    pendingSockets += socket
+                    if (viaLan) lanTransport.releaseAccepted(socket) else i2pTransport.releaseAccepted(socket)
+                    lifecycle.launch {
+                        var fromContactId: String? = null
+                        val connection = runCatching { P2pConnection(socket) }.getOrNull()
+                        if (connection == null) {
+                            // Socket was closed by stop() before we could wrap it.
+                            pendingSockets -= socket
+                            runCatching { socket.close() }
+                            return@launch
                         }
-                        FRAME_MEDIA_CHUNK -> onMediaChunkReceived(bytes)
-                        FRAME_FRIEND_REQUEST -> handleFriendRequestFrame(bytes)
-                        FRAME_FRIEND_RESPONSE -> handleFriendResponseFrame(bytes)
-                        FRAME_MESSAGE, FRAME_PREKEY -> {
-                            val senderId = fromContactId ?: continue
-                            if (senderId in blockedContactIds) continue
-                            onEnvelopeReceived(senderId, bytes)
+                        try {
+                            while (true) {
+                                val bytes = connection.receiveCancellable()
+                                if (bytes.isEmpty()) continue
+                                when (bytes[0]) {
+                                    FRAME_HELLO -> {
+                                        val claimed = bytes.copyOfRange(1, bytes.size).decodeToString()
+                                        // Over I2P the destination that dialled us is itself proof of identity.
+                                        // A LAN socket proves nothing, so only honour the claim if mDNS actually
+                                        // announced that contact at this address - see LanTransport.matchesDiscovered.
+                                        val identityPlausible = !viaLan || lanTransport.matchesDiscovered(claimed, socket.inetAddress)
+                                        if (!identityPlausible || claimed in blockedContactIds) return@launch
+                                        fromContactId = claimed
+                                        if (!registerIncoming(claimed, connection)) return@launch
+                                        // They just proved reachable - flush anything waiting
+                                        // for them instead of sitting until the retry tick, and
+                                        // push our profile: they may have missed every broadcast
+                                        // we sent while they were offline.
+                                        scope.launch { runCatching { flushFor(claimed) } }
+                                        sendProfileTo(claimed)
+                                        syncGroupStateTo(claimed)
+                                    }
+                                    FRAME_MEDIA_CHUNK -> onMediaChunkReceived(bytes)
+                                    FRAME_FRIEND_REQUEST -> handleFriendRequestFrame(bytes)
+                                    FRAME_FRIEND_RESPONSE -> handleFriendResponseFrame(bytes)
+                                    FRAME_MESSAGE, FRAME_PREKEY -> {
+                                        val senderId = fromContactId ?: continue
+                                        if (senderId in blockedContactIds) continue
+                                        onEnvelopeReceived(senderId, bytes)
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // connection closed by peer, or network error - normal, nothing to do
+                        } finally {
+                            pendingSockets -= socket
+                            fromContactId?.let { id ->
+                                if (incomingConnections[id] === connection) incomingConnections.remove(id)
+                            }
+                            connection.close()
                         }
                     }
+                    true
                 }
-            } catch (_: Exception) {
-                // connection closed by peer, or network error - normal, nothing to do
-            } finally {
-                fromContactId?.let { id ->
-                    if (incomingConnections[id] === connection) incomingConnections.remove(id)
-                }
-                connection.close()
             }
+        } catch (_: Exception) {
+            false
+        }
+        if (!launched) {
+            pendingSockets -= socket
+            scope.launch { runCatching { socket.close() } }
         }
     }
 
     private suspend fun readLoop(contactId: String, connection: P2pConnection) {
         try {
             while (true) {
-                val bytes = withContext(Dispatchers.IO) { connection.receive() }
+                val bytes = connection.receiveCancellable()
                 if (bytes.isEmpty()) continue
                 when (bytes[0]) {
                     FRAME_MEDIA_CHUNK -> onMediaChunkReceived(bytes)
@@ -1813,6 +2144,18 @@ class P2pChatService @Inject constructor(
         }
     }
 
+    private fun rejectLegacyCall(contactId: String, callId: String?) {
+        if (callId == null) return
+        scope.launch {
+            runCatching {
+                trySendPayload(
+                    contactId,
+                    ChatPayload(UUID.randomUUID().toString(), System.currentTimeMillis(), PayloadKind.CALL_REJECT, callId = callId),
+                )
+            }
+        }
+    }
+
     private fun onEnvelopeReceived(contactId: String, bytes: ByteArray) {
         val envelope = EncryptedEnvelope(isPreKeyMessage = bytes[0] == FRAME_PREKEY, ciphertext = bytes.copyOfRange(1, bytes.size))
         val plaintext = runCatching { cipherFor(contactId).decrypt(envelope) }.getOrNull() ?: return
@@ -1821,8 +2164,11 @@ class P2pChatService @Inject constructor(
         applySenderProfile(contactId, payload)
 
         when (payload.kind) {
-            PayloadKind.CALL_OFFER, PayloadKind.CALL_ANSWER, PayloadKind.CALL_REJECT, PayloadKind.CALL_HANGUP, PayloadKind.CALL_AUDIO ->
-                _events.tryEmit(ChatServiceEvent.CallSignaling(contactId, payload))
+            // Calls were removed because PCM-over-ratchet cannot work reliably on I2P.
+            // Keep wire compatibility for one release: old peers get a explicit reject,
+            // while all other legacy call packets are ignored instead of crashing.
+            PayloadKind.CALL_OFFER -> rejectLegacyCall(contactId, payload.callId)
+            PayloadKind.CALL_ANSWER, PayloadKind.CALL_REJECT, PayloadKind.CALL_HANGUP, PayloadKind.CALL_AUDIO -> Unit
             // Heartbeat: nothing to do - the profile stamp was already applied above.
             PayloadKind.PING -> Unit
             PayloadKind.IMAGE, PayloadKind.VIDEO, PayloadKind.VOICE, PayloadKind.FILE, PayloadKind.AVATAR -> scope.launch {
@@ -1851,7 +2197,7 @@ class P2pChatService @Inject constructor(
                     }
                 }
             }
-            PayloadKind.PROFILE_REQUEST -> sendProfileTo(contactId)
+            PayloadKind.PROFILE_REQUEST -> sendProfileTo(contactId, force = true)
             PayloadKind.TEXT -> {
                 val threadId = payload.groupId ?: contactId
                 scope.launch {
@@ -1869,6 +2215,9 @@ class P2pChatService @Inject constructor(
                             deliveryState = DeliveryState.DELIVERED,
                             senderContactId = if (payload.groupId != null) contactId else null,
                             mentionedContactIds = mentions.takeIf { it.isNotEmpty() }?.joinToString(","),
+                            batchId = payload.batchId,
+                            batchIndex = payload.batchIndex,
+                            batchTotal = payload.batchTotal,
                         )
                         messageDao.upsert(entity)
                         _events.tryEmit(ChatServiceEvent.MessageReceived(threadId, entity))
@@ -1884,17 +2233,21 @@ class P2pChatService @Inject constructor(
         val request = runCatching {
             json.decodeFromString(FriendRequestPayload.serializer(), bytes.copyOfRange(1, bytes.size).decodeToString())
         }.getOrNull() ?: return
-        val senderContactId = identityKeyManager.contactIdFor(Base64.decode(request.identityKeyBase64, Base64.NO_WRAP))
+        val senderContactId = runCatching {
+            identityKeyManager.contactIdFor(Base64.decode(request.identityKeyBase64, Base64.NO_WRAP))
+        }.getOrNull() ?: return
         if (senderContactId in blockedContactIds) return
         val incoming = IncomingFriendRequest(senderContactId, request.nickname, request)
         scope.launch {
             // Vouched for by mutual membership in a group we already joined ourselves - no need to bother the user with a manual prompt for it.
             val viaKnownGroup = request.viaGroupId?.let { groupDao.find(it) != null } == true
             val isSelf = senderContactId == identityKeyManager.contactId()
-            if (isSelf || settingsRepository.settings.first().autoAcceptFriendRequests || viaKnownGroup) {
+            if (isSelf) return@launch // The self row already exists; never re-upsert it through a handshake.
+            val alreadyTrusted = contactDao.find(senderContactId) != null
+            if (alreadyTrusted || settingsRepository.settings.first().autoAcceptFriendRequests || viaKnownGroup) {
                 respondFriendRequest(incoming, true)
             } else {
-                _incomingRequests.value = _incomingRequests.value.filterNot { it.contactId == senderContactId } + incoming
+                _incomingRequests.value = _incomingRequests.value.upsertIncomingRequest(incoming)
                 _events.tryEmit(ChatServiceEvent.FriendRequestReceived(incoming))
             }
         }
@@ -1905,18 +2258,25 @@ class P2pChatService @Inject constructor(
             json.decodeFromString(FriendResponsePayload.serializer(), bytes.copyOfRange(1, bytes.size).decodeToString())
         }.getOrNull() ?: return
         if (!response.accepted) return
-        val senderContactId = identityKeyManager.contactIdFor(Base64.decode(response.identityKeyBase64, Base64.NO_WRAP))
+        val senderContactId = runCatching {
+            identityKeyManager.contactIdFor(Base64.decode(response.identityKeyBase64, Base64.NO_WRAP))
+        }.getOrNull() ?: return
+        // A crossed scan can produce a response while the same sender is still in our
+        // incoming list. Remove it before the contact row reaches the shared LazyColumn.
+        _incomingRequests.value = _incomingRequests.value.withoutIncomingContact(senderContactId)
         forgetPendingRequest(senderContactId)
         scope.launch {
-            addTrustedContact(senderContactId, response.nickname, response.identityKeyBase64, response.i2pDestination, response.pushTopic)
-            // Mirrors what the accepter did with our bundle in respondFriendRequest - without
-            // this, we (the original requester) would have no session and encrypt() to this
-            // contact would throw NoSessionException on the very first message we sent.
-            response.preKeyBundle?.let { bundle ->
-                runCatching { cipherFor(senderContactId).establishSessionFromBundle(bundle.toPreKeyBundle()) }
+            runCatching {
+                addTrustedContact(senderContactId, response.nickname, response.identityKeyBase64, response.i2pDestination, response.pushTopic)
+                // Mirrors what the accepter did with our bundle in respondFriendRequest - without
+                // this, we (the original requester) would have no session and encrypt() to this
+                // contact would throw NoSessionException on the very first message we sent.
+                response.preKeyBundle?.let { bundle ->
+                    cipherFor(senderContactId).establishSessionFromBundle(bundle.toPreKeyBundle())
+                }
+                sendProfileTo(senderContactId, force = true)
+                requestProfile(senderContactId)
             }
-            sendProfileTo(senderContactId)
-            requestProfile(senderContactId)
         }
     }
 

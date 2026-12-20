@@ -1,89 +1,145 @@
 package cz.kuclab.hertzchat.ui.theme
 
 import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import android.database.ContentObserver
+import android.graphics.drawable.ColorDrawable
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.material.ripple.LocalRippleTheme
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material.ripple.RippleTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-val HertzBlue = Color(0xFF0B84FE)
-val HertzBlueDark = Color(0xFF0662C7)
-val HertzGreen = Color(0xFF25D07A)
-val HertzBgLight = Color(0xFFF7F8FA)
-val HertzBgDark = Color(0xFF050506)
-val HertzSurfaceDark = Color(0xFF0E0E10)
+/** External camera/media surfaces and the ink that remains readable over them. */
+val HertzScrim = Color(GerinPalette.Scrim)
+val HertzOnScrim = Color(GerinPalette.OnPrimary)
+/** Functional photo-editor ink palette, declared here rather than inline in the dialog. */
+val HertzDrawRed = Color(0xFFFF0000)
+val HertzDrawAmber = Color(0xFFFFC107)
+val HertzDrawGreen = Color(0xFF4CAF50)
+val HertzDrawBlue = Color(0xFF2196F3)
+val HertzDrawColors = listOf(HertzOnScrim, HertzScrim, HertzDrawRed, HertzDrawAmber, HertzDrawGreen, HertzDrawBlue)
+val HertzBgDark = Color(GerinPalette.Background)
 
-private val LightColors = lightColorScheme(
-    primary = HertzBlue,
-    onPrimary = Color.White,
-    secondary = HertzGreen,
-    background = HertzBgLight,
-    surface = Color.White,
-)
+val LocalHertzReducedMotion = compositionLocalOf { false }
 
-private val DarkColors = darkColorScheme(
-    primary = HertzBlue,
-    onPrimary = Color.White,
-    secondary = HertzGreen,
-    background = HertzBgDark,
-    surface = HertzSurfaceDark,
-    // Near-black containers instead of Material's default greys - the dark theme
-    // is black glass, not grey plastic.
-    surfaceContainerLowest = Color(0xFF050506),
-    surfaceContainerLow = Color(0xFF0B0B0D),
-    surfaceContainer = Color(0xFF121215),
-    surfaceContainerHigh = Color(0xFF17171B),
-    surfaceContainerHighest = Color(0xFF1E1E23),
-    surfaceVariant = Color(0xFF1A1A1F),
+private val GerinDarkColors = darkColorScheme(
+    primary = Color(GerinPalette.Primary),
+    onPrimary = Color(GerinPalette.OnPrimary),
+    primaryContainer = Color(GerinPalette.PrimaryContainer),
+    onPrimaryContainer = Color(GerinPalette.OnPrimaryContainer),
+    secondary = Color(GerinPalette.PrimaryText),
+    onSecondary = Color(GerinPalette.Background),
+    secondaryContainer = Color(GerinPalette.PrimaryContainer),
+    onSecondaryContainer = Color(GerinPalette.OnPrimaryContainer),
+    background = Color(GerinPalette.Background),
+    onBackground = Color(GerinPalette.Text),
+    surface = Color(GerinPalette.Background),
+    onSurface = Color(GerinPalette.Text),
+    surfaceVariant = Color(GerinPalette.SurfaceVariant),
+    onSurfaceVariant = Color(GerinPalette.TextSecondary),
+    surfaceTint = Color(GerinPalette.Primary),
+    surfaceContainerLowest = Color(GerinPalette.SurfaceLowest),
+    surfaceContainerLow = Color(GerinPalette.SurfaceLow),
+    surfaceContainer = Color(GerinPalette.SurfaceContainer),
+    surfaceContainerHigh = Color(GerinPalette.SurfaceHigh),
+    surfaceContainerHighest = Color(GerinPalette.SurfaceHighest),
+    outline = Color(GerinPalette.Outline),
+    outlineVariant = Color(GerinPalette.SurfaceHigh),
+    scrim = Color(GerinPalette.Scrim),
+    error = Color(GerinPalette.Error),
+    onError = Color(GerinPalette.OnError),
+    errorContainer = Color(GerinPalette.ErrorContainer),
+    onErrorContainer = Color(GerinPalette.OnErrorContainer),
+    inverseSurface = Color(GerinPalette.Text),
+    inverseOnSurface = Color(GerinPalette.Background),
+    inversePrimary = Color(GerinPalette.Primary),
 )
 
 @Composable
+fun rememberHertzReducedMotion(): Boolean {
+    val context = LocalContext.current
+    val scaleNames = remember {
+        arrayOf(
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            Settings.Global.TRANSITION_ANIMATION_SCALE,
+            Settings.Global.WINDOW_ANIMATION_SCALE,
+        )
+    }
+    fun readReduced() = scaleNames.any { name ->
+        Settings.Global.getFloat(context.contentResolver, name, 1f) == 0f
+    }
+    var reduced by remember { mutableStateOf(readReduced()) }
+    DisposableEffect(context, scaleNames) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reduced = readReduced()
+            }
+        }
+        scaleNames.forEach { name ->
+            runCatching {
+                context.contentResolver.registerContentObserver(
+                    Settings.Global.getUriFor(name),
+                    false,
+                    observer,
+                )
+            }
+        }
+        onDispose {
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
+    }
+    return reduced
+}
+
+/** Applies the single dark theme to the window, including before the first Compose frame. */
+fun applyHertzWindowTheme(
+    activity: Activity,
+    background: Color = HertzBgDark,
+) {
+    val window = activity.window
+    window.setBackgroundDrawable(ColorDrawable(background.toArgb()))
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+        isAppearanceLightStatusBars = false
+        isAppearanceLightNavigationBars = false
+    }
+}
+
+@Composable
 fun HertzChatTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Off by default: Material You would replace our blue/green brand
-    // palette with one derived from the user's wallpaper, which reads as
-    // generic/washed-out rather than as Hertz Chat's own identity.
-    dynamicColor: Boolean = false,
+    reducedMotion: Boolean = rememberHertzReducedMotion(),
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        darkTheme -> DarkColors
-        else -> LightColors
-    }
-
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.background.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            val activity = view.context as? Activity ?: return@SideEffect
+            applyHertzWindowTheme(activity, GerinDarkColors.background)
         }
     }
 
-    // No ripple anywhere: the Material wash reads as a grey shadow blooming
-    // over the frost. Press feedback is a breath of brightness instead, drawn
-    // by the glass components themselves (see glassPressAlpha). Material3 1.2
-    // still reads the M2 ripple theme, hence this import, not M3's own.
-    CompositionLocalProvider(LocalRippleTheme provides NoRippleTheme) {
+    CompositionLocalProvider(
+        LocalRippleTheme provides HertzRippleTheme,
+        LocalHertzReducedMotion provides reducedMotion,
+    ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = GerinDarkColors,
             typography = HertzTypography,
             shapes = HertzThemeShapes,
             content = content,
@@ -91,10 +147,16 @@ fun HertzChatTheme(
     }
 }
 
-private object NoRippleTheme : RippleTheme {
+/** Material controls keep subtle feedback; custom glass controls draw their own 120 ms tint. */
+private object HertzRippleTheme : RippleTheme {
     @Composable
-    override fun defaultColor() = Color.Transparent
+    override fun defaultColor() = MaterialTheme.colorScheme.primary
 
     @Composable
-    override fun rippleAlpha() = RippleAlpha(0f, 0f, 0f, 0f)
+    override fun rippleAlpha() = RippleAlpha(
+        draggedAlpha = 0.04f,
+        focusedAlpha = 0.08f,
+        hoveredAlpha = 0.04f,
+        pressedAlpha = 0.08f,
+    )
 }

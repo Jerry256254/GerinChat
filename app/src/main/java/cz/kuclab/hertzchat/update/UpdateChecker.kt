@@ -17,7 +17,7 @@ private data class GithubAsset(val name: String, val browser_download_url: Strin
 @Serializable
 private data class GithubRelease(val tag_name: String, val html_url: String, val assets: List<GithubAsset> = emptyList())
 
-private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/Jerry256254/HertzChat/releases/latest"
+private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/Jerry256254/GerinChat/releases/latest"
 
 /** Dotted-version compare shared by the settings check and the cold-start check. */
 internal fun isNewerVersion(remote: String, local: String): Boolean {
@@ -33,8 +33,8 @@ internal fun isNewerVersion(remote: String, local: String): Boolean {
 
 /**
  * Checks GitHub Releases for the newest published version. There's no update
- * server of our own (there's no server of any kind in this app) - GitHub's
- * public API is just read, same as a browser would, no account/token needed.
+ * server of our own - GitHub's public API is just read, same as a browser
+ * would, with no account/token needed.
  */
 @Singleton
 class UpdateChecker @Inject constructor() {

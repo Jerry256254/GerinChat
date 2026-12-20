@@ -36,6 +36,10 @@ data class ChatPayload(
     val mediaKeyBase64: String? = null,
     val mediaNonceSaltBase64: String? = null,
     val mediaChunkCount: Int? = null,
+    /** Optional logical batch fields. Old peers ignore them and render each item separately. */
+    val batchId: String? = null,
+    val batchIndex: Int = 0,
+    val batchTotal: Int = 1,
     /** Set when this message belongs to a group thread instead of a 1:1 one - the sender is whoever's session decrypted the envelope. */
     val groupId: String? = null,
     /** Only set for [PayloadKind.GROUP_INVITE]. */

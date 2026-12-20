@@ -1,47 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hertz Chat</string>
+    <string name="app_name">Gerin Chat</string>
+    <string name="chat_list_new_chat">New chat</string>
 
-    <string name="onboarding_welcome_title">Welcome to Hertz Chat</string>
-    <string name="onboarding_intro">Hertz Chat is a purely peer-to-peer, end-to-end encrypted chat app. No server stores your messages, contacts or media – everything stays only on your device and is end-to-end encrypted.</string>
+    <string name="onboarding_welcome_title">Welcome to Gerin Chat</string>
+    <string name="onboarding_intro">Gerin Chat is a decentralized, anonymous I2P chat app with Gerin integration and end-to-end encryption. It is the Official Gerin app channel, an official application channel rather than the web interface; this does not claim exclusivity or that it is the only way to communicate with Gerin. It has no central company server storing your messages, contacts or media; chats stay on participants\' devices.</string>
     <string name="onboarding_nickname_label">Nickname (optional)</string>
-    <string name="onboarding_nickname_hint">Leave this blank and you\'ll get an anonymous nickname. No phone number or e-mail registration is needed – your identity is bound only to this device.</string>
+    <string name="onboarding_nickname_hint">Leave this blank and you\'ll get an anonymous nickname. No phone number or e-mail registration is needed – your identity is stored on this device. A new identity is created only during fresh onboarding; reading an existing identity never generates a replacement.</string>
     <string name="onboarding_language_label">App language</string>
     <string name="onboarding_accept_terms">I agree to the Terms of Use and Privacy Policy</string>
     <string name="onboarding_show_terms">View terms</string>
     <string name="onboarding_show_privacy">View privacy policy</string>
     <string name="onboarding_create_identity">Create identity and start</string>
-    <string name="onboarding_restore_qr">I already have an identity on another device - scan QR</string>
+    <string name="onboarding_restore_qr">Restore identity from QR (fresh, database-free install only)</string>
     <string name="common_close">Close</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance</string>
-    <string name="settings_theme_label">Theme</string>
-    <string name="settings_theme_system">System default</string>
-    <string name="settings_theme_light">Light</string>
-    <string name="settings_theme_dark">Dark</string>
     <string name="settings_section_language">Language</string>
     <string name="settings_language_label">App language</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_notifications_title">New message notifications</string>
     <string name="settings_notifications_subtitle">Pop-up alerts even when the app is closed (as long as the phone has internet)</string>
     <string name="settings_push_title">Message wake-up</string>
-    <string name="settings_push_subtitle">Empty signal over ntfy when P2P can\'t reach. No message content, no Google.</string>
-    <string name="settings_push_server_title">ntfy server</string>
-    <string name="settings_push_server_dialog_title">ntfy server address</string>
+    <string name="settings_push_subtitle">Automatic, zero-config wake-up via ntfy (default https://ntfy.sh). Only empty wake-up pings are sent, with no message content; the provider may see IP address, request timing and random-topic metadata. No server setup dialog is offered; existing custom URLs remain honored in code.</string>
     <string name="common_save">Save</string>
     <string name="settings_section_privacy">Privacy &amp; network</string>
     <string name="settings_discoverable_title">Be reachable</string>
     <string name="settings_discoverable_subtitle">Turning this off fully stops the I2P network and the background service - nobody can find or message you, but the app uses no extra battery.</string>
     <string name="settings_auto_accept_title">Auto-accept friend requests</string>
     <string name="settings_auto_accept_subtitle">New contacts get added right away, without your confirmation.</string>
-    <string name="settings_section_assistant">AI assistant</string>
-    <string name="settings_assistant_about">The KucLab Hertz AI assistant (kuclab.org/hertz) built right into the app. You sign in with your KucLab account and the login stays saved.</string>
-    <string name="settings_assistant_show_title">Show the AI assistant</string>
-    <string name="settings_assistant_show_subtitle">A permanent entry in Contacts and the chat list.</string>
-    <string name="settings_assistant_open">Open the assistant</string>
+    <string name="settings_section_assistant">Gerin</string>
+    <string name="settings_assistant_about">The Official Gerin app channel integrates https://heygerin.com/app/ in an Android WebView with origin-scoped localStorage and cookies, multi-file uploads and explicit camera/microphone permissions. Data you enter or upload is processed by Gerin\'s servers; this is not a local model or part of E2E chats.</string>
+    <string name="settings_assistant_open">Open Gerin</string>
     <string name="settings_section_media">Media</string>
-    <string name="settings_media_quality_label">Quality of sent images</string>
+    <string name="settings_media_quality_label">Sent photo quality (new installs default to BALANCED)</string>
     <string name="settings_media_quality_original">Original quality</string>
     <string name="settings_media_quality_high">High</string>
     <string name="settings_media_quality_balanced">Balanced</string>
@@ -57,8 +50,8 @@
     <string name="settings_open_release">Open download page</string>
     <string name="settings_download_install">Download &amp; install</string>
     <string name="settings_downloading">Downloading… %1$d%%</string>
-    <string name="settings_install_blocked">Allow installing apps from Hertz Chat, then try again</string>
+    <string name="settings_install_blocked">Allow installing apps from Gerin Chat, then try again</string>
     <string name="settings_open_install_settings">Open settings</string>
     <string name="settings_section_about">About</string>
-    <string name="settings_about_description">Open source, no server, end-to-end encrypted via the Signal Protocol, transported over the I2P network.</string>
+    <string name="settings_about_description">Open-source decentralized anonymous I2P chat with Gerin integration, Signal Protocol end-to-end encryption and LAN/I2P transport. Official Gerin app channel, not the web interface.</string>
 </resources>

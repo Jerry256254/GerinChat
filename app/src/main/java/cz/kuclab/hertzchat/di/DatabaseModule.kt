@@ -16,6 +16,8 @@ import cz.kuclab.hertzchat.data.db.MIGRATION_10_11
 import cz.kuclab.hertzchat.data.db.MIGRATION_11_13
 import cz.kuclab.hertzchat.data.db.MIGRATION_12_13
 import cz.kuclab.hertzchat.data.db.MIGRATION_13_14
+import cz.kuclab.hertzchat.data.db.MIGRATION_14_15
+import cz.kuclab.hertzchat.data.db.MIGRATION_15_16
 import cz.kuclab.hertzchat.data.db.MIGRATION_9_10
 import dagger.Module
 import dagger.Provides
@@ -28,12 +30,14 @@ import net.sqlcipher.database.SupportFactory
 
 private const val DB_PREFS_NAME = "hertzchat_db_prefs"
 private const val KEY_DB_PASSPHRASE = "db_passphrase"
+private const val DATABASE_NAME = "hertzchat.db"
 
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
     /** Random passphrase, itself stored only inside a Keystore-wrapped EncryptedSharedPreferences file - never written to disk in the clear. */
+    @Synchronized
     private fun dbPassphrase(context: Context): ByteArray {
         val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         val prefs = EncryptedSharedPreferences.create(
@@ -44,10 +48,23 @@ object DatabaseModule {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
         val existing = prefs.getString(KEY_DB_PASSPHRASE, null)
-        if (existing != null) return android.util.Base64.decode(existing, android.util.Base64.NO_WRAP)
+        if (existing != null) {
+            val decoded = android.util.Base64.decode(existing, android.util.Base64.NO_WRAP)
+            check(decoded.size == 32) { "Stored database passphrase is invalid" }
+            return decoded
+        }
+        check(!context.getDatabasePath(DATABASE_NAME).exists()) {
+            "Database exists but its passphrase is missing; refusing to make it undecryptable"
+        }
 
         val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        prefs.edit().putString(KEY_DB_PASSPHRASE, android.util.Base64.encodeToString(fresh, android.util.Base64.NO_WRAP)).apply()
+        // Losing this write on a quick restart would make the existing SQLCipher DB
+        // undecryptable with a newly generated passphrase on the next launch.
+        check(
+            prefs.edit()
+                .putString(KEY_DB_PASSPHRASE, android.util.Base64.encodeToString(fresh, android.util.Base64.NO_WRAP))
+                .commit(),
+        ) { "Could not persist database passphrase" }
         return fresh
     }
 
@@ -56,12 +73,11 @@ object DatabaseModule {
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase {
         net.sqlcipher.database.SQLiteDatabase.loadLibs(context)
         val factory = SupportFactory(dbPassphrase(context))
-        return Room.databaseBuilder(context, AppDatabase::class.java, "hertzchat.db")
+        return Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_13, MIGRATION_12_13, MIGRATION_13_14)
-            // Only bridges the gap for anyone still behind version 4 - a real
-            // Migration always wins over this when one is registered above.
-            .fallbackToDestructiveMigration()
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_13, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+            // Never silently wipe chats, contacts or Signal prekeys on an unplanned
+            // schema bump. Every supported upgrade needs an explicit Migration.
             .build()
     }
 

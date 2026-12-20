@@ -45,12 +45,27 @@ class LanTransport @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val nsdManager by lazy { app.getSystemService(android.content.Context.NSD_SERVICE) as NsdManager }
 
-    private var serverSocket: ServerSocket? = null
+    /**
+     * Guards [generation] and every published field below. The NSD register/discover/
+     * resolve calls are placed inside this lock (they are fire-and-forget binder calls
+     * that return once queued, with results delivered later via callbacks), so [stop]
+     * can never slip between a generation check and the call - a registration that
+     * lands after stop is impossible by construction, not just unlikely.
+     */
+    private val lifecycleLock = Any()
+
+    /** Monotonically increasing lifecycle; only the latest generation may publish state, call NSD or mutate peers. */
+    @Volatile private var generation = 0L
+
+    @Volatile private var serverSocket: ServerSocket? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
+    /** Accepted sockets not yet collected by the upper layer - closed on stop so buffered/pre-HELLO sockets never leak. */
+    private val acceptedSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     /** contactId -> last known address on this network. */
     private val peers = ConcurrentHashMap<String, InetSocketAddress>()
+    private val serviceNames = ConcurrentHashMap<String, String>()
 
     private val _peerCount = MutableStateFlow(0)
     val peerCount: StateFlow<Int> = _peerCount
@@ -58,65 +73,131 @@ class LanTransport @Inject constructor(
     private val _incomingConnections = MutableSharedFlow<Socket>(extraBufferCapacity = 16)
     val incomingConnections: SharedFlow<Socket> = _incomingConnections
 
+    /** True while [gen] is still the latest lifecycle; stale work must no-op. */
+    private fun isCurrent(gen: Long): Boolean = generation == gen
+
+    /**
+     * Asynchronous: bumps the generation under [lifecycleLock] and hands the actual
+     * ServerSocket/NSD work to the IO scope, so the caller (P2pChatService.start(),
+     * possibly holding its own lock) never runs socket or binder calls. Only the
+     * latest generation may publish anything - a start superseded by a stop/start
+     * closes what it created instead of leaking it.
+     */
     fun start(myContactId: String) {
-        if (serverSocket != null) return
-        runCatching {
-            val socket = ServerSocket(0)
-            serverSocket = socket
-            acceptLoop(socket)
-            register(myContactId, socket.localPort)
-            discover(myContactId)
+        val gen = synchronized(lifecycleLock) {
+            if (serverSocket != null) return
+            ++generation
         }
+        scope.launch { startLocked(gen, myContactId) }
     }
 
-    private fun acceptLoop(socket: ServerSocket) {
+    private fun startLocked(gen: Long, myContactId: String) {
+        val socket = runCatching { ServerSocket(0) }.getOrNull() ?: return
+        val published = synchronized(lifecycleLock) {
+            if (!isCurrent(gen)) {
+                false
+            } else {
+                serverSocket = socket
+                true
+            }
+        }
+        if (!published) {
+            // Superseded while starting - close rather than leak.
+            runCatching { socket.close() }
+            return
+        }
+        acceptLoop(socket, gen)
+        register(myContactId, socket.localPort, gen)
+        discover(myContactId, gen)
+    }
+
+    private fun acceptLoop(socket: ServerSocket, gen: Long) {
         scope.launch {
             while (true) {
                 val incoming = runCatching { socket.accept() }.getOrNull() ?: break
-                _incomingConnections.tryEmit(incoming)
+                acceptedSockets += incoming
+                // Generation check and emission are one critical section. stop()
+                // takes the same lock, so it cannot slip between the check and
+                // tryEmit and leave a newly published socket outside its snapshot.
+                val emitted = synchronized(lifecycleLock) {
+                    if (!isCurrent(gen) || serverSocket !== socket) {
+                        acceptedSockets -= incoming
+                        false
+                    } else {
+                        _incomingConnections.tryEmit(incoming).also { success ->
+                            if (!success) acceptedSockets -= incoming
+                        }
+                    }
+                }
+                if (!emitted) {
+                    val stale = !isCurrent(gen) || serverSocket !== socket
+                    runCatching { incoming.close() }
+                    if (stale) break
+                }
             }
         }
     }
 
-    private fun register(myContactId: String, port: Int) {
+    /** Called by the upper layer when it takes ownership of an accepted socket. */
+    internal fun releaseAccepted(socket: Socket) {
+        acceptedSockets -= socket
+    }
+
+    private fun register(myContactId: String, port: Int, gen: Long) {
         val info = NsdServiceInfo().apply {
             // The service name is only a display label and gets renamed on collision;
             // the contactId in the attributes is what peers actually match on.
-            serviceName = "Hertz-" + myContactId.take(8)
+            serviceName = "Gerin-" + myContactId.take(8)
             serviceType = SERVICE_TYPE
             this.port = port
             setAttribute(ATTR_CONTACT_ID, myContactId)
         }
+        // Every callback is generation-gated: a callback arriving after stop() (or
+        // after a superseding start) must not touch state or place further NSD calls.
         val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo?) = Unit
-            override fun onRegistrationFailed(info: NsdServiceInfo?, errorCode: Int) = Unit
-            override fun onServiceUnregistered(info: NsdServiceInfo?) = Unit
-            override fun onUnregistrationFailed(info: NsdServiceInfo?, errorCode: Int) = Unit
+            override fun onServiceRegistered(info: NsdServiceInfo?) { if (!isCurrent(gen)) return }
+            override fun onRegistrationFailed(info: NsdServiceInfo?, errorCode: Int) { if (!isCurrent(gen)) return }
+            override fun onServiceUnregistered(info: NsdServiceInfo?) { if (!isCurrent(gen)) return }
+            override fun onUnregistrationFailed(info: NsdServiceInfo?, errorCode: Int) { if (!isCurrent(gen)) return }
         }
-        registrationListener = listener
-        runCatching { nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+        // Publish the listener and place the binder call in the same critical section:
+        // stop() either snapshots this listener for unregister (the call happened
+        // first) or invalidates the generation first (the call is skipped).
+        synchronized(lifecycleLock) {
+            if (!isCurrent(gen)) return
+            registrationListener = listener
+            runCatching { nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+        }
     }
 
-    private fun discover(myContactId: String) {
+    private fun discover(myContactId: String, gen: Long) {
         val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String?) = Unit
-            override fun onDiscoveryStopped(serviceType: String?) = Unit
-            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
-            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
+            override fun onDiscoveryStarted(serviceType: String?) { if (!isCurrent(gen)) return }
+            override fun onDiscoveryStopped(serviceType: String?) { if (!isCurrent(gen)) return }
+            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) { if (!isCurrent(gen)) return }
+            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) { if (!isCurrent(gen)) return }
 
             override fun onServiceFound(info: NsdServiceInfo?) {
+                if (!isCurrent(gen)) return
                 if (info == null || info.serviceType?.contains("hertzchat") != true) return
-                resolve(info, myContactId)
+                resolve(info, myContactId, gen)
             }
 
             override fun onServiceLost(info: NsdServiceInfo?) {
                 val name = info?.serviceName ?: return
-                peers.entries.removeIf { it.key.take(8) == name.removePrefix("Hertz-").take(8) }
-                _peerCount.value = peers.size
+                synchronized(lifecycleLock) {
+                    if (!isCurrent(gen)) return
+                    val contactId = serviceNames.remove(name) ?: return
+                    peers.remove(contactId)
+                    _peerCount.value = peers.size
+                }
             }
         }
-        discoveryListener = listener
-        runCatching { nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+        synchronized(lifecycleLock) {
+            if (!isCurrent(gen)) return
+            discoveryListener = listener
+            runCatching { nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+        }
     }
 
     // NsdServiceInfo.host and resolveService() are deprecated in favour of
@@ -124,19 +205,27 @@ class LanTransport @Inject constructor(
     // minSdk here is 26, so the deprecated pair is the only version that works on every
     // device the app supports - revisit if minSdk ever reaches 34.
     @Suppress("DEPRECATION")
-    private fun resolve(info: NsdServiceInfo, myContactId: String) {
+    private fun resolve(info: NsdServiceInfo, myContactId: String, gen: Long) {
         val resolveListener = object : NsdManager.ResolveListener {
-            override fun onResolveFailed(info: NsdServiceInfo?, errorCode: Int) = Unit
+            override fun onResolveFailed(info: NsdServiceInfo?, errorCode: Int) { if (!isCurrent(gen)) return }
             override fun onServiceResolved(resolved: NsdServiceInfo?) {
                 resolved ?: return
                 val contactId = resolved.attributes[ATTR_CONTACT_ID]?.toString(Charsets.UTF_8) ?: return
                 if (contactId == myContactId) return // our own announcement echoed back
                 val host = resolved.host ?: return
-                peers[contactId] = InetSocketAddress(host, resolved.port)
-                _peerCount.value = peers.size
+                synchronized(lifecycleLock) {
+                    if (!isCurrent(gen)) return
+                    resolved.serviceName?.let { serviceNames[it] = contactId }
+                    peers[contactId] = InetSocketAddress(host, resolved.port)
+                    _peerCount.value = peers.size
+                }
             }
         }
-        runCatching { nsdManager.resolveService(info, resolveListener) }
+        // Same atomicity as register/discover: no resolve call may land after stop().
+        synchronized(lifecycleLock) {
+            if (!isCurrent(gen)) return
+            runCatching { nsdManager.resolveService(info, resolveListener) }
+        }
     }
 
     /** Non-null when this contact is reachable on the current local network. */
@@ -163,14 +252,42 @@ class LanTransport @Inject constructor(
         return Socket().apply { connect(address, CONNECT_TIMEOUT_MS) }
     }
 
+    /**
+     * Synchronously invalidates the generation and snapshots every published resource
+     * under [lifecycleLock] - so no late socket, listener, peer or registration can
+     * appear afterwards - then closes/unregisters on IO. The caller is often main
+     * (via P2pChatService.stop() in onDestroy) and must not wait on teardown.
+     */
     fun stop() {
-        runCatching { registrationListener?.let { nsdManager.unregisterService(it) } }
-        registrationListener = null
-        runCatching { discoveryListener?.let { nsdManager.stopServiceDiscovery(it) } }
-        discoveryListener = null
-        runCatching { serverSocket?.close() }
-        serverSocket = null
-        peers.clear()
-        _peerCount.value = 0
+        val snapshot = synchronized(lifecycleLock) {
+            generation++ // invalidate: stale callbacks, accept loops and NSD calls no-op
+            val s = StopSnapshot(
+                serverSocket = serverSocket,
+                registration = registrationListener,
+                discovery = discoveryListener,
+                accepted = acceptedSockets.toList(),
+            )
+            serverSocket = null
+            registrationListener = null
+            discoveryListener = null
+            acceptedSockets.clear()
+            peers.clear()
+            serviceNames.clear()
+            _peerCount.value = 0
+            s
+        }
+        scope.launch {
+            runCatching { snapshot.registration?.let { nsdManager.unregisterService(it) } }
+            runCatching { snapshot.discovery?.let { nsdManager.stopServiceDiscovery(it) } }
+            runCatching { snapshot.serverSocket?.close() }
+            snapshot.accepted.forEach { runCatching { it.close() } }
+        }
     }
+
+    private data class StopSnapshot(
+        val serverSocket: ServerSocket?,
+        val registration: NsdManager.RegistrationListener?,
+        val discovery: NsdManager.DiscoveryListener?,
+        val accepted: List<Socket>,
+    )
 }

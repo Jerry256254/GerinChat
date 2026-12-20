@@ -11,11 +11,10 @@ import javax.inject.Singleton
  * killed in the background) doesn't throw away what you typed.
  *
  * Plain [android.content.SharedPreferences] rather than DataStore or Room on purpose:
- * the draft has to be readable *synchronously* while the chat screen's ViewModel is
- * being constructed, otherwise the field paints empty for a frame and then fills in,
- * which looks like the text was lost and then came back. Drafts are also not worth
- * putting in the encrypted database - anything actually sent lives there already, and a
- * draft is discarded the moment it is.
+ * drafts are small, independently recoverable and readable on IO during ViewModel
+ * startup without a database transaction. They are not worth putting in the encrypted
+ * database - anything actually sent lives there already, and a draft is discarded the
+ * moment it is sent. Writes are coalesced by [DebouncedDraftSaver].
  */
 @Singleton
 class DraftStore @Inject constructor(@ApplicationContext context: Context) {
