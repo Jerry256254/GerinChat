@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.1**, versionCode **54**.
+Current release metadata: versionName **0.46.2**, versionCode **55**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,12 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.2 highlights
+
+- The shared language picker now wraps its value to the content and aligns it
+  to the trailing edge instead of stretching a centered label across half the
+  row. The same correction applies to Onboarding and Settings.
 
 ## Version 0.46.1 highlights
 
