@@ -64,7 +64,6 @@ import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassSlider
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
-import cz.kuclab.hertzchat.ui.common.WindowBlurBehind
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzDrawColors
 import cz.kuclab.hertzchat.ui.theme.HertzDrawRed
@@ -328,7 +327,6 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                 .background(HertzScrim.copy(alpha = 0.82f))
                 .padding(HertzDimensions.ScreenPadding),
         ) {
-            WindowBlurBehind()
             // The app's floating glass bar, not a plain icon row - same chrome
             // as every viewer, over the black editing surface.
             ExternalChromeBar(

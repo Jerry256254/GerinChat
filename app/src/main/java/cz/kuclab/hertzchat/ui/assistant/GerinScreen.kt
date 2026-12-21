@@ -188,7 +188,10 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                             onClick = { clearConfirm = false; gerinMenuOpen = true },
                             onScrim = true,
                         )
-                        GlassMenu(expanded = gerinMenuOpen, onDismissRequest = { gerinMenuOpen = false }) {
+                        GlassMenu(
+                            expanded = gerinMenuOpen,
+                            onDismissRequest = { gerinMenuOpen = false },
+                        ) {
                             GlassMenuItem(text = stringResource(R.string.gerin_menu_reload), onClick = { gerinMenuOpen = false; controller.reload() })
                             GlassMenuItem(
                                 text = stringResource(R.string.gerin_menu_clear_data),

@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.3**, versionCode **56**.
+Current release metadata: versionName **0.46.4**, versionCode **57**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -121,6 +121,15 @@ QR migration.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
 
+## Version 0.46.4 highlights
+
+- Popup windows set neither Android `BLUR_BEHIND` nor `DIM_BEHIND`. Menus,
+  dialogs and sheets use half-size `PixelCopy` activity snapshots, blurred only
+  inside their own clipped glass bounds; content and the surrounding activity
+  stay sharp and at their original brightness.
+- A shared popup position provider aligns menu edges with their anchors, and
+  profile, create-group and group-members layouts use compact shared geometry.
+
 ## Version 0.46.3 highlights
 
 - Settings media and update rows use one spacing grid, content-width actions and
@@ -194,7 +203,8 @@ from the current file does not change history.
 
 Kotlin, Jetpack Compose, Signal Protocol (`libsignal-android`) for E2E
 encryption, embedded I2P router (`net.i2p:router`) for decentralized P2P,
-Room/SQLCipher for local storage, and Haze/Android window blur for the glass UI.
+Room/SQLCipher for local storage, and Haze plus bounded PixelCopy overlay blur
+for the glass UI.
 
 ## License
 

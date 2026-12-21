@@ -76,6 +76,8 @@ object HertzDimensions {
 
     val TouchTarget = 48.dp
     val ControlHeight = 48.dp
+    val ControlVisualSize = 40.dp
+    val ControlIconSize = 20.dp
     val ToolButtonHeight = 56.dp
     val ControlGap = 8.dp
     val IconSize = 22.dp
@@ -115,7 +117,7 @@ object HertzDimensions {
     val BarContentTop = 76.dp
     val HomeListBottomSpace = 140.dp
     val BlurRadius = 16.dp
-    val WindowBlurRadius = 28.dp
+    val OverlayBlurRadius = 16.dp
 
     val MenuMinWidth = 208.dp
     val MenuMaxWidth = 320.dp
@@ -134,14 +136,15 @@ object HertzDimensions {
     val ViewfinderStrokeWidth = 5.dp
     val StrokeWidthThin = 2.dp
     val QrCodeSizeSmall = 180.dp
+    val QrCodeSizeCompact = 144.dp
     val QrCodeSize = 220.dp
     val QrCodeSizeLarge = 240.dp
     val ComposerFallbackHeight = 72.dp
     val ComposerAttachmentsFallback = 84.dp
     val ComposerFallbackMaxHeight = 156.dp
     val ComposerBarHeight = 56.dp
-    val ComposerControlVisualSize = 40.dp
-    val ComposerIconSize = 20.dp
+    val ComposerControlVisualSize = ControlVisualSize
+    val ComposerIconSize = ControlIconSize
     val VoiceCompactHeight = 32.dp
     val VoiceWaveHeight = 24.dp
     val VoiceBarWidth = 3.dp

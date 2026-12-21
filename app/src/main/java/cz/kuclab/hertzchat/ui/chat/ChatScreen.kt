@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -513,12 +515,10 @@ private fun ContactDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HertzDimensions.DialogPadding, vertical = HertzDimensions.GridMedium)
+                .padding(horizontal = HertzDimensions.GridXXLarge, vertical = HertzDimensions.GridMedium)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
         ) {
-            // Identity row: avatar and nickname stay side by side; blocking is
-            // beside them instead of becoming another full-width bottom button.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
@@ -527,55 +527,62 @@ private fun ContactDetailsSheet(
                 GlassAvatar(
                     nickname = nickname,
                     avatarPath = avatarPath,
-                    size = HertzDimensions.DetailsAvatarSize,
+                    size = HertzDimensions.AvatarSizeLarge,
                 )
                 Text(
                     nickname,
                     fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (!isSelf && !isGerinContactId(hertzId)) {
-                    GlassCircleButton(
-                        icon = HertzIcons.Block,
-                        contentDescription = stringResource(R.string.chat_block_contact),
-                        onClick = onBlock,
-                        contentColor = MaterialTheme.colorScheme.error,
-                        iconSize = HertzDimensions.IconSize,
-                    )
-                }
+                GlassCircleButton(
+                    icon = HertzIcons.Close,
+                    contentDescription = stringResource(R.string.common_close),
+                    onClick = onDismiss,
+                    visualSize = HertzDimensions.ControlVisualSize,
+                    iconSize = HertzDimensions.ControlIconSize,
+                )
             }
-
-            // ID row: wrapping text and one generic copy action, never a Gerin-
-            // specific label on an ordinary contact.
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = HertzDimensions.AvatarSizeLarge + HertzDimensions.GridLarge),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     hertzId,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 GlassCircleButton(
                     icon = HertzIcons.Copy,
                     contentDescription = stringResource(R.string.profile_copy_id),
                     onClick = { clipboard.setText(AnnotatedString(hertzId)) },
-                    iconSize = HertzDimensions.IconSize,
+                    visualSize = HertzDimensions.ControlVisualSize,
+                    iconSize = HertzDimensions.ControlIconSize,
                 )
+                if (!isSelf && !isGerinContactId(hertzId)) {
+                    Spacer(modifier = Modifier.width(HertzDimensions.GridMedium))
+                    GlassCircleButton(
+                        icon = HertzIcons.Block,
+                        contentDescription = stringResource(R.string.chat_block_contact),
+                        onClick = onBlock,
+                        contentColor = MaterialTheme.colorScheme.error,
+                        visualSize = HertzDimensions.ControlVisualSize,
+                        iconSize = HertzDimensions.ControlIconSize,
+                    )
+                }
             }
 
-            // QR row keeps its structure while the address is loading or unavailable.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = HertzDimensions.GridLarge),
+                    .padding(bottom = HertzDimensions.GridMedium),
                 horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -588,7 +595,7 @@ private fun ContactDetailsSheet(
                     else -> R.string.qr_unavailable
                 }
                 Box(
-                    modifier = Modifier.size(HertzDimensions.QrCodeSizeSmall),
+                    modifier = Modifier.size(HertzDimensions.QrCodeSizeCompact),
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
@@ -611,7 +618,7 @@ private fun ContactDetailsSheet(
                 }
                 Text(
                     stringResource(message),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )

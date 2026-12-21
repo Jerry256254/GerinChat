@@ -438,45 +438,52 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
             onDismissRequest = { membersDialogOpen = false },
             title = { Text(stringResource(R.string.group_members_title)) },
             text = {
-                Column {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = dialogListMaxHeight),
-                    ) {
-                        items(membersUi, key = { it.contactId }) { member ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = HertzDimensions.GridMedium)) {
-                                GlassAvatar(
-                                    nickname = member.nickname,
-                                    avatarPath = member.avatarPath,
-                                    size = HertzDimensions.AvatarSizeSmall,
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = dialogListMaxHeight),
+                ) {
+                    items(membersUi, key = { it.contactId }) { member ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = HertzDimensions.GridMedium),
+                        ) {
+                            GlassAvatar(
+                                nickname = member.nickname,
+                                avatarPath = member.avatarPath,
+                                size = HertzDimensions.AvatarSizeSmall,
+                            )
+                            Text(
+                                if (member.isSelf) stringResource(R.string.group_self) else member.nickname,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (isOwner && !member.isSelf) {
+                                GlassCircleButton(
+                                    icon = Icons.Filled.PersonRemove,
+                                    contentDescription = stringResource(R.string.group_remove_member_format, member.nickname),
+                                    onClick = { viewModel.removeMember(member.contactId) },
+                                    danger = true,
+                                    visualSize = HertzDimensions.ControlVisualSize,
+                                    iconSize = HertzDimensions.ControlIconSize,
                                 )
-                                Text(
-                                    if (member.isSelf) stringResource(R.string.group_self) else member.nickname,
-                                    modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (isOwner && !member.isSelf) {
-                                    GlassCircleButton(
-                                        icon = Icons.Filled.PersonRemove,
-                                        contentDescription = stringResource(R.string.group_remove_member_format, member.nickname),
-                                        onClick = { viewModel.removeMember(member.contactId) },
-                                        danger = true,
-                                    )
-                                }
                             }
                         }
                     }
-                    if (isOwner) {
-                        GlassPillButton(
-                            text = stringResource(R.string.group_add_member),
-                            onClick = { addMembersOpen = true },
-                            filled = false,
-                            icon = Icons.Filled.PersonAdd,
-                            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                        )
-                    }
+                }
+            },
+            dismissButton = {
+                if (isOwner) {
+                    GlassPillButton(
+                        text = stringResource(R.string.group_add_member),
+                        onClick = { addMembersOpen = true },
+                        filled = false,
+                        icon = Icons.Filled.PersonAdd,
+                    )
                 }
             },
             confirmButton = { GlassTextButton(text = stringResource(R.string.common_close), onClick = { membersDialogOpen = false }) },
@@ -507,6 +514,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                                 GlassSurface(
                                     shape = HertzShapes.Small,
                                     fill = Color.Transparent,
+                                    showEdge = false,
                                     shadowElevation = HertzDimensions.NoElevation,
                                     onClick = {
                                         selected = if (contact.contactId in selected) selected - contact.contactId else selected + contact.contactId

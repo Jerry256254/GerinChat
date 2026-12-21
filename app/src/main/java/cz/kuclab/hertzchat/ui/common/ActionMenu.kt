@@ -1,102 +1,230 @@
 package cz.kuclab.hertzchat.ui.common
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
+
+enum class GlassMenuHorizontal { Start, End }
+enum class GlassMenuVertical { Auto, Above, Below }
+
+data class GlassMenuPlacement(
+    val horizontal: GlassMenuHorizontal = GlassMenuHorizontal.End,
+    val vertical: GlassMenuVertical = GlassMenuVertical.Auto,
+    val gap: Dp = HertzDimensions.GridMedium,
+)
+
+internal class GlassMenuPositionProvider(
+    private val placement: GlassMenuPlacement,
+    private val marginPx: Int,
+    private val gapPx: Int,
+    private val onAboveAnchorChange: (Boolean) -> Unit = {},
+    private val onPositioned: () -> Unit = {},
+) : PopupPositionProvider {
+    private var lastAboveAnchor: Boolean? = null
+
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val minX = marginPx
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(minX)
+        val desiredX = when (placement.horizontal) {
+            GlassMenuHorizontal.Start -> if (rtl) {
+                anchorBounds.right - popupContentSize.width
+            } else {
+                anchorBounds.left
+            }
+            GlassMenuHorizontal.End -> if (rtl) {
+                anchorBounds.left
+            } else {
+                anchorBounds.right - popupContentSize.width
+            }
+        }
+        val x = desiredX.coerceIn(minX, maxX)
+
+        val minY = marginPx
+        val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(minY)
+        val below = anchorBounds.bottom + gapPx
+        val above = anchorBounds.top - popupContentSize.height - gapPx
+        val belowFits = below <= maxY
+        val aboveFits = above >= minY
+        val aboveAnchor = when (placement.vertical) {
+            GlassMenuVertical.Above -> aboveFits
+            GlassMenuVertical.Below -> !belowFits
+            GlassMenuVertical.Auto -> !belowFits && aboveFits
+        }
+        val desiredY = if (aboveAnchor) above else below
+        if (popupContentSize.width > 0 && popupContentSize.height > 0) {
+            if (lastAboveAnchor != aboveAnchor) {
+                lastAboveAnchor = aboveAnchor
+                onAboveAnchorChange(aboveAnchor)
+            }
+            onPositioned()
+        }
+        val result = IntOffset(x, desiredY.coerceIn(minY, maxY))
+        return result
+    }
+}
 
 /**
- * The one popup menu in the whole app - overflow (three dots), chat-row
- * long-press, attachment picker, language and quality pickers, everything.
- * Anchored to the calling control (Material3 positions it next to the trigger
- * and flips it on-screen when there is no room), with the shared translucent
- * fill over a blurred backdrop and the shared radius. One component, so all
- * menus look identical - by construction, not by review.
- *
- * A menu's container is drawn by a `Surface` inside `DropdownMenu` whose shape
- * comes from `shapes.extraSmall` and whose color is `surfaceContainer` - this
- * M3 takes neither as a parameter, so both go in through the local theme.
+ * The single anchored popup menu. A custom position provider aligns the exact
+ * leading/trailing edges with the calling control and flips vertically only
+ * when space requires it. Bounded internal glass blur never affects the window
+ * or activity behind the popup.
  */
 @Composable
 fun GlassMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    offset: DpOffset = DpOffset.Zero,
+    placement: GlassMenuPlacement = GlassMenuPlacement(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val configuration = LocalConfiguration.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = LocalDensity.current
     val maxHeight = minOf(
         HertzDimensions.MenuMaxHeight,
         (configuration.screenHeightDp * HertzDimensions.MenuMaxScreenFraction).dp,
     )
-    MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme.copy(surfaceContainer = HertzGlass.menuFill()),
-        shapes = MaterialTheme.shapes.copy(extraSmall = HertzShapes.Menu),
-        typography = MaterialTheme.typography,
-    ) {
-        DropdownMenu(
-            expanded = expanded,
+    val marginPx = with(density) { HertzDimensions.ScreenPadding.roundToPx() }
+    val gapPx = with(density) { placement.gap.roundToPx() }
+    var aboveAnchor by remember(placement.vertical) {
+        mutableStateOf(placement.vertical == GlassMenuVertical.Above)
+    }
+    var positionReady by remember(expanded) { mutableStateOf(!expanded) }
+    var showPopup by remember { mutableStateOf(expanded) }
+    val animation = remember { Animatable(0f) }
+    val enterSpec = HertzMotion.overlayEnterSpec<Float>()
+    val exitSpec = HertzMotion.overlayExitSpec<Float>()
+    val positionProvider = remember(placement, marginPx, gapPx, expanded) {
+        GlassMenuPositionProvider(
+            placement,
+            marginPx,
+            gapPx,
+            onAboveAnchorChange = { aboveAnchor = it },
+            onPositioned = { positionReady = true },
+        )
+    }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            showPopup = true
+        } else if (showPopup) {
+            animation.animateTo(0f, exitSpec)
+            showPopup = false
+        }
+    }
+    LaunchedEffect(expanded, positionReady) {
+        // Auto placement is known only after the popup has been measured. Start
+        // moving only then, so the scale animation uses the actual vertical origin.
+        if (expanded && positionReady) {
+            animation.animateTo(1f, enterSpec)
+        }
+    }
+    val layoutDirection = LocalLayoutDirection.current
+    val pivotX = when (placement.horizontal) {
+        GlassMenuHorizontal.End -> if (layoutDirection == LayoutDirection.Ltr) 1f else 0f
+        GlassMenuHorizontal.Start -> if (layoutDirection == LayoutDirection.Ltr) 0f else 1f
+    }
+    val pivotY = if (aboveAnchor) 1f else 0f
+
+    if (showPopup) {
+        Popup(
+            popupPositionProvider = positionProvider,
             onDismissRequest = onDismissRequest,
-            offset = offset,
-            modifier = modifier.widthIn(
-                min = HertzDimensions.MenuMinWidth,
-                max = HertzDimensions.MenuMaxWidth,
+            properties = PopupProperties(
+                focusable = expanded,
+                dismissOnBackPress = expanded,
+                dismissOnClickOutside = expanded,
+                clippingEnabled = true,
             ),
         ) {
-            // One container and one radius; rows never draw persistent cards of their own.
-            WindowBlurBehind()
-            Column(
-                modifier = Modifier
-                    .heightIn(max = maxHeight)
-                    // Padding stays outside the scrolling viewport, so the
-                    // 24dp -> 16dp concentric inset never scrolls away.
-                    .padding(
-                        horizontal = HertzDimensions.GridMedium,
-                        vertical = HertzDimensions.GridMedium,
-                    ),
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val fraction = animation.value
+                    val scale = 0.96f + 0.04f * fraction
+                    alpha = fraction
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(pivotX, pivotY)
+                },
             ) {
-                Column(
-                    modifier = Modifier
-                        .clip(HertzShapes.Control)
-                        .verticalScroll(rememberScrollState()),
+                GlassSurface(
+                    modifier = modifier.widthIn(
+                        min = HertzDimensions.MenuMinWidth,
+                        max = HertzDimensions.MenuMaxWidth,
+                    ),
+                    shape = HertzShapes.Menu,
+                    fill = HertzGlass.menuFill(),
+                    shadowElevation = HertzDimensions.FloatingElevation,
+                    internalBlur = true,
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier
+                            .width(IntrinsicSize.Max)
+                            .heightIn(max = maxHeight)
+                            .padding(HertzDimensions.GridMedium),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .clip(HertzShapes.Control)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            content()
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * The one menu row in the whole app: plain text in a modern list, no icons.
- * Icons in every row turned menus into sticker sheets; a clean text list
- * scans faster and looks the same in all seven languages.
- */
+/** The one menu row in the whole app: plain text in a modern list, no icons. */
 @Composable
 fun GlassMenuItem(
     text: String,
@@ -137,11 +265,7 @@ fun GlassMenuItem(
     }
 }
 
-/**
- * The attachment picker: a popup anchored at the attach button with one text
- * row per type. Opens above the input pill - there is no room below the
- * button, so the popup flips up.
- */
+/** Attachment choices open above the attach control and share its leading edge. */
 @Composable
 fun AttachmentMenu(
     expanded: Boolean,
@@ -151,7 +275,14 @@ fun AttachmentMenu(
     onPickFile: () -> Unit,
     onTakePhoto: (() -> Unit)? = null,
 ) {
-    GlassMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+    GlassMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        placement = GlassMenuPlacement(
+            horizontal = GlassMenuHorizontal.Start,
+            vertical = GlassMenuVertical.Above,
+        ),
+    ) {
         if (onTakePhoto != null) {
             GlassMenuItem(text = stringResource(R.string.common_take_photo), onClick = { onDismissRequest(); onTakePhoto() })
         }

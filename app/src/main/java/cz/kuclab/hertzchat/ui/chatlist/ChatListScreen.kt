@@ -467,37 +467,39 @@ private fun ChatListRow(
         onClick = onClick,
         onLongClick = { menuOpen = true },
     ) {
+        // Anchor to the visible card, not the padded Row inside it. Popup's
+        // parent bounds otherwise lose CardPadding on every horizontal edge.
+        GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            GlassMenuItem(
+                text = stringResource(if (item.pinned) R.string.chatlist_unpin else R.string.chatlist_pin),
+                onClick = { menuOpen = false; onTogglePin() },
+            )
+            if (item.pinned && pinnedCount > 1) {
+                GlassMenuItem(
+                    text = stringResource(R.string.chatlist_move_up),
+                    onClick = { menuOpen = false; onMovePinned(true) },
+                )
+                GlassMenuItem(
+                    text = stringResource(R.string.chatlist_move_down),
+                    onClick = { menuOpen = false; onMovePinned(false) },
+                )
+            }
+            // The permanent Gerin contact can never be blocked - the ViewModel
+            // guards block() against its id as well, this only hides the action.
+            if (!item.isSelf && !isGerin) {
+                GlassMenuItem(
+                    text = stringResource(R.string.common_block),
+                    destructive = true,
+                    onClick = { menuOpen = false; onBlock() },
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HertzDimensions.CardPadding, vertical = HertzDimensions.GridLarge),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                GlassMenuItem(
-                    text = stringResource(if (item.pinned) R.string.chatlist_unpin else R.string.chatlist_pin),
-                    onClick = { menuOpen = false; onTogglePin() },
-                )
-                if (item.pinned && pinnedCount > 1) {
-                    GlassMenuItem(
-                        text = stringResource(R.string.chatlist_move_up),
-                        onClick = { menuOpen = false; onMovePinned(true) },
-                    )
-                    GlassMenuItem(
-                        text = stringResource(R.string.chatlist_move_down),
-                        onClick = { menuOpen = false; onMovePinned(false) },
-                    )
-                }
-                // The permanent Gerin contact can never be blocked - the ViewModel
-                // guards block() against its id as well, this only hides the action.
-                if (!item.isSelf && !isGerin) {
-                    GlassMenuItem(
-                        text = stringResource(R.string.common_block),
-                        destructive = true,
-                        onClick = { menuOpen = false; onBlock() },
-                    )
-                }
-            }
             if (isGroup) {
                 // Groups keep their icon placeholder - GlassAvatar only knows
                 // initials and photos, and the icon is part of the row's content.

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -586,44 +587,53 @@ private fun CreateGroupDialog(
                     singleLine = true,
                 )
                 Text(
-                    stringResource(R.string.group_create_members_hint),
+                    stringResource(R.string.group_mutual_contacts_only),
                     style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.Grid),
                 )
-                // Height-bounded lazy list: the dialog stays small and scrolls
-                // the members instead of growing past the screen with many contacts.
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight)) {
-                    items(contacts, key = { it.contactId }) { contact ->
-                        GlassSurface(
-                            onClick = {
-                                selected.value = if (contact.contactId in selected.value) {
-                                    selected.value - contact.contactId
-                                } else {
-                                    selected.value + contact.contactId
-                                }
-                            },
-                            shape = HertzShapes.Small,
-                            // No own border inside the dialog surface - the press
-                            // tint and focus ring still show the row is clickable.
-                            showEdge = false,
-                            shadowElevation = HertzDimensions.NoElevation,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.GridMedium, vertical = HertzDimensions.Grid),
-                                verticalAlignment = Alignment.CenterVertically,
+                if (contacts.isEmpty()) {
+                    Text(
+                        stringResource(R.string.group_create_solo_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = HertzDimensions.GridMedium),
+                    )
+                } else {
+                    // Height-bounded lazy list: the dialog stays small and scrolls
+                    // the members instead of growing past the screen with many contacts.
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight)) {
+                        items(contacts, key = { it.contactId }) { contact ->
+                            GlassSurface(
+                                onClick = {
+                                    selected.value = if (contact.contactId in selected.value) {
+                                        selected.value - contact.contactId
+                                    } else {
+                                        selected.value + contact.contactId
+                                    }
+                                },
+                                shape = HertzShapes.Small,
+                                fill = Color.Transparent,
+                                showEdge = false,
+                                shadowElevation = HertzDimensions.NoElevation,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                GlassCheckbox(
-                                    checked = contact.contactId in selected.value,
-                                    onCheckedChange = null,
-                                    contentDescription = contact.nickname,
-                                )
-                                Text(
-                                    contact.nickname,
-                                    modifier = Modifier.padding(start = HertzDimensions.Grid).weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.GridMedium, vertical = HertzDimensions.Grid),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    GlassCheckbox(
+                                        checked = contact.contactId in selected.value,
+                                        onCheckedChange = null,
+                                        contentDescription = contact.nickname,
+                                    )
+                                    Text(
+                                        contact.nickname,
+                                        modifier = Modifier.padding(start = HertzDimensions.Grid).weight(1f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }

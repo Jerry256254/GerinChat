@@ -1,5 +1,6 @@
 package cz.kuclab.hertzchat.ui.common
 
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,19 +21,33 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
+
+/** Keep the activity behind a dialog sharp and at its original brightness. */
+@Composable
+private fun ClearDialogWindowEffects() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val provider = (view as? DialogWindowProvider) ?: (view.parent as? DialogWindowProvider)
+        provider?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        onDispose { }
+    }
+}
 
 /**
  * The single alert-dialog layout. Material's AlertDialog no longer owns title,
  * text or action geometry: long locales wrap instead of colliding, and every
- * dialog uses the same glass container, 24 dp grid and blur window.
+ * dialog uses the same compact glass container and bounded internal blur.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -44,10 +59,10 @@ fun HertzAlertDialog(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
-    properties: DialogProperties = DialogProperties(),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        WindowBlurBehind()
+        ClearDialogWindowEffects()
         GlassSurface(
             modifier = modifier
                 .fillMaxWidth()
@@ -56,11 +71,12 @@ fun HertzAlertDialog(
             shape = HertzShapes.Dialog,
             fill = HertzGlass.dialogFill(),
             shadowElevation = HertzDimensions.FloatingElevation,
+            internalBlur = true,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HertzDimensions.DialogPadding),
+                    .padding(HertzDimensions.GridXXLarge),
             ) {
                 if (icon != null) {
                     Box(
@@ -99,7 +115,7 @@ fun HertzAlertDialog(
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = HertzDimensions.DialogPadding),
+                        .padding(top = HertzDimensions.GridXLarge),
                     maxItemsInEachRow = 2,
                     horizontalArrangement = Arrangement.spacedBy(
                         HertzDimensions.ControlGap,
@@ -130,27 +146,42 @@ fun HertzModalBottomSheet(
             modifier = modifier,
             sheetState = sheetState,
             shape = HertzShapes.Dialog,
-            containerColor = HertzGlass.dialogFill(),
+            containerColor = Color.Transparent,
             contentColor = HertzGlass.contentOnGlass(),
             scrimColor = Color.Transparent,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(
-                            top = HertzDimensions.GridMedium,
-                            bottom = HertzDimensions.RowSpacing,
-                        )
-                        .size(
-                            width = HertzDimensions.SheetHandleWidth,
-                            height = HertzDimensions.SheetHandleHeight,
-                        )
-                        .clip(HertzShapes.Pill)
-                        .background(HertzGlass.stroke()),
-                )
-            },
+            dragHandle = null,
         ) {
-            WindowBlurBehind()
-            content()
+            ClearDialogWindowEffects()
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = HertzShapes.Dialog,
+                fill = HertzGlass.dialogFill(),
+                shadowElevation = HertzDimensions.NoElevation,
+                internalBlur = true,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                top = HertzDimensions.GridMedium,
+                                bottom = HertzDimensions.RowSpacing,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(
+                                    width = HertzDimensions.SheetHandleWidth,
+                                    height = HertzDimensions.SheetHandleHeight,
+                                )
+                                .clip(HertzShapes.Pill)
+                                .background(HertzGlass.stroke()),
+                        )
+                    }
+                    content()
+                }
+            }
         }
     }
 }

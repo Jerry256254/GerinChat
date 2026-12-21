@@ -1,13 +1,5 @@
 package cz.kuclab.hertzchat.ui.common
 
-import android.content.Context
-import android.graphics.drawable.ColorDrawable
-import android.os.Build
-import android.util.Log
-import android.view.View
-import android.view.Window
-import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -38,11 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.window.DialogWindowProvider
-import cz.kuclab.hertzchat.BuildConfig
 import cz.kuclab.hertzchat.ui.theme.GerinPalette
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
@@ -64,9 +51,9 @@ import dev.chrisbanes.haze.hazeChild
  *   Haze: the screen puts [dev.chrisbanes.haze.haze] on its scrolling content
  *   and passes the [HazeState] down to the bars, which register with
  *   [hazeChild]. Real blur on Android 12L+, a matching tint scrim below.
- * - popup menus, dialogs and bottom sheets live in their own windows, where
- *   Haze can't reach, so they blur with the platform blur-behind instead
- *   (see [WindowBlurBehind], Android 12+) over a translucent fill.
+ * - popup menus, dialogs and bottom sheets use [activityGlassBlur]: a neutral
+ *   activity snapshot drawn only inside the element's clipped bounds. Window
+ *   blur-behind flags are never set, so the surrounding activity stays sharp.
  */
 object HertzGlass {
     /** Default translucent fill for bars, rows and bubbles-theirs. */
@@ -81,19 +68,13 @@ object HertzGlass {
     @Composable
     fun fillPinned(): Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.60f)
 
-    /** Anchored menus stay readable with or without platform window blur. */
+    /** Neutral transparent menu glass; bounded internal blur supplies the frost. */
     @Composable
-    fun menuFill(): Color {
-        val blurred = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (blurred) 0.68f else 0.94f)
-    }
+    fun menuFill(): Color = Color(GerinPalette.SurfaceLowest).copy(alpha = 0.45f)
 
-    /** Modal dialogs and sheets use the same material with a heavier reading fill. */
+    /** Modal dialogs and sheets use the same neutral material with a reading fill. */
     @Composable
-    fun dialogFill(): Color {
-        val blurred = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (blurred) 0.82f else 0.96f)
-    }
+    fun dialogFill(): Color = Color(GerinPalette.SurfaceLowest).copy(alpha = 0.60f)
 
     /** Hairline edge around every glass surface. */
     @Composable
@@ -184,6 +165,8 @@ fun GlassSurface(
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    /** Bounded neutral blur inside this surface only; never blurs the surrounding window. */
+    internalBlur: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -201,10 +184,15 @@ fun GlassSurface(
     } else {
         Modifier
     }
-    val hazeMod = if (hazeState != null) {
+    val hazeMod = if (hazeState != null && !internalBlur) {
         Modifier.hazeChild(hazeState, shape, HertzGlass.hazeStyle())
     } else {
         Modifier
+    }
+    val edgeMod = if (showEdge) {
+        Modifier.glassEdge(shape, source)
+    } else {
+        Modifier.glassFocusRing(shape, source)
     }
     // Haze supplies the blur, never the only readable background. A translucent
     // underlay remains when blur is unsupported, disabled or still initializing.
@@ -213,21 +201,23 @@ fun GlassSurface(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false, ambientColor = scrim.copy(alpha = 0.30f), spotColor = scrim.copy(alpha = 0.45f))
             .clip(shape)
-            // Underlay is behind Haze, not painted over its blurred output.
-            // If blur is unavailable, Haze's translucent tint still composites
-            // over this readable fallback instead of leaving transparent chrome.
-            .background(underlay)
+            // Internal blur gets its own empty background child below. Applying
+            // a render effect to this parent would blur content() as well.
+            .then(if (internalBlur) Modifier else Modifier.background(underlay))
             .then(hazeMod)
             .then(clickableMod)
-            .then(
-                if (showEdge) {
-                    Modifier.glassEdge(shape, source)
-                } else {
-                    Modifier.glassFocusRing(shape, source)
-                },
-            ),
+            .then(if (internalBlur) Modifier else edgeMod),
     ) {
+        if (internalBlur) {
+            Box(Modifier.matchParentSize().activityGlassBlur())
+            // A translucent reading fill sits above the blurred bitmap and
+            // below the sharp content, exactly like the in-layout Haze chrome.
+            Box(Modifier.matchParentSize().background(underlay))
+        }
         content()
+        if (internalBlur) {
+            Box(Modifier.matchParentSize().then(edgeMod))
+        }
         if (press > 0f) {
             Box(Modifier.matchParentSize().background(pressColor.copy(alpha = 0.08f * press), shape))
         }
@@ -388,80 +378,7 @@ fun GlassAmbientBackground(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Blurs whatever sits behind this window - the frosted backdrop for popup
- * menus, dialogs and bottom sheets, which live in their own windows where
- * Haze can't reach. Must be called from *inside* the popup/dialog/sheet
- * content (so [LocalView] belongs to that window); anywhere else it would
- * find the activity window instead. Android 12+ only - below that it renders
- * nothing and the translucent fills carry the look on their own.
- */
-@Composable
-fun WindowBlurBehind(radius: Dp = HertzDimensions.WindowBlurRadius) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val view = LocalView.current
-    val density = LocalDensity.current
-    SideEffect {
-        runCatching {
-            val radiusPx = with(density) { radius.roundToPx() }
-            val dialogWindow = findDialogWindow(view)
-            if (dialogWindow != null) {
-                applyWindowBlur(dialogWindow, radiusPx)
-            } else {
-                check(applyPopupWindowBlur(view, radiusPx)) { "Popup window not found" }
-            }
-        }.onFailure { error ->
-            if (BuildConfig.DEBUG) Log.w("HertzGlass", "Window blur unavailable", error)
-        }
-    }
-}
-
-private fun findDialogWindow(view: View): Window? {
-    var parent = view.parent
-    while (parent != null) {
-        if (parent is DialogWindowProvider) return parent.window
-        parent = parent.parent
-    }
-    return null
-}
-
-@RequiresApi(Build.VERSION_CODES.S)
-private fun applyWindowBlur(window: Window, radiusPx: Int) {
-    val params = window.attributes
-    params.blurBehindRadius = radiusPx
-    // Real frost without darkening the content behind the popup/dialog.
-    params.flags = (params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND) and
-        WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-    params.dimAmount = 0f
-    window.attributes = params
-    // A fully opaque window background would hide the platform blur completely.
-    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-}
-
-@RequiresApi(Build.VERSION_CODES.S)
-private fun applyPopupWindowBlur(view: View, radiusPx: Int): Boolean {
-    // PopupLayout does not expose Compose's DialogWindowProvider. Its root is
-    // the ancestor carrying WindowManager.LayoutParams.
-    var parent = view.parent
-    while (parent != null) {
-        val root = parent as? View
-        val params = root?.layoutParams
-        if (root != null && params is WindowManager.LayoutParams) {
-            params.blurBehindRadius = radiusPx
-            params.flags = (params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND) and
-                WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-            params.dimAmount = 0f
-            root.background = ColorDrawable(android.graphics.Color.TRANSPARENT)
-            (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-                .updateViewLayout(root, params)
-            return true
-        }
-        parent = parent.parent
-    }
-    return false
-}
-
-/** Glass-tinted container for the modal confirmation dialogs, so they sit in the same material family as the menus: sheer over the platform blur (callers add [WindowBlurBehind]), solid below Android 12. */
+/** Glass-tinted container for modal content using the same neutral bounded material as menus. */
 @Composable
 fun GlassDialogTheme(content: @Composable () -> Unit) {
     val container = HertzGlass.dialogFill()
