@@ -47,16 +47,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import dev.chrisbanes.haze.HazeState
@@ -127,7 +130,7 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
     val path = message?.mediaPath
     val probe = rememberFileProbe(path)
     val file = probe?.file
-    val name = message?.mediaFileName ?: path?.let { File(it).name } ?: "Soubor"
+    val name = message?.mediaFileName ?: path?.let { File(it).name } ?: stringResource(R.string.file_default_name)
     val mime = message?.mediaMimeType
 
     val hazeState = remember { HazeState() }
@@ -136,17 +139,17 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
-            Box(modifier = Modifier.fillMaxSize().padding(top = 76.dp)) {
+            Box(modifier = Modifier.fillMaxSize().padding(top = HertzDimensions.BarContentTop)) {
             when {
                 message == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
+                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
                 }
                 probe == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
+                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
                 }
                 file == null -> UnsupportedContent(
                     name = name,
-                    reason = "Soubor už není na zařízení k dispozici.",
+                    reason = stringResource(R.string.file_missing),
                     onOpenExternal = null,
                     onDownload = null,
                 )
@@ -154,7 +157,7 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
                 isPdf(mime, name) -> PdfPreview(file = file)
                 else -> UnsupportedContent(
                     name = name,
-                    reason = "Tenhle typ souboru vestavěný prohlížeč neumí - můžeš si ho stáhnout nebo otevřít v jiné appce.",
+                    reason = stringResource(R.string.file_unsupported_reason),
                     onOpenExternal = {
                         runCatching {
                             val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
@@ -178,7 +181,7 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
                     if (file != null) {
                         GlassCircleButton(
                             icon = HertzIcons.Download,
-                            contentDescription = "Stáhnout",
+                            contentDescription = stringResource(R.string.file_download),
                             onClick = viewModel::download,
                             hazeState = hazeState,
                         )
@@ -215,7 +218,7 @@ private fun TextPreview(file: File) {
     val content = text
     if (content == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
+            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
         }
     } else {
         // Pinch scales the text; panning is deliberately left alone so the
@@ -224,10 +227,10 @@ private fun TextPreview(file: File) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (truncated) {
                 Text(
-                    "Náhled je zkrácený (prvních ${MAX_TEXT_PREVIEW_BYTES / 1024} kB)",
+                    stringResource(R.string.file_preview_truncated, MAX_TEXT_PREVIEW_BYTES / 1024),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(HertzDimensions.GridXLarge),
                 )
             }
             Text(
@@ -243,7 +246,7 @@ private fun TextPreview(file: File) {
                             textScale = (textScale * zoom).coerceIn(1f, 4f)
                         }
                     }
-                    .padding(16.dp),
+                    .padding(HertzDimensions.GridXLarge),
             )
         }
     }
@@ -358,15 +361,15 @@ private fun PdfPreview(file: File) {
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
-                failed -> Text("PDF se nepodařilo otevřít", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                bitmap == null -> AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 32.dp)
+                failed -> Text(stringResource(R.string.file_pdf_open_failed), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                bitmap == null -> AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
                 else -> Image(
                     bitmap = bitmap!!.asImageBitmap(),
-                    contentDescription = "Strana ${pageIndex + 1}",
+                    contentDescription = stringResource(R.string.file_pdf_page_content_desc, pageIndex + 1),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(8.dp)
+                        .padding(HertzDimensions.GridMedium)
                         .graphicsLayer {
                             scaleX = pdfScale.value
                             scaleY = pdfScale.value
@@ -410,20 +413,20 @@ private fun PdfPreview(file: File) {
         }
         if (pageCount > 1) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridMedium),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassCircleButton(
                     icon = HertzIcons.ChevronLeft,
-                    contentDescription = "Předchozí strana",
+                    contentDescription = stringResource(R.string.file_pdf_previous_page),
                     onClick = { pageIndex = (pageIndex - 1 + pageCount) % pageCount },
                     enabled = bitmap != null,
                 )
                 Text("${pageIndex + 1} / $pageCount", style = MaterialTheme.typography.labelLarge)
                 GlassCircleButton(
                     icon = HertzIcons.ChevronRight,
-                    contentDescription = "Další strana",
+                    contentDescription = stringResource(R.string.file_pdf_next_page),
                     onClick = { pageIndex = (pageIndex + 1) % pageCount },
                     enabled = bitmap != null,
                 )
@@ -435,27 +438,44 @@ private fun PdfPreview(file: File) {
 @Composable
 private fun UnsupportedContent(name: String, reason: String, onOpenExternal: (() -> Unit)?, onDownload: (() -> Unit)?) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
+        modifier = Modifier.fillMaxSize().padding(HertzDimensions.DialogPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            Icons.AutoMirrored.Filled.InsertDriveFile,
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(name, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-        Text(
-            reason,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
-        )
+        // The icon/name/reason block scrolls when a long locale string would
+        // otherwise push the actions off screen; the actions stay visible.
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.InsertDriveFile,
+                contentDescription = null,
+                modifier = Modifier.size(HertzDimensions.IconSizeXLarge),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = HertzDimensions.GridXLarge),
+            )
+            Text(
+                reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = HertzDimensions.GridMedium, bottom = HertzDimensions.GridXLarge),
+            )
+        }
         if (onDownload != null) {
             GlassPillButton(
-                text = "Stáhnout",
+                text = stringResource(R.string.file_download),
                 onClick = onDownload,
                 icon = HertzIcons.Download,
                 modifier = Modifier.fillMaxWidth(),
@@ -463,11 +483,11 @@ private fun UnsupportedContent(name: String, reason: String, onOpenExternal: (()
         }
         if (onOpenExternal != null) {
             GlassPillButton(
-                text = "Otevřít v jiné appce",
+                text = stringResource(R.string.file_open_external),
                 onClick = onOpenExternal,
                 icon = Icons.AutoMirrored.Filled.OpenInNew,
                 filled = false,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
             )
         }
     }

@@ -1,5 +1,8 @@
 package cz.kuclab.hertzchat.update
 
+import android.content.Context
+import cz.kuclab.hertzchat.R
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
@@ -37,7 +40,9 @@ internal fun isNewerVersion(remote: String, local: String): Boolean {
  * would, with no account/token needed.
  */
 @Singleton
-class UpdateChecker @Inject constructor() {
+class UpdateChecker @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -51,7 +56,7 @@ class UpdateChecker @Inject constructor() {
             connection.useCaches = false
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                    error("Server odpověděl kódem ${connection.responseCode}")
+                    error(context.getString(R.string.update_http_error, connection.responseCode))
                 }
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
                 val release = json.decodeFromString(GithubRelease.serializer(), body)

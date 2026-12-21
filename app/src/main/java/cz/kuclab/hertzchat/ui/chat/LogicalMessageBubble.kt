@@ -18,8 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.MessageEntity
@@ -74,8 +75,8 @@ fun LogicalMessageBubble(
                 GlassAvatar(
                     nickname = senderNickname.orEmpty(),
                     avatarPath = senderAvatarPath,
-                    modifier = Modifier.padding(end = 4.dp),
-                    size = 20.dp,
+                    modifier = Modifier.padding(end = HertzDimensions.Grid),
+                    size = HertzDimensions.AvatarSizeTiny,
                 )
             }
             Column {
@@ -85,7 +86,7 @@ fun LogicalMessageBubble(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = HertzGlass.accentText(),
-                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(start = HertzDimensions.Grid, bottom = HertzDimensions.Grid),
                     )
                 }
                 Box(
@@ -136,13 +137,13 @@ private fun SingleBubble(
         MessageType.TEXT -> GlassSurface(
             shape = shape,
             fill = fill,
-            shadowElevation = 0.dp,
+            shadowElevation = HertzDimensions.NoElevation,
             modifier = Modifier.widthIn(
                 min = HertzDimensions.MessageBubbleMinWidth,
                 max = HertzDimensions.MessageBubbleMaxWidth,
             ),
         ) {
-            val pad = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+            val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium)
             if (searchQuery.isBlank()) {
                 CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
             } else {
@@ -164,7 +165,7 @@ private fun SingleBubble(
         MessageType.VOICE -> GlassSurface(
             shape = shape,
             fill = fill,
-            shadowElevation = 0.dp,
+            shadowElevation = HertzDimensions.NoElevation,
             modifier = Modifier
                 .widthIn(
                     min = HertzDimensions.AttachmentBubbleMinWidth,
@@ -177,7 +178,7 @@ private fun SingleBubble(
         MessageType.FILE -> GlassSurface(
             shape = shape,
             fill = fill,
-            shadowElevation = 0.dp,
+            shadowElevation = HertzDimensions.NoElevation,
             modifier = Modifier
                 .widthIn(
                     min = HertzDimensions.AttachmentBubbleMinWidth,
@@ -207,19 +208,19 @@ private fun BatchBubble(
     GlassSurface(
         shape = shape,
         fill = fill,
-        shadowElevation = 0.dp,
+        shadowElevation = HertzDimensions.NoElevation,
         modifier = Modifier.widthIn(
             min = HertzDimensions.MessageBubbleMinWidth,
             max = HertzDimensions.MessageBubbleMaxWidth,
         ),
     ) {
-        Column(modifier = Modifier.padding(if (media.isEmpty()) 0.dp else 6.dp)) {
+        Column(modifier = Modifier.padding(if (media.isEmpty()) HertzDimensions.NoSpace else HertzDimensions.GridMedium)) {
             if (media.isNotEmpty()) {
                 val pagerState = rememberPagerState(pageCount = { media.size })
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
-                    pageSpacing = 8.dp,
+                    pageSpacing = HertzDimensions.GridMedium,
                 ) { page ->
                     val message = media[page]
                     // The page, not a fixed-size child, owns the available size.
@@ -249,12 +250,12 @@ private fun BatchBubble(
                         "${pagerState.currentPage + 1}/${media.size}",
                         style = MaterialTheme.typography.labelSmall,
                         color = textColor.copy(alpha = 0.75f),
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = HertzDimensions.Grid),
                     )
                 }
             }
             textItems.forEach { message ->
-                val pad = Modifier.padding(horizontal = 14.dp, vertical = if (media.isEmpty()) 9.dp else 6.dp)
+                val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = if (media.isEmpty()) HertzDimensions.GridMedium else HertzDimensions.GridMedium)
                 if (searchQuery.isBlank()) {
                     CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
                 } else {
@@ -272,42 +273,37 @@ private fun BatchBubble(
     }
 }
 
+internal fun privateDeliveryState(items: List<MessageEntity>): DeliveryState = when {
+    items.any { it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING } -> DeliveryState.PENDING
+    items.any { it.deliveryState == DeliveryState.FAILED } -> DeliveryState.FAILED
+    else -> DeliveryState.SENT
+}
+
 @Composable
 private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, animatePending: Boolean) {
     if (!fromMe) return
-    val state = when {
-        items.any { it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING } -> DeliveryState.PENDING
-        items.any { it.deliveryState == DeliveryState.SENT } -> DeliveryState.SENT
-        items.any { it.deliveryState == DeliveryState.FAILED } -> DeliveryState.FAILED
-        items.all { it.deliveryState == DeliveryState.READ } -> DeliveryState.READ
-        else -> DeliveryState.DELIVERED
-    }
-    val modifier = Modifier.padding(top = 3.dp, bottom = 1.dp, end = 10.dp)
+    // DELIVERED and legacy READ rows intentionally look identical to SENT.
+    // No double tick, read color or seen/unseen distinction leaves this device.
+    val state = privateDeliveryState(items)
+    val modifier = Modifier.padding(top = HertzDimensions.Grid, bottom = HertzDimensions.Grid, end = HertzDimensions.GridMedium)
     when (state) {
         DeliveryState.PENDING, DeliveryState.SENDING -> AtomSpinner(
             color = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-            size = 16.dp,
+            size = HertzDimensions.IconSizeSmall,
             modifier = modifier,
             animated = animatePending,
         )
-        DeliveryState.SENT -> Icon(
+        DeliveryState.SENT, DeliveryState.DELIVERED, DeliveryState.READ -> Icon(
             HertzIcons.Check,
-            contentDescription = "Odesláno",
+            contentDescription = stringResource(R.string.message_sent),
             tint = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-            modifier = modifier.size(15.dp),
-        )
-        DeliveryState.DELIVERED, DeliveryState.READ -> Icon(
-            HertzIcons.DoneAll,
-            contentDescription = if (state == DeliveryState.READ) "Přečteno" else "Doručeno",
-            tint = if (state == DeliveryState.READ) MaterialTheme.colorScheme.primary
-            else HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-            modifier = modifier.size(16.dp),
+            modifier = modifier.size(HertzDimensions.IconSizeSmall),
         )
         DeliveryState.FAILED -> Icon(
             HertzIcons.ErrorOutline,
-            contentDescription = "Odeslání se nezdařilo",
+            contentDescription = stringResource(R.string.message_send_failed),
             tint = MaterialTheme.colorScheme.error,
-            modifier = modifier.size(16.dp),
+            modifier = modifier.size(HertzDimensions.IconSizeSmall),
         )
     }
 }

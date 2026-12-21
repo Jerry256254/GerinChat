@@ -1,7 +1,10 @@
 package cz.kuclab.hertzchat.ui.common
 
 
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,8 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import cz.kuclab.hertzchat.locale.SUPPORTED_LANGUAGES
+
+/** Compose may wrap the Activity in a ContextThemeWrapper; unwrap it before recreating. */
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
  * Shared between Onboarding and Settings so the language choice behaves the
@@ -35,15 +44,24 @@ fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> 
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
-            Text(label)
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.Language,
+                contentDescription = null,
+                tint = HertzGlass.contentOnGlass().copy(alpha = 0.72f),
+                modifier = Modifier.padding(end = HertzDimensions.GridLarge),
+            )
+            Text(label, modifier = Modifier.weight(1f))
         }
-        Box {
-            GlassTextButton(text = currentLabel, onClick = { expanded = true })
+        Box(modifier = Modifier.weight(1f)) {
+            GlassTextButton(
+                text = currentLabel,
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
             AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 SUPPORTED_LANGUAGES.forEach { language ->
                     GlassMenuItem(
@@ -52,7 +70,7 @@ fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> 
                             expanded = false
                             if (language.code != currentCode) {
                                 onChange(language.code)
-                                (context as? Activity)?.recreate()
+                                context.findActivity()?.recreate()
                             }
                         },
                     )

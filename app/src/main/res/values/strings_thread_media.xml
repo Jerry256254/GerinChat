@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
+    <string name="chat_mic_permission">Hlasové zprávy potřebují oprávnění k mikrofonu.</string>
+    <string name="chat_recording_failed">Nahrávání se nezdařilo.</string>
+    <string name="chat_self_name_format">%1$s (Ty)</string>
+    <string name="chat_message_placeholder">Zpráva</string>
+    <string name="chat_attach">Přiložit</string>
+    <string name="chat_clear_title">Vyčistit konverzaci?</string>
+    <string name="chat_clear_text">Smaže se celá historie zpráv v tomto chatu na tomto zařízení. Kontakt zůstane - jen jeho zprávy zmizí.</string>
+    <string name="chat_options">Možnosti konverzace</string>
+    <string name="chat_menu_search">Hledat v konverzaci</string>
+    <string name="chat_menu_clear">Vyčistit konverzaci</string>
+    <string name="chat_copy_gerin_id">Zkopírovat Gerin ID</string>
+    <string name="chat_qr_code_description">QR kód kontaktu</string>
+    <string name="chat_qr_scan_hint">Naskenuj pro přidání kontaktu</string>
+    <string name="chat_block_contact">Blokovat kontakt</string>
+    <string name="chat_message_queued">Zpráva se odešle po připojení k I2P</string>
+    <string name="chat_show_full_message">Zobrazit celou zprávu</string>
+    <string name="chat_hide_message">Skrýt zprávu</string>
+
+    <!-- Group chat thread: GroupChatScreen, GroupChatViewModel -->
+    <string name="group_mic_permission">Hlasové zprávy potřebují oprávnění k mikrofonu.</string>
+    <string name="group_recording_failed">Nahrávání se nezdařilo.</string>
+    <string name="group_message_placeholder">Zpráva, nebo @jméno</string>
+    <string name="group_attach">Přiložit</string>
+    <string name="group_members_title">Členové skupiny</string>
+    <string name="group_self">Já</string>
+    <string name="group_remove_member_format">Odebrat %1$s</string>
+    <string name="group_add_member">Přidat člena</string>
+    <string name="group_all_contacts_in">Všechny tvoje kontakty jsou už ve skupině.</string>
+    <string name="group_mutual_contacts_only">Přidat lze jen vzájemné kontakty</string>
+    <string name="group_clear_title">Vyčistit konverzaci?</string>
+    <string name="group_clear_text">Smaže se celá historie zpráv v této skupině na tomto zařízení. Členství ve skupině zůstane.</string>
+    <string name="group_leave_title">Opustit skupinu?</string>
+    <string name="group_leave_text">Místní historie zpráv této skupiny se smaže. Ostatní členové o tom nebudou automaticky informováni.</string>
+    <string name="group_menu_leave">Opustit skupinu</string>
+    <string name="group_delete_title">Smazat skupinu?</string>
+    <string name="group_delete_text">Skupina se smaže tobě i všem členům včetně jejich historie. Členové, kteří jsou zrovna offline, o ni přijdou, jakmile se připojí. Tohle nejde vzít zpět.</string>
+    <string name="group_menu_delete">Smazat skupinu</string>
+    <string name="group_menu_search">Hledat v konverzaci</string>
+    <string name="group_menu_clear">Vyčistit konverzaci</string>
+    <string name="group_name_fallback">Skupina</string>
+    <string name="group_options">Možnosti</string>
+    <string name="group_message_queued">Zpráva se odešle po připojení k I2P</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d člen</item>
+        <item quantity="few">%1$d členové</item>
+        <item quantity="many">%1$d členu</item>
+        <item quantity="other">%1$d členů</item>
+    </plurals>
+
+    <!-- Media bubbles, fullscreen viewer and download notices -->
+    <string name="media_play_video">Přehrát video</string>
+    <string name="media_download_voice">Stáhnout hlasovku</string>
+    <string name="media_download_file">Stáhnout soubor</string>
+    <string name="media_viewer_title">Náhled</string>
+    <string name="media_fullscreen_image">Obrázek na celou obrazovku</string>
+    <string name="media_file_unavailable">Soubor už není k dispozici</string>
+    <string name="media_saved_to">Uloženo do %1$s</string>
+    <string name="media_save_failed">Uložení selhalo</string>
+
+    <!-- Photo editor -->
+    <string name="editor_aspect_original">Původní</string>
+    <string name="editor_aspect_free">Volný</string>
+    <string name="editor_title">Upravit fotku</string>
+    <string name="editor_export_failed">Uložení se nezdařilo, zkus to znovu.</string>
+    <string name="editor_rotate_left">Otočit doleva</string>
+    <string name="editor_rotate_right">Otočit doprava</string>
+    <string name="editor_brush">Štětec</string>
+    <string name="editor_size">Velikost</string>
+    <string name="editor_preview_description">Náhled úpravy obrázku</string>
+
+    <!-- Attachment tray and staging -->
+    <string name="attachment_remove">Odebrat přílohu</string>
+    <string name="attachment_open_failed">Nelze otevřít vybraný soubor</string>
+</resources>

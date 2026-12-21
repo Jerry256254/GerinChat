@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gerin assistant screen and WebView controller -->
+    <string name="gerin_load_error">Не удалось загрузить Gerin. Проверь подключение и повтори попытку.\n%1$s</string>
+    <string name="gerin_retry">Повторить</string>
+    <string name="gerin_menu_content_desc">Настройки Gerin</string>
+    <string name="gerin_menu_reload">Обновить</string>
+    <string name="gerin_menu_clear_data">Очистить данные сайта</string>
+    <string name="gerin_permission_title">Доступ для Gerin</string>
+    <string name="gerin_permission_message">Сайт heygerin.com запрашивает %1$s. Разрешить доступ только для этого сервиса?</string>
+    <string name="gerin_permission_camera_mic">камеру и микрофон</string>
+    <string name="gerin_permission_camera">камеру</string>
+    <string name="gerin_permission_mic">микрофон</string>
+    <string name="gerin_permission_generic">запрошенные разрешения</string>
+    <string name="gerin_permission_allow">Разрешить</string>
+    <string name="gerin_permission_deny">Отклонить</string>
+    <string name="gerin_cancel">Отмена</string>
+    <string name="gerin_clear_confirm_title">Очистить веб-данные Gerin?</string>
+    <string name="gerin_clear_confirm_message">Будут удалены cookies, localStorage и кэш сайтов в этом приложении (Gerin и возможный вход через Google). Придётся войти заново. Чаты Gerin Chat это не затронет.</string>
+    <string name="gerin_clear_confirm_button">Очистить</string>
+    <string name="gerin_web_load_failed">Не удалось загрузить сайт</string>
+    <string name="gerin_http_error">HTTP %1$d</string>
+    <string name="gerin_download_failed">Не удалось начать скачивание</string>
+    <string name="gerin_link_open_failed">Не удалось открыть ссылку</string>
+
+    <!-- Identity status on onboarding + QR identity migration -->
+    <string name="migration_identity_checking">Проверка сохранённой идентичности…</string>
+    <string name="migration_identity_unreadable_title">Сохранённая идентичность нечитаема или противоречива</string>
+    <string name="migration_identity_unreadable_body">Мы не создадим новую идентичность сейчас, чтобы не перезаписать исходную. Восстанови её QR-кодом на чистой установке. Если в приложении есть старые данные, сначала удали их в системных настройках хранилища.</string>
+    <string name="migration_open_app_settings">Открыть настройки приложения</string>
+    <string name="migration_identity_create_failed">Не удалось создать идентичность. Попробуй ещё раз.</string>
+    <string name="migration_export_instructions">Отсканируй этот QR-код новым устройством, чтобы продолжить с той же идентичностью.</string>
+    <string name="migration_export_not_ready">I2P-идентичность ещё не готова. Дождись подключения и открой экспорт заново.</string>
+    <string name="migration_qr_generation_failed">Не удалось создать QR-код. Закрой и открой экспорт заново.</string>
+    <string name="migration_qr_preparing">Подготовка QR-кода…</string>
+    <string name="migration_qr_content_desc">QR-код идентичности</string>
+    <string name="migration_export_privacy_note">Передаётся только твой криптографический ключ идентичности, а не история сообщений или медиа - они остаются только на этом устройстве, ведь они нигде не хранятся в облаке.</string>
+    <string name="migration_done">Готово</string>
+    <string name="migration_export_title">Перенос идентичности</string>
+    <string name="migration_import_instructions">Наведи камеру на QR-код, показанный на старом устройстве в Профиль → Перенести идентичность.</string>
+    <string name="migration_import_invalid">Недействительный или повреждённый QR-код</string>
+    <string name="migration_camera_permission_rationale">Для сканирования QR-кода нужен доступ к камере.</string>
+    <string name="migration_camera_permission_button">Разрешить камеру</string>
+    <string name="migration_import_success">Идентичность импортирована. Приложение сейчас перезапустится, чтобы применить изменения.</string>
+    <string name="migration_restart">Перезапустить</string>
+    <string name="migration_import_title">Сканировать идентичность</string>
+    <string name="migration_camera_start_failed">Не удалось запустить камеру. Попробуй открыть сканер заново.</string>
+
+    <!-- Built-in file viewer -->
+    <string name="file_default_name">Файл</string>
+    <string name="file_missing">Файл больше недоступен на устройстве.</string>
+    <string name="file_unsupported_reason">Встроенный просмотрщик не умеет открывать этот тип файла - ты можешь скачать его или открыть в другом приложении.</string>
+    <string name="file_download">Скачать</string>
+    <string name="file_open_external">Открыть в другом приложении</string>
+    <string name="file_preview_truncated">Предпросмотр сокращён (первые %1$d КБ)</string>
+    <string name="file_pdf_open_failed">Не удалось открыть PDF</string>
+    <string name="file_pdf_page_content_desc">Страница %1$d</string>
+    <string name="file_pdf_previous_page">Предыдущая страница</string>
+    <string name="file_pdf_next_page">Следующая страница</string>
+    <string name="file_not_available">Файл больше недоступен</string>
+    <string name="file_saved_to">Сохранено в %1$s</string>
+    <string name="file_save_failed">Не удалось сохранить</string>
+
+    <!-- Update available dialog -->
+    <string name="update_title">Доступна новая версия %1$s</string>
+    <string name="update_message">У тебя старая версия - обновись, новые версии также содержат исправления безопасности.</string>
+    <string name="update_downloading">Скачивание версии %1$s…</string>
+    <string name="update_install_blocked">Разреши установку из этого источника и повтори попытку.</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_open_github">Открыть GitHub</string>
+    <string name="update_later">Позже</string>
+
+    <!-- Crash report dialog -->
+    <string name="crash_title">Приложение в прошлый раз аварийно завершилось</string>
+    <string name="crash_message">Это отчёт о сбое. Скопируй его и отправь разработчику - в нём точная причина.</string>
+    <string name="crash_copy">Копировать</string>
+
+    <!-- Notification channels and foreground service -->
+    <string name="service_channel_messages">Сообщения и запросы</string>
+    <string name="service_unknown_sender">Неизвестный</string>
+    <string name="service_preview_image">📷 Изображение</string>
+    <string name="service_preview_video">🎥 Видео</string>
+    <string name="service_preview_voice">🎤 Голосовое сообщение</string>
+    <string name="service_preview_file">📎 Файл</string>
+    <string name="service_mentioned_you">%1$s упомянул(а) вас в %2$s</string>
+    <string name="service_friend_request_title">Новый запрос в друзья</string>
+    <string name="service_friend_request_text">%1$s хочет добавить вас</string>
+    <string name="service_channel_p2p">P2P-подключение</string>
+    <string name="service_foreground_title">Gerin Chat в сети</string>
+    <string name="service_foreground_text">Ожидание входящих сообщений и запросов в друзья</string>
+
+    <!-- I2P transport bootstrap labels, errors and diagnostics -->
+    <string name="network_router_starting">Запуск маршрутизатора I2P</string>
+    <string name="network_opening_address">Открытие твоего адреса в сети</string>
+    <string name="network_searching_routers">Поиск маршрутизаторов в сети</string>
+    <string name="network_downloading_router_list">Скачивание списка маршрутизаторов сети (%1$d из %2$d)</string>
+    <string name="network_building_tunnels">Построение туннелей (известных маршрутизаторов: %1$d)</string>
+    <string name="network_action_router_start">Запуск маршрутизатора I2P</string>
+    <string name="network_action_open_address">Открытие адреса в сети I2P</string>
+    <string name="network_timeout_message">%1$s занимает слишком много времени - проверь подключение к интернету и повтори попытку.</string>
+    <string name="network_i2cp_timeout">Не удалось открыть I2CP listener в отведённое время</string>
+    <string name="network_diagnostics">Известные маршрутизаторы: %1$d, активные пиры: %2$d</string>
+    <string name="network_diagnostics_reseed">Известные маршрутизаторы: %1$d, активные пиры: %2$d, reseed: %3$s</string>
+    <string name="network_not_ready">I2P ещё не готов</string>
+</resources>

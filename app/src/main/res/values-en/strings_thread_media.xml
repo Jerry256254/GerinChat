@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
+    <string name="chat_mic_permission">Voice messages need microphone permission.</string>
+    <string name="chat_recording_failed">Recording failed.</string>
+    <string name="chat_self_name_format">%1$s (You)</string>
+    <string name="chat_message_placeholder">Message</string>
+    <string name="chat_attach">Attach</string>
+    <string name="chat_clear_title">Clear conversation?</string>
+    <string name="chat_clear_text">The entire message history in this chat will be deleted on this device. The contact stays - only their messages disappear.</string>
+    <string name="chat_options">Conversation options</string>
+    <string name="chat_menu_search">Search in conversation</string>
+    <string name="chat_menu_clear">Clear conversation</string>
+    <string name="chat_copy_gerin_id">Copy Gerin ID</string>
+    <string name="chat_qr_code_description">Contact QR code</string>
+    <string name="chat_qr_scan_hint">Scan to add the contact</string>
+    <string name="chat_block_contact">Block contact</string>
+    <string name="chat_message_queued">The message will be sent once connected to I2P</string>
+    <string name="chat_show_full_message">Show full message</string>
+    <string name="chat_hide_message">Hide message</string>
+
+    <!-- Group chat thread: GroupChatScreen, GroupChatViewModel -->
+    <string name="group_mic_permission">Voice messages need microphone permission.</string>
+    <string name="group_recording_failed">Recording failed.</string>
+    <string name="group_message_placeholder">Message, or @name</string>
+    <string name="group_attach">Attach</string>
+    <string name="group_members_title">Group members</string>
+    <string name="group_self">Me</string>
+    <string name="group_remove_member_format">Remove %1$s</string>
+    <string name="group_add_member">Add member</string>
+    <string name="group_all_contacts_in">All your contacts are already in the group.</string>
+    <string name="group_mutual_contacts_only">Only mutual contacts can be added</string>
+    <string name="group_clear_title">Clear conversation?</string>
+    <string name="group_clear_text">The entire message history in this group will be deleted on this device. Group membership stays.</string>
+    <string name="group_leave_title">Leave group?</string>
+    <string name="group_leave_text">The local message history of this group will be deleted. Other members will not be notified automatically.</string>
+    <string name="group_menu_leave">Leave group</string>
+    <string name="group_delete_title">Delete group?</string>
+    <string name="group_delete_text">The group will be deleted for you and all members including their history. Members who are offline will lose it as soon as they reconnect. This cannot be undone.</string>
+    <string name="group_menu_delete">Delete group</string>
+    <string name="group_menu_search">Search in conversation</string>
+    <string name="group_menu_clear">Clear conversation</string>
+    <string name="group_name_fallback">Group</string>
+    <string name="group_options">Options</string>
+    <string name="group_message_queued">The message will be sent once connected to I2P</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+
+    <!-- Media bubbles, fullscreen viewer and download notices -->
+    <string name="media_play_video">Play video</string>
+    <string name="media_download_voice">Download voice message</string>
+    <string name="media_download_file">Download file</string>
+    <string name="media_viewer_title">Preview</string>
+    <string name="media_fullscreen_image">Full-screen image</string>
+    <string name="media_file_unavailable">The file is no longer available</string>
+    <string name="media_saved_to">Saved to %1$s</string>
+    <string name="media_save_failed">Saving failed</string>
+
+    <!-- Photo editor -->
+    <string name="editor_aspect_original">Original</string>
+    <string name="editor_aspect_free">Free</string>
+    <string name="editor_title">Edit photo</string>
+    <string name="editor_export_failed">Saving failed, please try again.</string>
+    <string name="editor_rotate_left">Rotate left</string>
+    <string name="editor_rotate_right">Rotate right</string>
+    <string name="editor_brush">Brush</string>
+    <string name="editor_size">Size</string>
+    <string name="editor_preview_description">Image edit preview</string>
+
+    <!-- Attachment tray and staging -->
+    <string name="attachment_remove">Remove attachment</string>
+    <string name="attachment_open_failed">Cannot open the selected file</string>
+</resources>

@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,14 +33,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.media.ImageEditor
 import cz.kuclab.hertzchat.ui.chat.PhotoSource
 import cz.kuclab.hertzchat.ui.chat.decodeBoundedBitmap
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
 import cz.kuclab.hertzchat.ui.theme.HertzScrim
@@ -64,7 +69,7 @@ fun AvatarCropDialog(source: PhotoSource, onCancel: () -> Unit, onConfirm: (Byte
             val bmp = bitmap
             if (bmp == null) {
                 Text(
-                    "Načítání…",
+                    stringResource(R.string.avatar_loading),
                     color = HertzOnScrim,
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -74,9 +79,9 @@ fun AvatarCropDialog(source: PhotoSource, onCancel: () -> Unit, onConfirm: (Byte
             // Glass controls over the black surface - the app's chrome, not the
             // editor's plain icon row.
             ExternalChromeBar(
-                title = "Profilová fotka",
+                title = stringResource(R.string.avatar_profile_photo),
                 onBack = onCancel,
-                backContentDescription = "Zrušit",
+                backContentDescription = stringResource(R.string.avatar_crop_cancel),
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -88,24 +93,40 @@ private fun AvatarCropArea(bitmap: Bitmap, onConfirm: (ByteArray) -> Unit) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
+    // Mirrored from the crop area's own constraints below; the confirm button reads
+    // it to map the visible square back into bitmap pixels.
+    var cropPx by remember { mutableFloatStateOf(1f) }
     val density = LocalDensity.current
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val cropPx = with(density) { (minOf(maxWidth, maxHeight) - 48.dp).toPx() }.coerceAtLeast(1f)
+    // The crop area takes whatever space the hint and the confirm button leave, so
+    // nothing is clipped at large font scales or on short screens; the crop math
+    // still runs in the same square pixels as before.
+    Column(
+        modifier = Modifier.fillMaxSize().padding(top = HertzDimensions.BarContentTop),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            val sizedCropPx = with(density) { (minOf(maxWidth, maxHeight) - HertzDimensions.SectionSpaceLarge).toPx() }.coerceAtLeast(1f)
+            SideEffect { cropPx = sizedCropPx }
 
-        fun clampOffsets() {
-            // The photo may never uncover the crop square: panning stops where
-            // its edge would cross the square's edge.
-            val limit = cropPx * (zoom - 1f) / 2f
-            offsetX = offsetX.coerceIn(-limit, limit)
-            offsetY = offsetY.coerceIn(-limit, limit)
-        }
+            fun clampOffsets() {
+                // The photo may never uncover the crop square: panning stops where
+                // its edge would cross the square's edge.
+                val limit = sizedCropPx * (zoom - 1f) / 2f
+                offsetX = offsetX.coerceIn(-limit, limit)
+                offsetY = offsetY.coerceIn(-limit, limit)
+            }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Re-clamp when the square changes size so a stale pan cannot uncover it.
+            LaunchedEffect(sizedCropPx) { clampOffsets() }
+
             Box(
                 modifier = Modifier
-                    .size(with(density) { cropPx.toDp() })
-                    .pointerInput(cropPx) {
+                    .size(with(density) { sizedCropPx.toDp() })
+                    .pointerInput(sizedCropPx) {
                         detectTransformGestures { _, pan, gestureZoom, _ ->
                             zoom = (zoom * gestureZoom).coerceIn(1f, 5f)
                             offsetX += pan.x
@@ -141,37 +162,38 @@ private fun AvatarCropArea(bitmap: Bitmap, onConfirm: (ByteArray) -> Unit) {
                     drawRect(HertzScrim.copy(alpha = 0.55f))
                     drawCircle(
                         color = Color.Transparent,
-                        radius = cropPx / 2f,
+                        radius = sizedCropPx / 2f,
                         blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
                     )
                     drawCircle(
                         color = HertzOnScrim.copy(alpha = 0.8f),
-                        radius = cropPx / 2f,
+                        radius = sizedCropPx / 2f,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f * density.density),
                     )
                 }
             }
-            Text(
-                "Přibliž a posuň fotku do kruhu",
-                style = MaterialTheme.typography.bodyMedium,
-                color = HertzOnScrim.copy(alpha = 0.7f),
-                modifier = Modifier.padding(top = 20.dp),
+        }
+        Text(
+            stringResource(R.string.avatar_crop_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = HertzOnScrim.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = HertzDimensions.SectionSpace, end = HertzDimensions.SectionSpace, top = HertzDimensions.GridXXLarge),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+            modifier = Modifier.padding(top = HertzDimensions.GridXLarge, bottom = HertzDimensions.SectionSpace),
+        ) {
+            GlassCircleButton(
+                icon = HertzIcons.Check,
+                contentDescription = stringResource(R.string.avatar_crop_confirm),
+                onClick = {
+                    val rect = cropRect(bitmap, cropPx, zoom, offsetX, offsetY)
+                    onConfirm(ImageEditor.toJpegBytes(ImageEditor.cropToRect(bitmap, rect)))
+                },
+                size = HertzDimensions.ToolButtonHeight,
+                accent = true,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 16.dp),
-            ) {
-                GlassCircleButton(
-                    icon = HertzIcons.Check,
-                    contentDescription = "Použít fotku",
-                    onClick = {
-                        val rect = cropRect(bitmap, cropPx, zoom, offsetX, offsetY)
-                        onConfirm(ImageEditor.toJpegBytes(ImageEditor.cropToRect(bitmap, rect)))
-                    },
-                    size = 56.dp,
-                    accent = true,
-                )
-            }
         }
     }
 }

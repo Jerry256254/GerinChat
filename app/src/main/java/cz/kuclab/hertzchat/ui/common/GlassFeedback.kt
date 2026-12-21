@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
@@ -49,13 +50,24 @@ fun GlassSnackbarHost(
         if (data != null) {
             val actionLabel = data.visuals.actionLabel
             GlassSurface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = HertzShapes.Pill,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = HertzDimensions.BarHorizontalPadding,
+                        vertical = HertzDimensions.BarVerticalPadding,
+                    ),
+                shape = HertzShapes.InputSheet,
                 fill = HertzGlass.fillRaised(),
-                shadowElevation = 8.dp,
+                shadowElevation = HertzDimensions.FloatingElevation,
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = HertzDimensions.CardPadding,
+                            top = HertzDimensions.GridMedium,
+                            bottom = HertzDimensions.GridMedium,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -87,7 +99,7 @@ fun HertzLinearProgressIndicator(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(HertzDimensions.ProgressHeight)
             .clip(HertzShapes.Pill)
             .background(trackColor),
     ) {

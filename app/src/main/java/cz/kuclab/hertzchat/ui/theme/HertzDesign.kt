@@ -26,12 +26,11 @@ object HertzShapes {
     val InputSheet = RoundedCornerShape(28.dp)
 
     /**
-     * Message bubbles - a fixed 22dp radius, a touch crisper than the old pill. Deliberately
-     * *not* percent-based: a 50% pill turns paragraph bubbles into round beans whose curve
-     * eats into the text corners. Side is carried by alignment and tint, not shape.
+     * Message bubbles use one fixed 16 dp radius at every text length. Short
+     * messages therefore stay rounded rectangles instead of collapsing into pills.
      */
-    val BubbleMine = RoundedCornerShape(22.dp)
-    val BubbleTheirs = RoundedCornerShape(22.dp)
+    val BubbleMine = RoundedCornerShape(16.dp)
+    val BubbleTheirs = RoundedCornerShape(16.dp)
 
     /** Fully round: input pill, chips, FABs, icon buttons, avatars. */
     val Pill = RoundedCornerShape(percent = 50)
@@ -43,21 +42,105 @@ object HertzShapes {
     val Small = RoundedCornerShape(12.dp)
 }
 
-/** Shared dimensions: repeated values live here instead of drifting across screens. */
+/**
+ * Shared 4 dp grid and control geometry. Screens compose these values instead
+ * of inventing adjacent paddings, heights and radii. Touch targets stay 48 dp
+ * even when the visible glyph or visual disc is smaller.
+ */
 object HertzDimensions {
+    val Grid = 4.dp
+    val GridMedium = 8.dp
+    val GridLarge = 12.dp
+    val GridXLarge = 16.dp
+    val GridXXLarge = 20.dp
+    val NoSpace = 0.dp
+    val SectionSpace = 24.dp
+    val SectionSpaceLarge = 32.dp
+
+    val ScreenPadding = 16.dp
+    val CardPadding = 16.dp
+    val DialogPadding = 24.dp
+    val DialogMaxWidth = 420.dp
+    val CrashReportMaxHeight = 420.dp
+    val SheetHandleWidth = 40.dp
+    val SheetHandleHeight = 4.dp
+    val ProgressHeight = 6.dp
+    val ItemSpacing = 8.dp
+    val RowSpacing = 12.dp
+
     val TouchTarget = 48.dp
+    val ControlHeight = 48.dp
+    val ToolButtonHeight = 56.dp
+    val ControlGap = 8.dp
+    val IconSize = 22.dp
+    val IconSizeSmall = 18.dp
+    val IconSizeMedium = 28.dp
+    val IconSizeLarge = 40.dp
+    val IconSizeXLarge = 64.dp
+    val SpinnerSizeMedium = 28.dp
+    val SpinnerSizeLarge = 32.dp
+    val ColorSwatchSize = 32.dp
+    val SwitchWidth = 52.dp
+    val SwitchHeight = 32.dp
+    val SwitchThumbSize = 24.dp
+    /** 52 - 4 start - 24 thumb - 4 end = 20 dp; both thumb positions stay inset. */
+    val SwitchTravel = 20.dp
+    val CheckboxVisualSize = 26.dp
+    val SliderThumbRadius = 10.dp
+    val SliderTrackHeight = 4.dp
+    val SliderThumbCoreRadius = 4.dp
+    val Hairline = 1.dp
+    val FocusRing = 2.dp
+    val NoElevation = 0.dp
+    val FloatingElevation = 8.dp
+    val GlassElevation = 12.dp
+    val AvatarSize = 48.dp
+    val AvatarSizeTiny = 20.dp
+    val AvatarSizeSmall = 36.dp
+    val AvatarSizeLarge = 56.dp
+    val ProfileAvatarSize = 112.dp
+    val DetailsAvatarSize = 80.dp
+    val EmptyStateIconContainer = 88.dp
+    val AvatarTextLargeThreshold = 40.dp
+
+    val BarHeight = 48.dp
+    val BarHorizontalPadding = 16.dp
+    val BarVerticalPadding = 8.dp
+    val BarContentTop = 76.dp
+    val HomeListBottomSpace = 140.dp
+    val BlurRadius = 16.dp
+    val WindowBlurRadius = 28.dp
+
+    val MenuMinWidth = 208.dp
+    val MenuMaxWidth = 320.dp
+    val MenuItemMinHeight = 48.dp
+    val MenuHorizontalPadding = 16.dp
+
     val MessageBubbleMinWidth = 48.dp
     val MessageBubbleMaxWidth = 320.dp
     val AttachmentBubbleMinWidth = 220.dp
     val MediaBubbleSize = 220.dp
+    val MediaActionIconSize = 36.dp
+    val MediaActionContainerSize = 64.dp
+    val AttachmentThumbnailSize = 72.dp
+    val ViewfinderStrokeWidth = 5.dp
+    val StrokeWidthThin = 2.dp
+    val QrCodeSizeSmall = 180.dp
+    val QrCodeSize = 220.dp
+    val QrCodeSizeLarge = 240.dp
+    val ComposerFallbackHeight = 72.dp
+    val ComposerAttachmentsFallback = 84.dp
+    val ComposerFallbackMaxHeight = 156.dp
+    val VoiceCompactHeight = 32.dp
+    val VoiceWaveHeight = 24.dp
 }
 
-/** Rounded defaults for every Material component that takes its shape from the theme (menus, dialogs, cards, sheets). */
+/** Rounded defaults for any remaining Material container; custom controls use HertzShapes directly. */
 val HertzThemeShapes = Shapes(
-    extraSmall = HertzShapes.Menu,
-    small = RoundedCornerShape(18.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = HertzShapes.Card,
+    extraSmall = HertzShapes.Small,
+    small = HertzShapes.Media,
+    medium = HertzShapes.Card,
+    large = HertzShapes.Dialog,
     extraLarge = HertzShapes.Dialog,
 )
 

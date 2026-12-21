@@ -5,14 +5,15 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -22,20 +23,25 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassMenu
@@ -47,8 +53,8 @@ import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.HertzTextField
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
-import kotlinx.coroutines.launch
 
 @Composable
 fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
@@ -60,7 +66,8 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
     val error by controller.error.collectAsState()
     val webView = remember(controller, version) { controller.view() }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var chromeHeightPx by remember { mutableIntStateOf(0) }
 
     var permissionDialog by remember { mutableStateOf<GerinPermissionRequest?>(null) }
     var permissionAwaitingResult by remember { mutableStateOf<GerinPermissionRequest?>(null) }
@@ -72,16 +79,20 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
     val fileChooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         controller.completeFileChooser(result.resultCode, result.data)
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         val pending = permissionAwaitingResult
         permissionAwaitingResult = null
         if (pending != null) {
-            val granted = grants.size == pending.permissions.size && grants.all { it.value }
+            // The launcher returns only newly requested permissions. Recheck the
+            // complete set so an already granted camera/mic is not accidentally denied.
+            val granted = pending.permissions.all {
+                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+            }
             controller.respondPermission(pending, granted)
         }
     }
 
-    LaunchedEffect(controller) { controller.ensureLoaded() }
+    LaunchedEffect(controller, version) { controller.ensureLoaded() }
     LaunchedEffect(controller) { controller.fileChooserRequests.collect { fileChooser.launch(it) } }
     LaunchedEffect(controller) { controller.permissionRequests.collect { permissionDialog = it } }
     LaunchedEffect(controller) { controller.jsDialogRequests.collect { request -> jsInput = request.defaultValue; jsDialog = request } }
@@ -110,8 +121,14 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
 
     Scaffold(snackbarHost = { GlassSnackbarHost(snackbar) }) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
-            Box(modifier = Modifier.fillMaxSize().padding(top = 68.dp)) {
-                AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = with(density) { chromeHeightPx.toDp() }),
+            ) {
+                key(version) {
+                    AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+                }
                 if (loading && error == null) {
                     HertzLinearProgressIndicator(
                         progress = progress,
@@ -120,21 +137,38 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                 }
                 if (error != null) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(32.dp),
+                        modifier = Modifier.fillMaxSize().padding(HertzDimensions.DialogPadding),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(
-                            "Gerin se nepodařilo načíst. Zkontroluj připojení a zkus to znovu.\n${error}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = HertzGlass.contentOnGlass(),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 64.dp),
-                        )
+                        // Long locale strings and vendor error descriptions scroll instead
+                        // of pushing the retry action off screen; short errors stay centered.
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                stringResource(R.string.gerin_load_error, error.orEmpty()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = HertzGlass.contentOnGlass(),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         GlassSurface(
                             onClick = { controller.reload() },
-                            modifier = Modifier.padding(top = 16.dp),
+                            modifier = Modifier.padding(top = HertzDimensions.GridXLarge),
                         ) {
-                            Text("Zkusit znovu", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                            Text(
+                                stringResource(R.string.gerin_retry),
+                                modifier = Modifier.padding(
+                                    horizontal = HertzDimensions.GridXLarge,
+                                    vertical = HertzDimensions.RowSpacing,
+                                ),
+                            )
                         }
                     }
                 }
@@ -143,30 +177,26 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                 title = "Gerin",
                 onBack = navigateBack,
                 actions = {
-                    GlassCircleButton(
-                        icon = Icons.Filled.Refresh,
-                        contentDescription = "Obnovit",
-                        onClick = { controller.reload() },
-                        onScrim = true,
-                    )
                     Box {
                         GlassCircleButton(
                             icon = HertzIcons.MoreVert,
-                            contentDescription = "Možnosti Gerinu",
+                            contentDescription = stringResource(R.string.gerin_menu_content_desc),
                             onClick = { clearConfirm = false; gerinMenuOpen = true },
                             onScrim = true,
                         )
                         GlassMenu(expanded = gerinMenuOpen, onDismissRequest = { gerinMenuOpen = false }) {
-                            GlassMenuItem(text = "Obnovit", onClick = { gerinMenuOpen = false; controller.reload() })
+                            GlassMenuItem(text = stringResource(R.string.gerin_menu_reload), onClick = { gerinMenuOpen = false; controller.reload() })
                             GlassMenuItem(
-                                text = "Vymazat data webu",
+                                text = stringResource(R.string.gerin_menu_clear_data),
                                 destructive = true,
                                 onClick = { gerinMenuOpen = false; clearConfirm = true },
                             )
                         }
                     }
                 },
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { chromeHeightPx = it.height },
             )
         }
     }
@@ -177,15 +207,15 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                 controller.respondPermission(pending, false)
                 permissionDialog = null
             },
-            title = { Text("Přístup pro Gerin") },
+            title = { Text(stringResource(R.string.gerin_permission_title)) },
             text = {
                 Column {
-                    Text("Web heygerin.com žádá o ${permissionLabel(pending.permissions)}. Povolíš přístup jen pro tuto službu?")
+                    Text(stringResource(R.string.gerin_permission_message, permissionLabel(pending.permissions)))
                 }
             },
             confirmButton = {
                 GlassTextButton(
-                    text = "Povolit",
+                    text = stringResource(R.string.gerin_permission_allow),
                     onClick = {
                         val missing = pending.permissions.filter {
                             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -202,7 +232,7 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
             },
             dismissButton = {
                 GlassTextButton(
-                    text = "Zamítnout",
+                    text = stringResource(R.string.gerin_permission_deny),
                     onClick = {
                         controller.respondPermission(pending, false)
                         permissionDialog = null
@@ -227,7 +257,7 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                             value = jsInput,
                             onValueChange = { jsInput = it },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.RowSpacing),
                         )
                     }
                 }
@@ -244,7 +274,7 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
             dismissButton = {
                 if (pending.kind != GerinJsDialogKind.ALERT) {
                     GlassTextButton(
-                        text = "Zrušit",
+                        text = stringResource(R.string.gerin_cancel),
                         onClick = {
                             controller.respondJsDialog(pending, false)
                             jsDialog = null
@@ -258,15 +288,15 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
     if (clearConfirm) {
         HertzAlertDialog(
             onDismissRequest = { clearConfirm = false },
-            title = { Text("Vymazat data webu Gerin?") },
+            title = { Text(stringResource(R.string.gerin_clear_confirm_title)) },
             text = {
                 Column {
-                    Text("Odstraní se cookies, localStorage a mezipaměť webů v této appce (Gerin i případné přihlášení přes Google). Budeš se muset znovu přihlásit. Chaty Gerin Chat to neovlivní.")
+                    Text(stringResource(R.string.gerin_clear_confirm_message))
                 }
             },
             confirmButton = {
                 GlassTextButton(
-                    text = "Vymazat",
+                    text = stringResource(R.string.gerin_clear_confirm_button),
                     destructive = true,
                     onClick = {
                         clearConfirm = false
@@ -275,15 +305,17 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                 )
             },
             dismissButton = {
-                GlassTextButton(text = "Zrušit", onClick = { clearConfirm = false })
+                GlassTextButton(text = stringResource(R.string.gerin_cancel), onClick = { clearConfirm = false })
             },
         )
     }
 }
 
+@Composable
 private fun permissionLabel(permissions: Array<String>): String = when {
-    permissions.contains(Manifest.permission.CAMERA) && permissions.contains(Manifest.permission.RECORD_AUDIO) -> "kameru a mikrofon"
-    permissions.contains(Manifest.permission.CAMERA) -> "kameru"
-    permissions.contains(Manifest.permission.RECORD_AUDIO) -> "mikrofon"
-    else -> "požadovaná oprávnění"
+    permissions.contains(Manifest.permission.CAMERA) && permissions.contains(Manifest.permission.RECORD_AUDIO) ->
+        stringResource(R.string.gerin_permission_camera_mic)
+    permissions.contains(Manifest.permission.CAMERA) -> stringResource(R.string.gerin_permission_camera)
+    permissions.contains(Manifest.permission.RECORD_AUDIO) -> stringResource(R.string.gerin_permission_mic)
+    else -> stringResource(R.string.gerin_permission_generic)
 }

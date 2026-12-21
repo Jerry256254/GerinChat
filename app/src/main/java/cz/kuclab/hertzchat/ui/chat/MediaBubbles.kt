@@ -39,7 +39,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -47,6 +48,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
@@ -84,7 +86,7 @@ fun ImageBubble(
     ) {
         AsyncImage(
             model = message.mediaPath,
-            contentDescription = "Obrázek",
+            contentDescription = stringResource(R.string.common_image),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -133,10 +135,10 @@ fun VideoBubble(
         // The bare stroke glyph would drown in a bright thumbnail - a dimmed
         // disc behind it keeps the play button readable on any frame.
         Box(
-            modifier = Modifier.size(64.dp).background(HertzScrim.copy(alpha = 0.55f), HertzShapes.Pill),
+            modifier = Modifier.size(HertzDimensions.MediaActionContainerSize).background(HertzScrim.copy(alpha = 0.55f), HertzShapes.Pill),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(HertzIcons.Play, contentDescription = "Přehrát video", tint = HertzOnScrim, modifier = Modifier.size(32.dp))
+            Icon(HertzIcons.Play, contentDescription = stringResource(R.string.media_play_video), tint = HertzOnScrim, modifier = Modifier.size(HertzDimensions.IconSizeMedium))
         }
         message.mediaDurationMs?.let { duration ->
             Text(
@@ -145,9 +147,9 @@ fun VideoBubble(
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(8.dp)
+                    .padding(HertzDimensions.GridMedium)
                     .background(HertzScrim.copy(alpha = 0.6f), HertzShapes.Small)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = HertzDimensions.GridMedium, vertical = HertzDimensions.Grid),
             )
         }
         // Same short press tint as the image bubble; the player still opens on
@@ -174,21 +176,21 @@ private fun DownloadBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(48.dp)
+            .size(HertzDimensions.TouchTarget)
             .clip(HertzShapes.Pill)
             .glassClickable(interactionSource = interactionSource, onClick = onClick),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(36.dp)
+                .size(HertzDimensions.MediaActionIconSize)
                 .background(HertzScrim.copy(alpha = 0.55f), HertzShapes.Pill)
                 // Gentle press tint on the visible disc only: the 48dp touch
                 // target stays invisible and the 36dp disc keeps its size.
                 .background(HertzOnScrim.copy(alpha = 0.10f * press), HertzShapes.Pill)
                 .glassEdge(HertzShapes.Pill, interactionSource),
         ) {
-            Icon(HertzIcons.Download, contentDescription = "Stáhnout", tint = HertzOnScrim, modifier = Modifier.size(20.dp))
+            Icon(HertzIcons.Download, contentDescription = stringResource(R.string.common_download), tint = HertzOnScrim, modifier = Modifier.size(HertzDimensions.IconSize))
         }
     }
 }
@@ -227,14 +229,14 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
     // every attachment bubble is inset identically.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
     ) {
         val playInteraction = remember { MutableInteractionSource() }
         val playPress = glassPressAlpha(playInteraction)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(48.dp)
+                .size(HertzDimensions.TouchTarget)
                 .glassClickable(
                     interactionSource = playInteraction,
                     onClick = {
@@ -259,9 +261,9 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
         ) {
             Icon(
                 if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
-                contentDescription = if (isPlaying) "Pozastavit" else "Přehrát",
+                contentDescription = if (isPlaying) stringResource(R.string.common_pause) else stringResource(R.string.common_play),
                 tint = accent,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(HertzDimensions.IconSizeMedium),
             )
             if (playPress > 0f) {
                 Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.10f * playPress), HertzShapes.Pill))
@@ -269,14 +271,14 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
         }
         // Mirrored gaps on both sides of the strands - the old start-only inset
         // pushed the whole wave visibly off-centre inside the bubble.
-        Column(modifier = Modifier.padding(horizontal = 8.dp).weight(1f)) {
+        Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
             Strands(
                 level = level,
                 color = accent,
                 // The infinite phase only runs while this bubble actually plays;
                 // a paused bubble holds the static level-driven waveform.
                 active = isPlaying,
-                modifier = Modifier.fillMaxWidth().height(38.dp),
+                modifier = Modifier.fillMaxWidth().height(HertzDimensions.MediaActionIconSize),
             )
             val seconds = ((message.mediaDurationMs ?: 0L) / 1000).toInt()
             Text(
@@ -290,11 +292,11 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(48.dp)
+                .size(HertzDimensions.TouchTarget)
                 .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
                 .glassEdge(HertzShapes.Pill, downloadInteraction),
         ) {
-            Icon(HertzIcons.Download, contentDescription = "Stáhnout hlasovku", tint = accent, modifier = Modifier.size(20.dp))
+            Icon(HertzIcons.Download, contentDescription = stringResource(R.string.media_download_voice), tint = accent, modifier = Modifier.size(HertzDimensions.IconSize))
             if (downloadPress > 0f) {
                 Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill))
             }
@@ -397,14 +399,14 @@ private fun MediaViewerDialog(
             // is no blur behind it. Always white content: this bar floats over
             // photos/video, never over the theme background glass tint assumes.
             ExternalChromeBar(
-                title = if (media.size > 1) "${pagerState.currentPage + 1} / ${media.size}" else "Náhled",
+                title = if (media.size > 1) "${pagerState.currentPage + 1} / ${media.size}" else stringResource(R.string.media_viewer_title),
                 onBack = onDismiss,
-                backContentDescription = "Zavřít",
+                backContentDescription = stringResource(R.string.common_close),
                 backIcon = HertzIcons.Close,
                 actions = {
                     GlassCircleButton(
                         icon = HertzIcons.Download,
-                        contentDescription = "Stáhnout",
+                        contentDescription = stringResource(R.string.common_download),
                         onClick = { media.getOrNull(pagerState.currentPage)?.let(onDownload) },
                         onScrim = true,
                     )
@@ -438,7 +440,7 @@ private fun ViewerImagePage(path: String?) {
     }
     AsyncImage(
         model = request,
-        contentDescription = "Obrázek na celou obrazovku",
+        contentDescription = stringResource(R.string.media_fullscreen_image),
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .fillMaxSize()
@@ -559,7 +561,7 @@ fun FileBubble(
     onDownload: (MessageEntity) -> Unit = {},
 ) {
     val file = message.mediaPath?.let { File(it) }
-    val name = message.mediaFileName ?: file?.name ?: "Soubor"
+    val name = message.mediaFileName ?: file?.name ?: stringResource(R.string.common_file)
 
     // Same feedback language as the GlassMenuItem rows: no ripple, a short tint
     // while held and an instant focus ring; the viewer still opens on release.
@@ -570,17 +572,17 @@ fun FileBubble(
             .background(onSurface.copy(alpha = 0.08f * press), HertzShapes.Small)
             .glassClickable(interactionSource = interactionSource, onClick = { onOpenFile(message) })
             .glassEdge(HertzShapes.Small, interactionSource)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.AutoMirrored.Filled.InsertDriveFile,
             contentDescription = null,
             tint = onSurface,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(HertzDimensions.IconSizeMedium),
         )
-        Column(modifier = Modifier.padding(horizontal = 8.dp).weight(1f)) {
-            Text(name, color = onSurface, maxLines = 1)
+        Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
+            Text(name, color = onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             file?.takeIf { it.exists() }?.let {
                 Text(
                     formatFileSize(it.length()),
@@ -595,11 +597,11 @@ fun FileBubble(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(48.dp)
+                .size(HertzDimensions.TouchTarget)
                 .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
                 .glassEdge(HertzShapes.Pill, downloadInteraction),
         ) {
-            Icon(HertzIcons.Download, contentDescription = "Stáhnout soubor", tint = onSurface, modifier = Modifier.size(20.dp))
+            Icon(HertzIcons.Download, contentDescription = stringResource(R.string.media_download_file), tint = onSurface, modifier = Modifier.size(HertzDimensions.IconSize))
             if (downloadPress > 0f) {
                 Box(Modifier.matchParentSize().background(onSurface.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill))
             }

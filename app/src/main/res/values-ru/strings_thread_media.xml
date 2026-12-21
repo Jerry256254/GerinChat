@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
+    <string name="chat_mic_permission">Для голосовых сообщений нужно разрешение на микрофон.</string>
+    <string name="chat_recording_failed">Не удалось начать запись.</string>
+    <string name="chat_self_name_format">%1$s (Вы)</string>
+    <string name="chat_message_placeholder">Сообщение</string>
+    <string name="chat_attach">Прикрепить</string>
+    <string name="chat_clear_title">Очистить переписку?</string>
+    <string name="chat_clear_text">Вся история сообщений в этом чате будет удалена на этом устройстве. Контакт сохранится - исчезнут только его сообщения.</string>
+    <string name="chat_options">Опции переписки</string>
+    <string name="chat_menu_search">Поиск в переписке</string>
+    <string name="chat_menu_clear">Очистить переписку</string>
+    <string name="chat_copy_gerin_id">Копировать Gerin ID</string>
+    <string name="chat_qr_code_description">QR-код контакта</string>
+    <string name="chat_qr_scan_hint">Отсканируйте, чтобы добавить контакт</string>
+    <string name="chat_block_contact">Заблокировать контакт</string>
+    <string name="chat_message_queued">Сообщение будет отправлено после подключения к I2P</string>
+    <string name="chat_show_full_message">Показать всё сообщение</string>
+    <string name="chat_hide_message">Скрыть сообщение</string>
+
+    <!-- Group chat thread: GroupChatScreen, GroupChatViewModel -->
+    <string name="group_mic_permission">Для голосовых сообщений нужно разрешение на микрофон.</string>
+    <string name="group_recording_failed">Не удалось начать запись.</string>
+    <string name="group_message_placeholder">Сообщение или @имя</string>
+    <string name="group_attach">Прикрепить</string>
+    <string name="group_members_title">Участники группы</string>
+    <string name="group_self">Я</string>
+    <string name="group_remove_member_format">Удалить %1$s</string>
+    <string name="group_add_member">Добавить участника</string>
+    <string name="group_all_contacts_in">Все ваши контакты уже в группе.</string>
+    <string name="group_mutual_contacts_only">Можно добавить только взаимные контакты</string>
+    <string name="group_clear_title">Очистить переписку?</string>
+    <string name="group_clear_text">Вся история сообщений в этой группе будет удалена на этом устройстве. Членство в группе сохранится.</string>
+    <string name="group_leave_title">Выйти из группы?</string>
+    <string name="group_leave_text">Локальная история сообщений этой группы будет удалена. Остальные участники не будут автоматически уведомлены.</string>
+    <string name="group_menu_leave">Выйти из группы</string>
+    <string name="group_delete_title">Удалить группу?</string>
+    <string name="group_delete_text">Группа будет удалена у вас и всех участников вместе с их историей. Участники, которые сейчас офлайн, потеряют её, как только подключатся. Это действие нельзя отменить.</string>
+    <string name="group_menu_delete">Удалить группу</string>
+    <string name="group_menu_search">Поиск в переписке</string>
+    <string name="group_menu_clear">Очистить переписку</string>
+    <string name="group_name_fallback">Группа</string>
+    <string name="group_options">Опции</string>
+    <string name="group_message_queued">Сообщение будет отправлено после подключения к I2P</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участника</item>
+    </plurals>
+
+    <!-- Media bubbles, fullscreen viewer and download notices -->
+    <string name="media_play_video">Воспроизвести видео</string>
+    <string name="media_download_voice">Скачать голосовое сообщение</string>
+    <string name="media_download_file">Скачать файл</string>
+    <string name="media_viewer_title">Просмотр</string>
+    <string name="media_fullscreen_image">Изображение на весь экран</string>
+    <string name="media_file_unavailable">Файл больше недоступен</string>
+    <string name="media_saved_to">Сохранено в %1$s</string>
+    <string name="media_save_failed">Не удалось сохранить</string>
+
+    <!-- Photo editor -->
+    <string name="editor_aspect_original">Оригинал</string>
+    <string name="editor_aspect_free">Свободный</string>
+    <string name="editor_title">Редактировать фото</string>
+    <string name="editor_export_failed">Не удалось сохранить, попробуйте ещё раз.</string>
+    <string name="editor_rotate_left">Повернуть влево</string>
+    <string name="editor_rotate_right">Повернуть вправо</string>
+    <string name="editor_brush">Кисть</string>
+    <string name="editor_size">Размер</string>
+    <string name="editor_preview_description">Предпросмотр редактирования изображения</string>
+
+    <!-- Attachment tray and staging -->
+    <string name="attachment_remove">Удалить вложение</string>
+    <string name="attachment_open_failed">Не удалось открыть выбранный файл</string>
+</resources>

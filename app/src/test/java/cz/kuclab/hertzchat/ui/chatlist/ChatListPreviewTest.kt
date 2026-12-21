@@ -7,11 +7,18 @@ import cz.kuclab.hertzchat.data.db.groupLogicalMessages
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Contract for the chat-list row preview: the newest message of each thread,
- * incoming or outgoing, with media rendered as a label (it carries no text).
- */
+/** Contract for localized chat-list previews; tests supply labels explicitly. */
 class ChatListPreviewTest {
+    private val labels = ChatListPreviewLabels(
+        photo = "Photo",
+        video = "Video",
+        voice = "Voice message",
+        file = "File",
+        fromMeFormat = "You: %1\$s",
+        textPlusAttachmentsFormat = "%1\$s (+%2\$d)",
+        photosCountFormat = "Photos (%1\$d)",
+        attachmentsCountFormat = "Attachments (%1\$d)",
+    )
 
     private fun message(fromMe: Boolean, type: MessageType, text: String? = null, fileName: String? = null) =
         MessageEntity(
@@ -27,26 +34,32 @@ class ChatListPreviewTest {
 
     @Test
     fun `incoming text shows raw`() {
-        assertEquals("Ahoj", previewFor(message(fromMe = false, type = MessageType.TEXT, text = "Ahoj")))
+        assertEquals("Ahoj", previewFor(message(fromMe = false, type = MessageType.TEXT, text = "Ahoj"), labels))
     }
 
     @Test
     fun `outgoing text is prefixed`() {
-        assertEquals("Ty: Ahoj", previewFor(message(fromMe = true, type = MessageType.TEXT, text = "Ahoj")))
+        assertEquals("You: Ahoj", previewFor(message(fromMe = true, type = MessageType.TEXT, text = "Ahoj"), labels))
     }
 
     @Test
     fun `multiline text previews its first line`() {
-        assertEquals("Ty: jedna", previewFor(message(fromMe = true, type = MessageType.TEXT, text = "jedna\ndva")))
+        assertEquals(
+            "You: jedna",
+            previewFor(message(fromMe = true, type = MessageType.TEXT, text = "jedna\ndva"), labels),
+        )
     }
 
     @Test
     fun `media shows a label`() {
-        assertEquals("Fotka", previewFor(message(fromMe = false, type = MessageType.IMAGE)))
-        assertEquals("Ty: Video", previewFor(message(fromMe = true, type = MessageType.VIDEO)))
-        assertEquals("Hlasová zpráva", previewFor(message(fromMe = false, type = MessageType.VOICE)))
-        assertEquals("Ty: dok.pdf", previewFor(message(fromMe = true, type = MessageType.FILE, fileName = "dok.pdf")))
-        assertEquals("Soubor", previewFor(message(fromMe = false, type = MessageType.FILE)))
+        assertEquals("Photo", previewFor(message(fromMe = false, type = MessageType.IMAGE), labels))
+        assertEquals("You: Video", previewFor(message(fromMe = true, type = MessageType.VIDEO), labels))
+        assertEquals("Voice message", previewFor(message(fromMe = false, type = MessageType.VOICE), labels))
+        assertEquals(
+            "You: dok.pdf",
+            previewFor(message(fromMe = true, type = MessageType.FILE, fileName = "dok.pdf"), labels),
+        )
+        assertEquals("File", previewFor(message(fromMe = false, type = MessageType.FILE), labels))
     }
 
     @Test
@@ -57,7 +70,7 @@ class ChatListPreviewTest {
             message(fromMe = true, type = MessageType.IMAGE).copy(messageId = "i2", batchId = "b", batchIndex = 2, batchTotal = 3),
         )
 
-        assertEquals("Ty: Ahoj (+2)", previewForLogicalGroup(groupLogicalMessages(items).single()))
+        assertEquals("You: Ahoj (+2)", previewForLogicalGroup(groupLogicalMessages(items).single(), labels))
     }
 
     @Test
@@ -68,6 +81,9 @@ class ChatListPreviewTest {
             message(fromMe = true, type = MessageType.IMAGE).copy(messageId = "i", batchId = "b", batchIndex = 2, batchTotal = 3),
         )
 
-        assertEquals("Ty: Ahoj druhá část (+1)", previewForLogicalGroup(groupLogicalMessages(items).single()))
+        assertEquals(
+            "You: Ahoj druhá část (+1)",
+            previewForLogicalGroup(groupLogicalMessages(items).single(), labels),
+        )
     }
 }

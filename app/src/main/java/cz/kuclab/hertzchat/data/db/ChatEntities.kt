@@ -207,10 +207,6 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE fromMe = 1 AND deliveryState IN ('PENDING', 'SENT') ORDER BY timestamp ASC, seq ASC")
     suspend fun findUnsent(): List<MessageEntity>
 
-    /** Incoming messages in one thread that arrived but were never marked read - what READ_ACKs go out for. */
-    @Query("SELECT * FROM messages WHERE contactId = :threadId AND fromMe = 0 AND deliveryState = 'DELIVERED' ORDER BY timestamp ASC, seq ASC")
-    suspend fun findDeliveredIncoming(threadId: String): List<MessageEntity>
-
     /** 1:1 threads by recency, for cold-start socket warmup - groups excluded (their members warm on open instead). */
     @Query("SELECT contactId FROM messages WHERE contactId NOT IN (SELECT groupId FROM `groups`) GROUP BY contactId ORDER BY MAX(timestamp) DESC LIMIT :limit")
     suspend fun recentThreadIds(limit: Int): List<String>

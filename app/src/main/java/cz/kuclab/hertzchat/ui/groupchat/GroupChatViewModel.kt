@@ -6,6 +6,7 @@ import android.webkit.MimeTypeMap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.db.ContactEntity
@@ -252,7 +253,7 @@ class GroupChatViewModel @Inject constructor(
         val staged = runCatching {
             resolver.openInputStream(uri)?.use { input ->
                 file.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Nelze otevřít vybraný soubor")
+            } ?: error(context.getString(R.string.attachment_open_failed))
         }.isSuccess
         if (!staged || file.length() <= 0) {
             runCatching { file.delete() }
@@ -274,10 +275,25 @@ class GroupChatViewModel @Inject constructor(
 
     fun sendVoice(file: File, durationMs: Long) {
         warnIfOffline()
-        viewModelScope.launch(Dispatchers.IO) {
-            p2pChatService.sendGroupMedia(groupId, file, "audio/mp4", PayloadKind.VOICE, file.name, durationMs)
-            file.delete()
+        if (!file.exists() || file.length() <= 0L) {
+            runCatching { file.delete() }
+            _userNotice.tryEmit(context.getString(R.string.voice_send_failed))
+            return
         }
+        // The callback owns deletion so leaving the screen cannot cancel the
+        // await and delete the source while the independent IO send still needs it.
+        p2pChatService.sendGroupMedia(
+            groupId = groupId,
+            sourceFile = file,
+            mimeType = "audio/m4a",
+            kind = PayloadKind.VOICE,
+            fileName = file.name,
+            durationMs = durationMs,
+            onComplete = { sent ->
+                runCatching { file.delete() }
+                if (!sent) _userNotice.tryEmit(context.getString(R.string.voice_send_failed))
+            },
+        )
     }
 
     /** In-chat find - LIKE wildcards in the query are escaped so they match literally. */
@@ -300,12 +316,12 @@ class GroupChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val file = message.mediaPath?.let { File(it) }
             if (file == null || !file.exists()) {
-                _userNotice.emit("Soubor už není k dispozici")
+                _userNotice.emit(context.getString(R.string.media_file_unavailable))
                 return@launch
             }
             mediaStorage.saveToPublic(file, message.mediaMimeType, message.mediaFileName ?: file.name)
-                .onSuccess { location -> _userNotice.emit("Uloženo do $location") }
-                .onFailure { _userNotice.emit("Uložení selhalo") }
+                .onSuccess { location -> _userNotice.emit(context.getString(R.string.media_saved_to, location)) }
+                .onFailure { _userNotice.emit(context.getString(R.string.media_save_failed)) }
         }
     }
 
@@ -316,7 +332,7 @@ class GroupChatViewModel @Inject constructor(
         }
         if (!coldStartNoticeShown) {
             coldStartNoticeShown = true
-            _userNotice.tryEmit("Zpráva se odešle po připojení k I2P")
+            _userNotice.tryEmit(context.getString(R.string.group_message_queued))
         }
     }
 

@@ -24,8 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
@@ -69,6 +71,7 @@ fun ThreadInputBar(
 ) {
     val canSend = pendingVoice != null || draft.isNotBlank() || attachments.isNotEmpty()
     val textMode = pendingVoice == null && !isRecording
+    val voiceMode = !textMode
     // Share the field's focus with the island edge, matching HertzTextField's
     // instant 2dp primary focus ring without adding a second interaction source.
     val fieldInteractionSource = remember { MutableInteractionSource() }
@@ -89,7 +92,9 @@ fun ThreadInputBar(
         PendingAttachmentsTray(
             attachments = attachments,
             onRemove = onRemoveAttachment,
-            modifier = Modifier.padding(bottom = if (attachments.isEmpty()) 0.dp else 8.dp),
+            modifier = Modifier.padding(
+                bottom = if (attachments.isEmpty()) HertzDimensions.NoSpace else HertzDimensions.GridMedium,
+            ),
         )
         // The scroll-down dot lives in this column (not in a Scaffold FAB slot),
         // so it always rides exactly above the send circle - same 48dp glass,
@@ -103,14 +108,19 @@ fun ThreadInputBar(
                 shrinkVertically(animationSpec = HertzMotion.overlayExitSpec(), shrinkTowards = Alignment.Bottom),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        end = HertzDimensions.BarHorizontalPadding,
+                        bottom = HertzDimensions.BarVerticalPadding,
+                    ),
                 horizontalArrangement = Arrangement.End,
             ) {
                 GlassCircleButton(
                     icon = HertzIcons.ScrollDown,
-                    contentDescription = "Sjet dolů",
+                    contentDescription = stringResource(R.string.common_scroll_down),
                     onClick = { onScrollDown?.invoke() },
-                    size = 48.dp,
+                    size = HertzDimensions.TouchTarget,
                     hazeState = hazeState,
                 )
             }
@@ -122,29 +132,39 @@ fun ThreadInputBar(
             // blurred container would re-render Haze on every frame and can move
             // the action buttons under the finger; continuity comes from the
             // fixed end slots and the shared container motion elsewhere.
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HertzDimensions.BarHorizontalPadding)
+                .padding(bottom = HertzDimensions.BarVerticalPadding),
             hazeState = hazeState,
             interactionSource = fieldInteractionSource,
         ) {
             Row(
                 // The 48dp targets fill the island's minimum height; the smaller
                 // visual discs are centered inside them, preserving the old pixels.
-                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                modifier = Modifier
+                    .heightIn(min = HertzDimensions.ControlHeight)
+                    .padding(horizontal = HertzDimensions.Grid),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                if (leading != null) {
-                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        leading()
+                if (!voiceMode) {
+                    if (leading != null) {
+                        Box(modifier = Modifier.size(HertzDimensions.TouchTarget), contentAlignment = Alignment.Center) {
+                            leading()
+                        }
+                    } else {
+                        Box(modifier = Modifier.size(HertzDimensions.GridMedium))
                     }
-                } else {
-                    Box(modifier = Modifier.size(10.dp))
                 }
                 // Breathing room so the first glyphs never touch the attach circle.
                 // The only child that stays centered: the circles around it are
                 // bottom-anchored, so this override keeps single-line text sitting
                 // in the pill's middle while paragraphs fill the grown sheet.
                 Box(
-                    modifier = Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .align(Alignment.CenterVertically)
+                        .padding(start = if (voiceMode) HertzDimensions.Grid else HertzDimensions.GridMedium),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     // The field stays composed (and focused) in every mode - it is
@@ -154,7 +174,10 @@ fun ThreadInputBar(
                     BasicTextField(
                         value = draft,
                         onValueChange = onDraftChange,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).alpha(if (textMode) 1f else 0f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = HertzDimensions.Grid)
+                            .alpha(if (textMode) 1f else 0f),
                         textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         maxLines = 5,
@@ -181,13 +204,15 @@ fun ThreadInputBar(
                     }
                 }
                 Box(
-                    modifier = Modifier.padding(start = 4.dp).size(48.dp),
+                    modifier = Modifier
+                        .padding(start = HertzDimensions.Grid)
+                        .size(HertzDimensions.TouchTarget),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (canSend) {
                         ChatInputSendButton(
                             onClick = onSend,
-                            contentDescription = "Odeslat",
+                            contentDescription = stringResource(R.string.common_send),
                         )
                     } else {
                         micButton()

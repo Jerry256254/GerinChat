@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -46,11 +47,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.groupLogicalMessages
@@ -66,6 +69,7 @@ import cz.kuclab.hertzchat.ui.common.ChatSearchBar
 import cz.kuclab.hertzchat.ui.common.HoldToRecordButton
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassAvatar
+import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
@@ -76,6 +80,7 @@ import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzModalBottomSheet
 import cz.kuclab.hertzchat.ui.common.MessageEntrance
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
@@ -113,6 +118,12 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     var recordLevel by remember { mutableFloatStateOf(0f) }
     var pendingVoice by remember { mutableStateOf<Pair<File, Long>?>(null) }
     val voiceRecorder = remember { VoiceRecorder(context) }
+    DisposableEffect(voiceRecorder) {
+        onDispose {
+            voiceRecorder.cancel()
+            pendingVoice?.first?.let { runCatching { it.delete() } }
+        }
+    }
 
     val listState = rememberLazyListState()
     val hazeState = remember { HazeState() }
@@ -210,7 +221,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
         viewModel.stageAttachments(uris, PayloadKind.FILE)
     }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) scope.launch { snackbar.showSnackbar("Hlasové zprávy potřebují oprávnění k mikrofonu.") }
+        if (!granted) scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_mic_permission)) }
     }
 
 
@@ -221,11 +232,11 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
             state.messages.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
         }
         val composerBottomPadding = if (composerHeightPx > 0) {
-            with(density) { composerHeightPx.toDp() } + 8.dp
+            with(density) { composerHeightPx.toDp() } + HertzDimensions.GridMedium
         } else if (pending.isEmpty()) {
-            72.dp
+            HertzDimensions.ComposerFallbackHeight
         } else {
-            156.dp
+            HertzDimensions.ComposerFallbackMaxHeight
         }
         // One IME owner for the whole thread: list and floating composer are
         // siblings inside this box, so neither stacks a second keyboard inset.
@@ -243,8 +254,13 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                     // The root Box owns the IME inset for both this list and
                     // the sibling composer; do not add a second one here.
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 92.dp, bottom = composerBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(
+                        start = HertzDimensions.ScreenPadding,
+                        end = HertzDimensions.ScreenPadding,
+                        top = HertzDimensions.BarContentTop,
+                        bottom = composerBottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
                 ) {
                 items(displayGroups, key = { it.key }) { group ->
                     MessageEntrance(isNew = group.newest.timestamp > openedAt) {
@@ -270,12 +286,12 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                     onPrev = { if (matchIds.isNotEmpty()) matchPos = (matchPos - 1 + matchIds.size) % matchIds.size },
                     onNext = { if (matchIds.isNotEmpty()) matchPos = (matchPos + 1) % matchIds.size },
                     onClose = { searchOpen = false; searchQuery = "" },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = HertzDimensions.Grid),
                     hazeState = hazeState,
                 )
             } else {
                 FloatingChatBar(
-                    nickname = if (viewModel.isSelf) "$nickname (Ty)" else nickname,
+                    nickname = if (viewModel.isSelf) stringResource(R.string.chat_self_name_format, nickname) else nickname,
                     avatarPath = avatarPath,
                     onBack = onBack,
                     onOpenDetails = { detailsOpen = true },
@@ -292,14 +308,14 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
             ThreadInputBar(
                 draft = draft,
                 onDraftChange = viewModel::onDraftChange,
-                placeholder = "Zpráva",
+                placeholder = stringResource(R.string.chat_message_placeholder),
                 leading = {
                     Box {
                         GlassCircleButton(
                             icon = HertzIcons.Attach,
-                            contentDescription = "Přiložit",
+                            contentDescription = stringResource(R.string.chat_attach),
                             onClick = { attachMenuOpen = true },
-                            size = 48.dp,
+                            size = HertzDimensions.TouchTarget,
                         )
                         AttachmentMenu(
                             expanded = attachMenuOpen,
@@ -345,7 +361,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                                 recordElapsed = 0
                                 isRecording = true
                             } else {
-                                scope.launch { snackbar.showSnackbar("Nahrávání se nezdařilo.") }
+                                scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_recording_failed)) }
                             }
                             started
                         },
@@ -376,20 +392,20 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     if (confirmClear) {
         HertzAlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Vyčistit konverzaci?") },
-            text = { Text("Smaže se celá historie zpráv v tomto chatu na tomto zařízení. Kontakt zůstane - jen jeho zprávy zmizí.") },
+            title = { Text(stringResource(R.string.chat_clear_title)) },
+            text = { Text(stringResource(R.string.chat_clear_text)) },
             confirmButton = {
-                GlassTextButton(text = "Vyčistit", onClick = { confirmClear = false; viewModel.clearChat() })
+                GlassTextButton(text = stringResource(R.string.common_clear), onClick = { confirmClear = false; viewModel.clearChat() })
             },
             dismissButton = {
-                GlassTextButton(text = "Zrušit", onClick = { confirmClear = false })
+                GlassTextButton(text = stringResource(R.string.common_cancel), onClick = { confirmClear = false })
             },
         )
     }
 
     if (detailsOpen) {
         ContactDetailsSheet(
-            nickname = if (viewModel.isSelf) "$nickname (Ty)" else nickname,
+            nickname = if (viewModel.isSelf) stringResource(R.string.chat_self_name_format, nickname) else nickname,
             avatarPath = avatarPath,
             hertzId = viewModel.contactId,
             qrText = contactQrText,
@@ -417,63 +433,60 @@ private fun FloatingChatBar(
     modifier: Modifier = Modifier,
     hazeState: HazeState,
 ) {
-    // No statusBarsPadding: the Scaffold content padding already offsets for the
-    // status bar, and adding it again is what used to push the bar too low.
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlassCircleButton(
-            icon = HertzIcons.Back,
-            contentDescription = "Zpět",
-            onClick = onBack,
-            hazeState = hazeState,
-        )
-        GlassSurface(
-            shape = HertzShapes.Pill,
-            onClick = onOpenDetails,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            hazeState = hazeState,
-        ) {
+    GlassBar(
+        title = nickname,
+        hazeState = hazeState,
+        modifier = modifier,
+        onBack = onBack,
+        onTitleClick = onOpenDetails,
+        titleContent = {
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = HertzDimensions.GridMedium),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassAvatar(
                     nickname = nickname,
                     avatarPath = avatarPath,
-                    size = 34.dp,
+                    size = HertzDimensions.AvatarSizeSmall,
                 )
                 Text(
                     nickname,
-                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = HertzDimensions.GridMedium),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = HertzGlass.contentOnGlass(),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        Box {
-            GlassCircleButton(
-                icon = HertzIcons.MoreVert,
-                contentDescription = "Možnosti konverzace",
-                onClick = { onOverflowChange(true) },
-                hazeState = hazeState,
-            )
-            GlassMenu(expanded = overflowOpen, onDismissRequest = { onOverflowChange(false) }) {
-                GlassMenuItem(
-                    text = "Hledat v konverzaci",
-                    onClick = { onOverflowChange(false); onSearch() },
+        },
+        actions = {
+            Box {
+                GlassCircleButton(
+                    icon = HertzIcons.MoreVert,
+                    contentDescription = stringResource(R.string.chat_options),
+                    onClick = { onOverflowChange(true) },
+                    hazeState = hazeState,
                 )
-                GlassMenuItem(
-                    text = "Vyčistit konverzaci",
-                    destructive = true,
-                    onClick = { onOverflowChange(false); onClear() },
-                )
+                GlassMenu(expanded = overflowOpen, onDismissRequest = { onOverflowChange(false) }) {
+                    GlassMenuItem(
+                        text = stringResource(R.string.chat_menu_search),
+                        onClick = { onOverflowChange(false); onSearch() },
+                    )
+                    GlassMenuItem(
+                        text = stringResource(R.string.chat_menu_clear),
+                        destructive = true,
+                        onClick = { onOverflowChange(false); onClear() },
+                    )
+                }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -492,28 +505,28 @@ private fun ContactDetailsSheet(
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.DialogPadding, vertical = HertzDimensions.GridMedium).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             GlassAvatar(
                 nickname = nickname,
                 avatarPath = avatarPath,
-                size = 80.dp,
+                size = HertzDimensions.DetailsAvatarSize,
             )
             Text(
                 nickname,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
             )
             Text(
                 hertzId,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = HertzDimensions.Grid),
             )
             GlassPillButton(
-                text = "Zkopírovat Gerin ID",
+                text = stringResource(R.string.chat_copy_gerin_id),
                 onClick = { clipboard.setText(AnnotatedString(hertzId)) },
                 filled = false,
                 icon = HertzIcons.Copy,
@@ -523,32 +536,32 @@ private fun ContactDetailsSheet(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "QR kód kontaktu",
-                        modifier = Modifier.size(180.dp).padding(top = 8.dp),
+                        contentDescription = stringResource(R.string.chat_qr_code_description),
+                        modifier = Modifier.size(HertzDimensions.QrCodeSizeSmall).padding(top = HertzDimensions.GridMedium),
                     )
                 } else {
-                    Box(modifier = Modifier.size(180.dp).padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                        AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 28.dp)
+                    Box(modifier = Modifier.size(HertzDimensions.QrCodeSizeSmall).padding(top = HertzDimensions.GridMedium), contentAlignment = Alignment.Center) {
+                        AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeMedium)
                     }
                 }
                 Text(
-                    "Naskenuj pro přidání kontaktu",
+                    stringResource(R.string.chat_qr_scan_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
             if (!isSelf) {
                 GlassPillButton(
-                    text = "Blokovat kontakt",
+                    text = stringResource(R.string.chat_block_contact),
                     onClick = onBlock,
                     filled = false,
                     destructive = true,
                     icon = Icons.Filled.Block,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.SectionSpace),
                 )
             } else {
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = 24.dp))
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = HertzDimensions.SectionSpace))
             }
         }
     }

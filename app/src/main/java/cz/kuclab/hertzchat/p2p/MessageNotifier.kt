@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import cz.kuclab.hertzchat.MainActivity
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.db.GroupDao
@@ -55,20 +56,21 @@ class MessageNotifier @Inject constructor(
         if (activeChatTracker.isThreadVisible(threadId)) return
         val group = groupDao.find(threadId)
         val senderLabel = when {
-            group != null -> message.senderContactId?.let { contactDao.find(it)?.nickname } ?: "Neznámý"
+            group != null -> message.senderContactId?.let { contactDao.find(it)?.nickname }
+                ?: context.getString(R.string.service_unknown_sender)
             else -> contactDao.find(threadId)?.nickname ?: return
         }
         val preview = when (message.type) {
             MessageType.TEXT -> message.text.orEmpty()
-            MessageType.IMAGE -> "📷 Obrázek"
-            MessageType.VIDEO -> "🎥 Video"
-            MessageType.VOICE -> "🎤 Hlasová zpráva"
-            MessageType.FILE -> "📎 Soubor"
+            MessageType.IMAGE -> context.getString(R.string.service_preview_image)
+            MessageType.VIDEO -> context.getString(R.string.service_preview_video)
+            MessageType.VOICE -> context.getString(R.string.service_preview_voice)
+            MessageType.FILE -> context.getString(R.string.service_preview_file)
         }
 
         val mentionedMe = message.mentionedContactIds?.split(",")?.contains(identityKeyManager.contactId()) == true
         val title = when {
-            mentionedMe && group != null -> "$senderLabel tě zmínil(a) v ${group.name}"
+            mentionedMe && group != null -> context.getString(R.string.service_mentioned_you, senderLabel, group.name)
             group != null -> "$senderLabel · ${group.name}"
             else -> senderLabel
         }
@@ -79,7 +81,11 @@ class MessageNotifier @Inject constructor(
     }
 
     private fun notifyFriendRequest(nickname: String) {
-        show(("friend_request_$nickname").hashCode(), "Nová žádost o přátelství", "$nickname tě chce přidat")
+        show(
+            ("friend_request_$nickname").hashCode(),
+            context.getString(R.string.service_friend_request_title),
+            context.getString(R.string.service_friend_request_text, nickname),
+        )
     }
 
     private fun show(id: Int, title: String, text: String) {
@@ -112,7 +118,11 @@ class MessageNotifier @Inject constructor(
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(MESSAGE_CHANNEL_ID) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(MESSAGE_CHANNEL_ID, "Zprávy a žádosti", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(
+                MESSAGE_CHANNEL_ID,
+                context.getString(R.string.service_channel_messages),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
         )
     }
 }

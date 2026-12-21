@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Contacts screen -->
+    <string name="contacts_title">Contacts</string>
+    <string name="contacts_add_title">Add contact</string>
+    <string name="contacts_scan_qr">Scan friend\'s QR code</string>
+    <string name="contacts_paste_id_label">or paste their Gerin ID here</string>
+    <string name="contacts_send_request">Send friend request</string>
+    <string name="contacts_sending">Sending request…</string>
+    <string name="contacts_request_sent">Request sent</string>
+    <string name="contacts_my_contacts">My contacts</string>
+    <string name="contacts_search_label">Search contacts</string>
+    <string name="contacts_empty">No one here yet - add a friend above.</string>
+    <string name="contacts_no_results">Nobody matches that.</string>
+    <string name="contacts_blocked_title">Blocked contacts</string>
+
+    <!-- ContactsViewModel notices -->
+    <string name="contacts_error_incomplete_id">This code is incomplete - the I2P network on the other phone has not connected yet. Wait until their QR code shows fully, then try again.</string>
+    <string name="contacts_info_own_code">This is your own code. No request is sent.</string>
+    <string name="contacts_info_already_saved">You already have this contact saved. No request is sent.</string>
+    <string name="contacts_info_group_id">This ID already belongs to a group. No request is sent.</string>
+    <string name="contacts_info_already_pending">A request is already waiting for acceptance. It is not sent again.</string>
+    <string name="contacts_error_send_failed">The request could not be sent</string>
+    <string name="contacts_error_empty_code">The code is empty.</string>
+    <string name="contacts_error_identity_code">This is the code for transferring your own identity to a new device, not for adding a contact. On the other phone, open Profile and show the QR code from there.</string>
+    <string name="contacts_error_old_version">This QR code comes from an app version older than 0.9, which used the Tor network. Update Gerin Chat on the other phone and show the code again.</string>
+    <string name="contacts_error_wrong_shape">The code was read, but it is not shaped like a Gerin ID - it most likely comes from a different app version. Check that you both run the same version.</string>
+    <string name="contacts_error_not_gerin_id">This is not a Gerin ID - the code contains something else: &quot;%1$s&quot;. On the other phone, open Profile and show the QR code.</string>
+
+    <!-- QR scanner dialog -->
+    <string name="qr_scanner_title">Scan QR code</string>
+    <string name="qr_scanner_permission_rationale">We need camera access to scan a QR code</string>
+    <string name="qr_scanner_permission_button">Allow camera</string>
+    <string name="qr_scanner_camera_error">The camera could not be started. Close the scanner and try again.</string>
+    <string name="qr_scanner_hint">Point at your friend\'s Gerin ID QR code</string>
+    <string name="qr_scanner_torch_on">Turn light on</string>
+    <string name="qr_scanner_torch_off">Turn light off</string>
+
+    <!-- Create-group dialog -->
+    <string name="group_create_title">Create group</string>
+    <string name="group_create_solo_hint">You can create a group just for yourself - add members later.</string>
+    <string name="group_create_name_label">Group name</string>
+    <string name="group_create_members_hint">Pick contacts (a group works only between mutual contacts) - or nobody and add members later</string>
+    <string name="group_create_confirm">Create</string>
+    <string name="group_create_cancel">Cancel</string>
+
+    <!-- Profile screen -->
+    <string name="profile_nickname_label">Nickname</string>
+    <string name="profile_my_id_label">My ID</string>
+    <string name="profile_copy_id">Copy ID</string>
+    <string name="profile_my_qr_title">My QR code</string>
+    <string name="profile_i2p_error">Connection to the I2P network failed</string>
+    <string name="profile_retry">Try again</string>
+    <string name="profile_i2p_preparing">Your I2P network address is being prepared...</string>
+    <string name="profile_qr_explanation">Show this QR code to a friend (or copy and send them your ID) so they can add you. Without it nobody can find you - there is no user directory here.</string>
+    <string name="profile_transfer_identity">Transfer identity to a new device (QR)</string>
+    <string name="profile_change_photo_desc">Change profile photo</string>
+
+    <!-- Avatar crop dialog -->
+    <string name="avatar_profile_photo">Profile photo</string>
+    <string name="avatar_loading">Loading…</string>
+    <string name="avatar_crop_cancel">Cancel</string>
+    <string name="avatar_crop_hint">Pinch and drag the photo into the circle</string>
+    <string name="avatar_crop_confirm">Use photo</string>
+</resources>

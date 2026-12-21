@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Contacts screen -->
+    <string name="contacts_title">Contactos</string>
+    <string name="contacts_add_title">Añadir contacto</string>
+    <string name="contacts_scan_qr">Escanear el código QR de un amigo</string>
+    <string name="contacts_paste_id_label">o pega aquí su ID de Gerin</string>
+    <string name="contacts_send_request">Enviar solicitud de amistad</string>
+    <string name="contacts_sending">Enviando solicitud…</string>
+    <string name="contacts_request_sent">Solicitud enviada</string>
+    <string name="contacts_my_contacts">Mis contactos</string>
+    <string name="contacts_search_label">Buscar contacto</string>
+    <string name="contacts_empty">Aún no hay nadie - añade un amigo arriba.</string>
+    <string name="contacts_no_results">No hay nadie así.</string>
+    <string name="contacts_blocked_title">Contactos bloqueados</string>
+
+    <!-- ContactsViewModel notices -->
+    <string name="contacts_error_incomplete_id">Este código está incompleto - la red I2P del otro teléfono aún no se ha conectado. Espera a que su código QR se muestre completo e inténtalo de nuevo.</string>
+    <string name="contacts_info_own_code">Este es tu propio código. No se envía la solicitud.</string>
+    <string name="contacts_info_already_saved">Ya tienes guardado este contacto. No se envía la solicitud.</string>
+    <string name="contacts_info_group_id">Este ID ya pertenece a un grupo. No se envía la solicitud.</string>
+    <string name="contacts_info_already_pending">La solicitud ya está esperando aceptación. No se vuelve a enviar.</string>
+    <string name="contacts_error_send_failed">No se pudo enviar la solicitud</string>
+    <string name="contacts_error_empty_code">El código está vacío.</string>
+    <string name="contacts_error_identity_code">Este es el código para transferir tu propia identidad a un dispositivo nuevo, no para añadir un contacto. En el otro teléfono, abre Perfil y muestra el código QR de allí.</string>
+    <string name="contacts_error_old_version">Este código QR procede de una versión de la app anterior a 0.9, que usaba la red Tor. Actualiza Gerin Chat en el otro teléfono y muestra el código de nuevo.</string>
+    <string name="contacts_error_wrong_shape">El código se leyó, pero no tiene forma de ID de Gerin - probablemente procede de otra versión de la app. Comprueba que ambos tengáis la misma versión.</string>
+    <string name="contacts_error_not_gerin_id">Esto no es un ID de Gerin - el código contiene otra cosa: «%1$s». En el otro teléfono, abre Perfil y muestra el código QR.</string>
+
+    <!-- QR scanner dialog -->
+    <string name="qr_scanner_title">Escanear código QR</string>
+    <string name="qr_scanner_permission_rationale">Necesitamos acceso a la cámara para escanear un código QR</string>
+    <string name="qr_scanner_permission_button">Permitir cámara</string>
+    <string name="qr_scanner_camera_error">No se pudo iniciar la cámara. Cierra el escáner e inténtalo de nuevo.</string>
+    <string name="qr_scanner_hint">Apunta al código QR del ID de Gerin de tu amigo</string>
+    <string name="qr_scanner_torch_on">Encender la luz</string>
+    <string name="qr_scanner_torch_off">Apagar la luz</string>
+
+    <!-- Create-group dialog -->
+    <string name="group_create_title">Crear grupo</string>
+    <string name="group_create_solo_hint">También puedes crear un grupo solo para ti - añade miembros más tarde.</string>
+    <string name="group_create_name_label">Nombre del grupo</string>
+    <string name="group_create_members_hint">Elige contactos (un grupo solo funciona entre contactos mutuamente agregados) - o a nadie y añade miembros más tarde</string>
+    <string name="group_create_confirm">Crear</string>
+    <string name="group_create_cancel">Cancelar</string>
+
+    <!-- Profile screen -->
+    <string name="profile_nickname_label">Apodo</string>
+    <string name="profile_my_id_label">Mi ID</string>
+    <string name="profile_copy_id">Copiar ID</string>
+    <string name="profile_my_qr_title">Mi código QR</string>
+    <string name="profile_i2p_error">Falló la conexión a la red I2P</string>
+    <string name="profile_retry">Reintentar</string>
+    <string name="profile_i2p_preparing">Preparando tu dirección en la red I2P...</string>
+    <string name="profile_qr_explanation">Muestra este código QR a un amigo (o copia y envíale tu ID) para que pueda añadirte. Sin él nadie puede encontrarte - aquí no hay ningún directorio de usuarios.</string>
+    <string name="profile_transfer_identity">Transferir identidad a un dispositivo nuevo (QR)</string>
+    <string name="profile_change_photo_desc">Cambiar foto de perfil</string>
+
+    <!-- Avatar crop dialog -->
+    <string name="avatar_profile_photo">Foto de perfil</string>
+    <string name="avatar_loading">Cargando…</string>
+    <string name="avatar_crop_cancel">Cancelar</string>
+    <string name="avatar_crop_hint">Pellizca y arrastra la foto hacia el círculo</string>
+    <string name="avatar_crop_confirm">Usar foto</string>
+</resources>

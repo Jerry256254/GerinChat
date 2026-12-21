@@ -1,5 +1,6 @@
 package cz.kuclab.hertzchat.ui.update
 
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -7,7 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
@@ -31,36 +33,36 @@ fun UpdateAvailableDialog(
 ) {
     HertzAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Je tu nová verze ${info.latestVersion}") },
+        title = { Text(stringResource(R.string.update_title, info.latestVersion)) },
         text = {
             Column {
-                Text("Máš starou verzi - aktualizuj, nové verze přinášejí i bezpečnostní opravy.")
+                Text(stringResource(R.string.update_message))
                 when (updateState) {
                     is UpdateCheckState.Downloading -> {
                         if (updateState.progress < 0f) {
                             // Size unknown yet - indeterminate mark, not a bar stuck at 0 %.
                             AtomSpinner(
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 12.dp),
+                                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
                             )
                         } else {
                             HertzLinearProgressIndicator(
                                 progress = updateState.progress,
-                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
                             )
                         }
                         Text(
-                            "Stahuji verzi ${updateState.version}…",
+                            stringResource(R.string.update_downloading, updateState.version),
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
                         )
                     }
                     is UpdateCheckState.InstallBlocked -> {
                         Text(
-                            "Povol instalaci z tohoto zdroje a zkus to znovu.",
+                            stringResource(R.string.update_install_blocked),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
                         )
                     }
                     is UpdateCheckState.Error -> {
@@ -68,7 +70,7 @@ fun UpdateAvailableDialog(
                             updateState.message,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
                         )
                     }
                     else -> Unit
@@ -79,20 +81,20 @@ fun UpdateAvailableDialog(
             when (updateState) {
                 is UpdateCheckState.Downloading -> Unit
                 is UpdateCheckState.InstallBlocked -> {
-                    GlassTextButton(text = "Otevřít nastavení", onClick = onOpenInstallSettings)
+                    GlassTextButton(text = stringResource(R.string.settings_open_install_settings), onClick = onOpenInstallSettings)
                 }
                 else -> {
                     if (info.apkUrl != null) {
-                        GlassTextButton(text = "Aktualizovat", onClick = onUpdate)
+                        GlassTextButton(text = stringResource(R.string.update_now), onClick = onUpdate)
                     } else {
-                        GlassTextButton(text = "Otevřít GitHub", onClick = onOpenReleasePage)
+                        GlassTextButton(text = stringResource(R.string.update_open_github), onClick = onOpenReleasePage)
                     }
                 }
             }
         },
         dismissButton = {
             if (updateState !is UpdateCheckState.Downloading) {
-                GlassTextButton(text = "Později", onClick = onDismiss)
+                GlassTextButton(text = stringResource(R.string.update_later), onClick = onDismiss)
             }
         },
     )

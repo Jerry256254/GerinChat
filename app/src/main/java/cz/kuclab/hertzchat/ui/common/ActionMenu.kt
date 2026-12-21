@@ -3,9 +3,11 @@ package cz.kuclab.hertzchat.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
@@ -16,10 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
 
 /**
  * The one popup menu in the whole app - overflow (three dots), chat-row
@@ -50,11 +54,16 @@ fun GlassMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             offset = offset,
-            modifier = modifier.widthIn(min = 200.dp).padding(vertical = 8.dp),
+            modifier = modifier.widthIn(
+                min = HertzDimensions.MenuMinWidth,
+                max = HertzDimensions.MenuMaxWidth,
+            ),
         ) {
-            // Inside the popup window, so this blurs the screen behind the menu.
+            // One container and one radius; rows never draw persistent cards of their own.
             WindowBlurBehind()
-            content()
+            Column(modifier = Modifier.padding(vertical = HertzDimensions.GridMedium)) {
+                content()
+            }
         }
     }
 }
@@ -83,19 +92,23 @@ fun GlassMenuItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = HertzDimensions.MenuItemMinHeight)
             .clip(HertzShapes.Small)
             .background(contentColor.copy(alpha = 0.08f * press))
             .clickable(interactionSource = interactionSource, indication = null, enabled = enabled, onClick = onClick)
-            .glassEdge(HertzShapes.Small, interactionSource)
-            .padding(horizontal = 20.dp, vertical = 13.dp),
+            .padding(
+                horizontal = HertzDimensions.MenuHorizontalPadding,
+                vertical = HertzDimensions.GridMedium,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = color,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -116,10 +129,10 @@ fun AttachmentMenu(
 ) {
     GlassMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
         if (onTakePhoto != null) {
-            GlassMenuItem(text = "Vyfotit", onClick = { onDismissRequest(); onTakePhoto() })
+            GlassMenuItem(text = stringResource(R.string.common_take_photo), onClick = { onDismissRequest(); onTakePhoto() })
         }
-        GlassMenuItem(text = "Obrázek", onClick = { onDismissRequest(); onPickImage() })
-        GlassMenuItem(text = "Video", onClick = { onDismissRequest(); onPickVideo() })
-        GlassMenuItem(text = "Soubor", onClick = { onDismissRequest(); onPickFile() })
+        GlassMenuItem(text = stringResource(R.string.common_image), onClick = { onDismissRequest(); onPickImage() })
+        GlassMenuItem(text = stringResource(R.string.common_video), onClick = { onDismissRequest(); onPickVideo() })
+        GlassMenuItem(text = stringResource(R.string.common_file), onClick = { onDismissRequest(); onPickFile() })
     }
 }

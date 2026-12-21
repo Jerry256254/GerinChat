@@ -15,12 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 
 /**
  * Shows the previous run's crash, if there was one, as soon as the app comes back up.
@@ -38,11 +40,15 @@ fun CrashReportDialog() {
 
     HertzAlertDialog(
         onDismissRequest = { },
-        title = { Text("Aplikace minule spadla") },
+        title = { Text(stringResource(R.string.crash_title)) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = HertzDimensions.CrashReportMaxHeight)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(
-                    "Tohle je záznam pádu. Zkopíruj ho prosím a pošli vývojáři - je v něm přesná příčina.",
+                    stringResource(R.string.crash_message),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -55,10 +61,10 @@ fun CrashReportDialog() {
             }
         },
         confirmButton = {
-            GlassTextButton(text = "Zkopírovat", onClick = { clipboard.setText(AnnotatedString(text)) })
+            GlassTextButton(text = stringResource(R.string.crash_copy), onClick = { clipboard.setText(AnnotatedString(text)) })
         },
         dismissButton = {
-            GlassTextButton(text = "Zavřít", onClick = { CrashReporter.clear(context); report = null })
+            GlassTextButton(text = stringResource(R.string.common_close), onClick = { CrashReporter.clear(context); report = null })
         },
     )
 }

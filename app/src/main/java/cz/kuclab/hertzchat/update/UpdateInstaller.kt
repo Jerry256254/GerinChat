@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import cz.kuclab.hertzchat.R
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -37,7 +38,7 @@ object UpdateInstaller {
      * known, negative while it isn't (indeterminate UI then). Deletes the
      * partial file on failure so a retry never resumes a corrupt half-APK.
      */
-    suspend fun downloadApk(url: String, dest: File, onProgress: (Float) -> Unit): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun downloadApk(context: Context, url: String, dest: File, onProgress: (Float) -> Unit): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             dest.parentFile?.mkdirs()
             val connection = URL(url).openConnection() as HttpURLConnection
@@ -46,7 +47,7 @@ object UpdateInstaller {
             connection.setRequestProperty("User-Agent", "GerinChat-Android")
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                    error("Server odpověděl kódem ${connection.responseCode}")
+                    error(context.getString(R.string.update_http_error, connection.responseCode))
                 }
                 val total = connection.contentLengthLong
                 var received = 0L
@@ -73,7 +74,9 @@ object UpdateInstaller {
                         }
                     }
                 }
-                if (total > 0 && dest.length() != total) error("Stažení se přerušilo, zkus to znovu")
+                if (total > 0 && dest.length() != total) {
+                    error(context.getString(R.string.update_download_interrupted))
+                }
                 dest
             } catch (e: Exception) {
                 runCatching { dest.delete() }

@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 
 /** One full tumble in ms - faster reads as "working", slower as "stuck". */
@@ -30,7 +30,7 @@ private const val DEFAULT_ATOM_DURATION_MS = 1400
 fun AtomSpinner(
     color: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 18.dp,
+    size: Dp = HertzDimensions.IconSizeSmall,
     durationMs: Int = DEFAULT_ATOM_DURATION_MS,
     /** False keeps the same static atom mark without starting an infinite transition. */
     animated: Boolean = true,

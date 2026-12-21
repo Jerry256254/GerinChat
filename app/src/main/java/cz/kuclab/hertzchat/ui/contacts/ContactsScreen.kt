@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -47,21 +48,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
+import cz.kuclab.hertzchat.ui.common.GlassCheckbox
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
@@ -70,6 +77,7 @@ import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.migration.QrCodeScannerAnalyzer
 import cz.kuclab.hertzchat.ui.migration.qrAnalysisResolutionSelector
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
 import cz.kuclab.hertzchat.ui.theme.HertzScrim
@@ -121,16 +129,21 @@ fun ContactsScreen(
         GlassAmbientBackground()
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 92.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = HertzDimensions.ScreenPadding,
+                end = HertzDimensions.ScreenPadding,
+                top = HertzDimensions.BarContentTop,
+                bottom = HertzDimensions.ScreenPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
         ) {
             item {
                 AppCard {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text("Přidat kontakt", fontWeight = FontWeight.SemiBold)
-                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(top = 8.dp))
+                    Column(modifier = Modifier.padding(HertzDimensions.GridXXLarge)) {
+                        Text(stringResource(R.string.contacts_add_title), fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.height(HertzDimensions.GridMedium))
                         GlassPillButton(
-                            text = "Naskenovat QR kód přítele",
+                            text = stringResource(R.string.contacts_scan_qr),
                             icon = Icons.Filled.QrCodeScanner,
                             filled = false,
                             onClick = { scannerOpen = true },
@@ -139,57 +152,77 @@ fun ContactsScreen(
                         HertzTextField(
                             value = pastedId,
                             onValueChange = { pastedId = it },
-                            label = { Text("nebo sem vlož jeho Gerin ID") },
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            label = { Text(stringResource(R.string.contacts_paste_id_label)) },
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
                         )
                         GlassPillButton(
-                            text = "Odeslat žádost o přátelství",
+                            text = stringResource(R.string.contacts_send_request),
                             onClick = { viewModel.addByHertzId(pastedId); pastedId = "" },
                             enabled = pastedId.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                         )
 
                         if (addSending) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                                AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 18.dp)
-                                Text("  Odesílá se žádost…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
+                                AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.IconSizeSmall)
+                                Text(
+                                    stringResource(R.string.contacts_sending),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
+                                )
                             }
                         }
                         if (addSuccess) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                                Text("  Žádost odeslána", color = MaterialTheme.colorScheme.secondary)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
+                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
+                                Text(
+                                    stringResource(R.string.contacts_request_sent),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
+                                )
                             }
                         }
                         addInfo?.let {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                Text("  $it", color = HertzGlass.accentText())
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
+                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
+                                Text(
+                                    it,
+                                    color = HertzGlass.accentText(),
+                                    modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
+                                )
                             }
                         }
-                        addError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                        addError?.let {
+                            Text(
+                                it,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+                            )
+                        }
                     }
                 }
             }
 
             item {
                 AppCard {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text("Moje kontakty", fontWeight = FontWeight.SemiBold)
+                    Column(modifier = Modifier.padding(HertzDimensions.GridXXLarge)) {
+                        Text(stringResource(R.string.contacts_my_contacts), fontWeight = FontWeight.SemiBold)
                         HertzTextField(
                             value = contactSearch,
                             onValueChange = { contactSearch = it },
-                            label = { Text("Hledat kontakt") },
+                            label = { Text(stringResource(R.string.contacts_search_label)) },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
                         )
                         if (visibleContacts.isEmpty()) {
                             Text(
-                                if (contacts.isEmpty()) "Zatím tu nikoho nemáš - přidej si přítele výše." else "Nikdo takový tu není.",
+                                stringResource(
+                                    if (contacts.isEmpty()) R.string.contacts_empty else R.string.contacts_no_results,
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
                             )
                         }
                     }
@@ -203,19 +236,21 @@ fun ContactsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GlassAvatar(
                             nickname = contact.nickname,
                             avatarPath = contact.avatarPath,
-                            size = 44.dp,
+                            size = HertzDimensions.AvatarSize,
                         )
                         Text(
                             contact.nickname,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 12.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = HertzDimensions.GridLarge).weight(1f),
                         )
                     }
                 }
@@ -223,7 +258,7 @@ fun ContactsScreen(
 
             item {
                 GlassPillButton(
-                    text = "Vytvořit skupinu",
+                    text = stringResource(R.string.group_create_title),
                     icon = Icons.Filled.Groups,
                     filled = false,
                     onClick = { createGroupOpen = true },
@@ -231,11 +266,11 @@ fun ContactsScreen(
                 )
                 if (contacts.isEmpty()) {
                     Text(
-                        "Můžeš vytvořit i skupinu jen pro sebe - členy přidáš později.",
+                        stringResource(R.string.group_create_solo_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                     )
                 }
             }
@@ -243,9 +278,9 @@ fun ContactsScreen(
             if (blocked.isNotEmpty()) {
                 item {
                     Text(
-                        "Blokované kontakty",
+                        stringResource(R.string.contacts_blocked_title),
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                        modifier = Modifier.padding(start = HertzDimensions.Grid, top = HertzDimensions.GridMedium),
                     )
                 }
                 items(blocked, key = { it.contactId }) { contact ->
@@ -253,13 +288,18 @@ fun ContactsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                .padding(start = HertzDimensions.GridXXLarge, end = HertzDimensions.GridMedium, top = HertzDimensions.Grid, bottom = HertzDimensions.Grid),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(contact.nickname, modifier = Modifier.weight(1f))
+                            Text(
+                                contact.nickname,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = HertzDimensions.GridMedium),
+                            )
                             GlassTextButton(
-                                text = "Odblokovat",
+                                text = stringResource(R.string.settings_unblock),
                                 onClick = { viewModel.unblock(contact.contactId) },
                             )
                         }
@@ -269,7 +309,7 @@ fun ContactsScreen(
 
         }
         }
-        GlassBar(title = "Kontakty", hazeState = hazeState, onBack = onBack, modifier = Modifier.align(Alignment.TopCenter))
+        GlassBar(title = stringResource(R.string.contacts_title), hazeState = hazeState, onBack = onBack, modifier = Modifier.align(Alignment.TopCenter))
         }
     }
 
@@ -333,36 +373,36 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
             modifier = Modifier
                 .fillMaxSize()
                 .background(HertzScrim)
-                .padding(vertical = 16.dp),
+                .padding(vertical = HertzDimensions.GridXLarge),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ExternalChromeBar(
-                title = "Naskenovat QR kód",
+                title = stringResource(R.string.qr_scanner_title),
                 onBack = onDismiss,
-                backContentDescription = "Zavřít",
+                backContentDescription = stringResource(R.string.common_close),
                 backIcon = HertzIcons.Close,
             )
             if (!hasPermission) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                    modifier = Modifier.fillMaxSize().padding(HertzDimensions.SectionSpaceLarge),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         Icons.Filled.QrCodeScanner,
                         contentDescription = null,
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(HertzDimensions.IconSizeXLarge),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        "Pro naskenování QR kódu potřebujeme přístup k fotoaparátu",
+                        stringResource(R.string.qr_scanner_permission_rationale),
                         style = MaterialTheme.typography.bodyMedium,
                         color = HertzOnScrim,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 20.dp),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridXLarge, bottom = HertzDimensions.GridXXLarge),
                     )
                     GlassPillButton(
-                        text = "Povolit fotoaparát",
+                        text = stringResource(R.string.qr_scanner_permission_button),
                         onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                     )
                 }
@@ -371,7 +411,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(20.dp)
+                        .padding(HertzDimensions.GridXXLarge)
                         .clip(HertzShapes.Dialog),
                 ) {
                     AndroidView(
@@ -388,7 +428,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                                         provider.unbindAll()
                                         camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyzer)
                                     }.onFailure {
-                                        if (!disposed) cameraError = "Fotoaparát se nepodařilo spustit. Zavři skener a zkus to znovu."
+                                        if (!disposed) cameraError = ctx.getString(R.string.qr_scanner_camera_error)
                                     }
                                 }
                             }, ContextCompat.getMainExecutor(ctx))
@@ -402,29 +442,29 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                         it,
                         color = HertzGlass.accentText(),
                         style = MaterialTheme.typography.bodyMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.SectionSpaceLarge, vertical = HertzDimensions.GridMedium),
                     )
                 }
                 Text(
-                    "Namiř na Gerin ID QR kód přítele",
+                    stringResource(R.string.qr_scanner_hint),
                     color = HertzOnScrim.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodyMedium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 32.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.SectionSpaceLarge),
                 )
                 if (camera?.cameraInfo?.hasFlashUnit() == true) {
                     GlassPillButton(
-                        text = if (torchOn) "Zhasnout světlo" else "Rozsvítit světlo",
+                        text = stringResource(if (torchOn) R.string.qr_scanner_torch_off else R.string.qr_scanner_torch_on),
                         icon = if (torchOn) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
                         onClick = {
                             torchOn = !torchOn
                             camera?.cameraControl?.enableTorch(torchOn)
                         },
-                        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.GridMedium),
                     )
                 } else {
-                    androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = 16.dp))
+                    Spacer(modifier = Modifier.height(HertzDimensions.GridXLarge))
                 }
             }
         }
@@ -439,9 +479,9 @@ private fun ViewfinderOverlay(modifier: Modifier = Modifier) {
         val left = (size.width - side) / 2f
         val top = (size.height - side) / 2f
         val arm = side * 0.14f
-        val stroke = 5.dp.toPx()
+        val stroke = HertzDimensions.ViewfinderStrokeWidth.toPx()
         val color = HertzOnScrim
-        val round = 8.dp.toPx()
+        val round = HertzDimensions.GridMedium.toPx()
         // Dim everything outside the frame so the eye goes to the code.
         drawRect(
             HertzScrim.copy(alpha = 0.45f),
@@ -482,27 +522,30 @@ private fun CreateGroupDialog(
 ) {
     var name by remember { mutableStateOf("") }
     val selected = remember { mutableStateOf(setOf<String>()) }
+    // Cap the member list against the screen height so the dialog buttons stay
+    // reachable at large font scales instead of being pushed off-screen.
+    val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.3f).dp
 
     HertzAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Vytvořit skupinu") },
+        title = { Text(stringResource(R.string.group_create_title)) },
         text = {
             Column {
                 HertzTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Název skupiny") },
+                    label = { Text(stringResource(R.string.group_create_name_label)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
                 Text(
-                    "Vyber kontakty (skupina funguje jen mezi vzájemnými kontakty) - nebo nikoho a členy přidej později",
+                    stringResource(R.string.group_create_members_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.Grid),
                 )
                 // Height-bounded lazy list: the dialog stays small and scrolls
                 // the members instead of growing past the screen with many contacts.
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight)) {
                     items(contacts, key = { it.contactId }) { contact ->
                         GlassSurface(
                             onClick = {
@@ -513,15 +556,27 @@ private fun CreateGroupDialog(
                                 }
                             },
                             shape = HertzShapes.Small,
-                            shadowElevation = 0.dp,
+                            // No own border inside the dialog surface - the press
+                            // tint and focus ring still show the row is clickable.
+                            showEdge = false,
+                            shadowElevation = HertzDimensions.NoElevation,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.GridMedium, vertical = HertzDimensions.Grid),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(checked = contact.contactId in selected.value, onCheckedChange = null)
-                                Text(contact.nickname, modifier = Modifier.padding(start = 4.dp))
+                                GlassCheckbox(
+                                    checked = contact.contactId in selected.value,
+                                    onCheckedChange = null,
+                                    contentDescription = contact.nickname,
+                                )
+                                Text(
+                                    contact.nickname,
+                                    modifier = Modifier.padding(start = HertzDimensions.Grid).weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -530,11 +585,11 @@ private fun CreateGroupDialog(
         },
         confirmButton = {
             GlassTextButton(
-                text = "Vytvořit",
+                text = stringResource(R.string.group_create_confirm),
                 onClick = { onCreate(name, selected.value.toList()) },
                 enabled = name.isNotBlank(),
             )
         },
-        dismissButton = { GlassTextButton(text = "Zrušit", onClick = onDismiss) },
+        dismissButton = { GlassTextButton(text = stringResource(R.string.group_create_cancel), onClick = onDismiss) },
     )
 }

@@ -6,12 +6,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,7 +28,6 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,15 +52,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.media.ImageEditor
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.common.GlassSlider
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.WindowBlurBehind
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzDrawColors
 import cz.kuclab.hertzchat.ui.theme.HertzDrawRed
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -81,17 +88,9 @@ sealed interface PhotoSource {
     }
 }
 
-private fun android.graphics.Rect.toComposeRect(): Rect = Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
-
 private data class AspectOption(val label: String, val ratio: Float?)
 
-private val ASPECT_OPTIONS = listOf(
-    AspectOption("Původní", null),
-    AspectOption("Volný", -1f),
-    AspectOption("1:1", 1f),
-    AspectOption("4:3", 4f / 3f),
-    AspectOption("16:9", 16f / 9f),
-)
+/** Ratio labels ("1:1" etc.) are universal technical literals; translatable labels are resolved in the composable. */
 
 private enum class EditorTool { CROP, DRAW, CENSOR }
 
@@ -218,9 +217,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
         val decoded = decodedPreview ?: return@LaunchedEffect
         val rotated = withContext(Dispatchers.Default) { ImageEditor.rotate(decoded, rotationDegrees) }
         rotatedPreview = rotated
-        cropRectBmp = selectedAspect?.let { aspect ->
-            ImageEditor.defaultCropRect(rotated.width, rotated.height, aspect).toComposeRect()
-        }
+        cropRectBmp = defaultEditorCropRect(rotated.width, rotated.height, selectedAspect)
         rotationInFlight = false
     }
 
@@ -251,7 +248,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
     /** True when the working bitmap matches the current rotation/crop - strokes can be drawn and trusted. */
     val baseReady = rotated != null && strokeBase != null && workingBitmap != null &&
         strokeBaseKey == (rotationDegrees to cropRectBmp)
-    val confirmEnabled = rotated != null && !rotationInFlight && !exporting
+    val confirmEnabled = rotated != null && cropRectBmp != null && !rotationInFlight && !exporting
 
     /** Appends a finished stroke and bakes JUST it into the working canvas, off main. */
     fun commitStroke(finished: EditorStroke) {
@@ -312,36 +309,49 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
         onCancel()
     }
 
+    val aspectOriginalLabel = stringResource(R.string.editor_aspect_original)
+    val aspectFreeLabel = stringResource(R.string.editor_aspect_free)
+    val aspectOptions = remember(aspectOriginalLabel, aspectFreeLabel) {
+        listOf(
+            AspectOption(aspectOriginalLabel, null),
+            AspectOption(aspectFreeLabel, -1f),
+            AspectOption("1:1", 1f),
+            AspectOption("4:3", 4f / 3f),
+            AspectOption("16:9", 16f / 9f),
+        )
+    }
+
     Dialog(onDismissRequest = { cancelEditor() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(HertzScrim)
-                .padding(12.dp),
+                .background(HertzScrim.copy(alpha = 0.82f))
+                .padding(HertzDimensions.ScreenPadding),
         ) {
+            WindowBlurBehind()
             // The app's floating glass bar, not a plain icon row - same chrome
             // as every viewer, over the black editing surface.
             ExternalChromeBar(
-                title = "Upravit fotku",
+                title = stringResource(R.string.editor_title),
                 onBack = { cancelEditor() },
-                backContentDescription = "Zrušit",
+                backContentDescription = stringResource(R.string.common_cancel),
                 actions = {
                     if (exporting) {
                         GlassSurface(
                             shape = HertzShapes.Pill,
-                            fill = HertzScrim.copy(alpha = 0.78f),
-                            modifier = Modifier.size(48.dp),
+                            fill = HertzScrim.copy(alpha = 0.62f),
+                            modifier = Modifier.size(HertzDimensions.TouchTarget),
                         ) {
                             AtomSpinner(
                                 color = HertzOnScrim,
-                                size = 22.dp,
+                                size = HertzDimensions.IconSize,
                                 modifier = Modifier.align(Alignment.Center),
                             )
                         }
                     } else {
                         GlassCircleButton(
                             icon = HertzIcons.Check,
-                            contentDescription = "Přidat",
+                            contentDescription = stringResource(R.string.common_add),
                             onClick = { startExport() },
                             accent = true,
                             enabled = confirmEnabled,
@@ -352,16 +362,16 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
 
             if (exportError) {
                 Text(
-                    "Uložení se nezdařilo, zkus to znovu.",
+                    stringResource(R.string.editor_export_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                 )
             }
 
             if (rotated == null) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    AtomSpinner(color = HertzOnScrim, size = 32.dp)
+                    AtomSpinner(color = HertzOnScrim, size = HertzDimensions.SpinnerSizeLarge)
                 }
             } else {
                 // Crop mode shows the pre-crop photo under the interactive
@@ -383,52 +393,74 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                         onStrokeEnd = { liveStroke.finish()?.let { commitStroke(it) } },
                         cropRect = cropRectBmp.takeIf { tool == EditorTool.CROP },
                         cropAspect = selectedAspect,
-                        onCropRectChange = {
-                            cropRectBmp = it
-                            strokes = emptyList()
-                        },
+                        onCropRectChange = { cropRectBmp = it },
                         cropEnabled = !exporting && !rotationInFlight,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
 
                 if (tool == EditorTool.CROP) {
+                    if (strokes.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.editor_crop_strokes_warning),
+                            color = HertzOnScrim,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = HertzDimensions.GridMedium),
+                        )
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = HertzDimensions.GridMedium),
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
                     ) {
-                        ASPECT_OPTIONS.forEach { option ->
+                        aspectOptions.forEach { option ->
                             val selected = selectedAspect == option.ratio
                             GlassSurface(
                                 onClick = {
                                     if (!exporting && !rotationInFlight) {
-                                        strokes = emptyList()
                                         selectedAspect = option.ratio
-                                        cropRectBmp = option.ratio?.let {
-                                            ImageEditor.defaultCropRect(rotated.width, rotated.height, it).toComposeRect()
-                                        }
+                                        cropRectBmp = defaultEditorCropRect(
+                                            rotated.width,
+                                            rotated.height,
+                                            option.ratio,
+                                        )
                                     }
                                 },
                                 enabled = !exporting && !rotationInFlight,
                                 shape = HertzShapes.Pill,
                                 fill = if (selected) HertzGlass.fillRaised() else HertzScrim.copy(alpha = 0.55f),
-                                shadowElevation = 0.dp,
+                                shadowElevation = HertzDimensions.NoElevation,
+                                modifier = Modifier.defaultMinSize(
+                                    minWidth = HertzDimensions.TouchTarget,
+                                    minHeight = HertzDimensions.TouchTarget,
+                                ),
                             ) {
                                 Text(
                                     option.label,
                                     color = if (selected) HertzGlass.accentText() else HertzOnScrim,
                                     style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = HertzDimensions.GridLarge),
                                 )
                             }
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            HertzDimensions.ControlGap,
+                            Alignment.CenterHorizontally,
+                        ),
+                    ) {
                         GlassCircleButton(
                             icon = Icons.AutoMirrored.Filled.RotateLeft,
-                            contentDescription = "Otočit doleva",
+                            contentDescription = stringResource(R.string.editor_rotate_left),
                             onClick = {
-                                strokes = emptyList()
                                 rotationInFlight = true
                                 rotationDegrees -= 90f
                             },
@@ -437,9 +469,8 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                         )
                         GlassCircleButton(
                             icon = Icons.AutoMirrored.Filled.RotateRight,
-                            contentDescription = "Otočit doprava",
+                            contentDescription = stringResource(R.string.editor_rotate_right),
                             onClick = {
-                                strokes = emptyList()
                                 rotationInFlight = true
                                 rotationDegrees += 90f
                             },
@@ -450,8 +481,14 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                 } else {
                     if (tool == EditorTool.DRAW) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = HertzDimensions.GridMedium),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                HertzDimensions.ControlGap,
+                                Alignment.CenterHorizontally,
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             HertzDrawColors.forEach { color ->
@@ -461,16 +498,16 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                     enabled = !exporting,
                                     shape = HertzShapes.Pill,
                                     fill = Color.Transparent,
-                                    shadowElevation = 0.dp,
-                                    modifier = Modifier.size(48.dp),
+                                    shadowElevation = HertzDimensions.NoElevation,
+                                    modifier = Modifier.size(HertzDimensions.TouchTarget),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .size(if (selected) 34.dp else 28.dp)
+                                            .size(HertzDimensions.ColorSwatchSize)
                                             .clip(HertzShapes.Pill)
                                             .background(color)
-                                            .then(if (selected) Modifier.border(2.dp, HertzOnScrim, HertzShapes.Pill) else Modifier),
+                                            .then(if (selected) Modifier.border(HertzDimensions.FocusRing, HertzOnScrim, HertzShapes.Pill) else Modifier),
                                     )
                                 }
                             }
@@ -479,19 +516,27 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
                     ) {
-                        Text(if (tool == EditorTool.CENSOR) "Velikost" else "Štětec", color = HertzOnScrim, style = MaterialTheme.typography.labelMedium)
-                        Slider(
+                        Text(
+                            if (tool == EditorTool.CENSOR) stringResource(R.string.editor_size) else stringResource(R.string.editor_brush),
+                            color = HertzOnScrim,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(0.8f),
+                        )
+                        GlassSlider(
                             value = brushWidth,
                             onValueChange = { brushWidth = it },
                             valueRange = 8f..120f,
                             enabled = !exporting,
-                            modifier = Modifier.weight(1f),
+                            contentDescription = stringResource(R.string.editor_brush_size),
+                            modifier = Modifier.weight(1.4f),
                         )
                         GlassCircleButton(
                             icon = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = "Zpět",
+                            contentDescription = stringResource(R.string.common_back),
                             onClick = {
                                 if (strokes.isNotEmpty() && !exporting) {
                                     strokes = strokes.dropLast(1)
@@ -522,17 +567,37 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
 
             // One frosted tool pill instead of loose icons - and no duplicate
             // bottom buttons, the top bar already confirms and cancels.
-            Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolButton(Icons.Filled.Crop, "Ořez", tool == EditorTool.CROP) {
-                        if (!exporting && !rotationInFlight) tool = EditorTool.CROP
-                    }
-                    ToolButton(Icons.Filled.Brush, "Kreslení", tool == EditorTool.DRAW) {
-                        if (!exporting && !rotationInFlight) tool = EditorTool.DRAW
-                    }
-                    ToolButton(Icons.Filled.GridOn, "Cenzura", tool == EditorTool.CENSOR) {
-                        if (!exporting && !rotationInFlight) tool = EditorTool.CENSOR
-                    }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = HertzDimensions.GridMedium),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+                ) {
+                    ToolButton(
+                        Icons.Filled.Crop,
+                        stringResource(R.string.editor_tool_crop),
+                        tool == EditorTool.CROP,
+                        onClick = { if (!exporting && !rotationInFlight) tool = EditorTool.CROP },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ToolButton(
+                        Icons.Filled.Brush,
+                        stringResource(R.string.editor_tool_draw),
+                        tool == EditorTool.DRAW,
+                        onClick = { if (!exporting && !rotationInFlight) tool = EditorTool.DRAW },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ToolButton(
+                        Icons.Filled.GridOn,
+                        stringResource(R.string.editor_tool_censor),
+                        tool == EditorTool.CENSOR,
+                        onClick = { if (!exporting && !rotationInFlight) tool = EditorTool.CENSOR },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -540,20 +605,41 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
 }
 
 @Composable
-private fun ToolButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ToolButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val contentColor = if (selected) HertzGlass.accentText() else HertzOnScrim
     GlassSurface(
         onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = HertzDimensions.ToolButtonHeight),
         shape = HertzShapes.Pill,
         fill = if (selected) HertzGlass.fillRaised() else HertzScrim.copy(alpha = 0.55f),
-        shadowElevation = 0.dp,
+        shadowElevation = HertzDimensions.NoElevation,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = HertzDimensions.GridMedium),
         ) {
-            Icon(icon, contentDescription = label, tint = contentColor)
-            Text(label, color = contentColor, style = MaterialTheme.typography.labelSmall)
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(HertzDimensions.IconSize),
+            )
+            Text(
+                label,
+                color = contentColor,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }
@@ -600,7 +686,7 @@ private fun PhotoCanvas(
 
         Image(
             bitmap = bitmap,
-            contentDescription = "Náhled úpravy obrázku",
+            contentDescription = stringResource(R.string.editor_preview_description),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
@@ -619,7 +705,7 @@ private fun PhotoCanvas(
                 .pointerInput(cropActive, fitScale, offX, offY, cropAspect, bmpW, bmpH) {
                     if (!cropActive) return@pointerInput
                     var drag: CropDrag? = null
-                    val slop = with(density) { 24.dp.toPx() }
+                    val slop = with(density) { HertzDimensions.SectionSpace.toPx() }
                     detectDragGestures(
                         onDragStart = { start ->
                             drag = latestCropRect?.let { classifyCropGrab(start, it, fitScale, offX, offY, slop, (cropAspect ?: 0f) > 0f) }
@@ -756,10 +842,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCropOverlay(rec
     drawRect(dim, topLeft = Offset(0f, b), size = androidx.compose.ui.geometry.Size(size.width, size.height - b))
     drawRect(dim, topLeft = Offset(0f, t), size = androidx.compose.ui.geometry.Size(l, b - t))
     drawRect(dim, topLeft = Offset(r, t), size = androidx.compose.ui.geometry.Size(size.width - r, b - t))
-    drawRect(HertzOnScrim, topLeft = Offset(l, t), size = androidx.compose.ui.geometry.Size(r - l, b - t), style = Stroke(width = 2.dp.toPx()))
+    drawRect(HertzOnScrim, topLeft = Offset(l, t), size = androidx.compose.ui.geometry.Size(r - l, b - t), style = Stroke(width = HertzDimensions.StrokeWidthThin.toPx()))
     // Rule-of-thirds grid.
     val gridColor = HertzOnScrim.copy(alpha = 0.55f)
-    val gridWidth = 1.dp.toPx()
+    val gridWidth = HertzDimensions.Grid.toPx()
     for (i in 1..2) {
         val gx = l + (r - l) * i / 3f
         drawLine(gridColor, Offset(gx, t), Offset(gx, b), strokeWidth = gridWidth)
@@ -767,9 +853,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCropOverlay(rec
         drawLine(gridColor, Offset(l, gy), Offset(r, gy), strokeWidth = gridWidth)
     }
     // Corner handles: white dots with a dark outline, visible on any photo.
-    val handleR = 6.dp.toPx()
+    val handleR = HertzDimensions.GridMedium.toPx()
     listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { center ->
-        drawCircle(HertzScrim.copy(alpha = 0.45f), radius = handleR + 2.dp.toPx(), center = center)
+        drawCircle(HertzScrim.copy(alpha = 0.45f), radius = handleR + HertzDimensions.Grid.toPx(), center = center)
         drawCircle(HertzOnScrim, radius = handleR, center = center)
     }
 }

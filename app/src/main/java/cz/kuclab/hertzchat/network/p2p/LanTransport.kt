@@ -3,6 +3,7 @@ package cz.kuclab.hertzchat.network.p2p
 import android.app.Application
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import cz.kuclab.hertzchat.R
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -248,7 +249,7 @@ class LanTransport @Inject constructor(
 
     /** Opens a direct LAN socket, or throws if that contact isn't on this network right now. */
     fun connectTo(contactId: String): Socket {
-        val address = peers[contactId] ?: error("Kontakt není v místní síti")
+        val address = peers[contactId] ?: error(app.getString(R.string.network_contact_not_lan))
         return Socket().apply { connect(address, CONNECT_TIMEOUT_MS) }
     }
 

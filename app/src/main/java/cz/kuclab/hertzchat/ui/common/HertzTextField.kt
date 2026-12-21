@@ -20,8 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** Glass text field with Material-compatible slots, semantic colors and a 48dp minimum hit area. */
@@ -54,31 +54,31 @@ fun HertzTextField(
     Column(modifier = modifier) {
         GlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            shape = if (singleLine) HertzShapes.Pill else HertzShapes.InputSheet,
+            shape = if (singleLine && label == null) HertzShapes.Pill else HertzShapes.InputSheet,
             fill = if (isError) scheme.errorContainer.copy(alpha = 0.45f) else HertzGlass.fill(),
-            shadowElevation = 0.dp,
+            shadowElevation = HertzDimensions.NoElevation,
             interactionSource = fieldInteractionSource,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (label != null) {
-                    Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                    Box(modifier = Modifier.padding(start = HertzDimensions.CardPadding, end = HertzDimensions.CardPadding, top = HertzDimensions.GridMedium)) {
                         FieldTextStyle(MaterialTheme.typography.labelSmall, secondaryColor, label)
                     }
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = HertzDimensions.ControlHeight)
                         .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (label != null) 4.dp else 12.dp,
-                            bottom = if (label != null) 12.dp else 12.dp,
+                            start = HertzDimensions.CardPadding,
+                            end = HertzDimensions.CardPadding,
+                            top = if (label != null) HertzDimensions.Grid else HertzDimensions.RowSpacing,
+                            bottom = if (label != null) HertzDimensions.RowSpacing else HertzDimensions.RowSpacing,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (leadingIcon != null) {
-                        Box(modifier = Modifier.padding(end = 8.dp)) {
+                        Box(modifier = Modifier.padding(end = HertzDimensions.GridMedium)) {
                             FieldTextStyle(MaterialTheme.typography.bodyLarge, secondaryColor, leadingIcon)
                         }
                     }
@@ -111,7 +111,7 @@ fun HertzTextField(
                         },
                     )
                     if (trailingIcon != null) {
-                        Box(modifier = Modifier.padding(start = 8.dp)) {
+                        Box(modifier = Modifier.padding(start = HertzDimensions.GridMedium)) {
                             FieldTextStyle(MaterialTheme.typography.bodyLarge, secondaryColor, trailingIcon)
                         }
                     }
@@ -119,7 +119,7 @@ fun HertzTextField(
             }
         }
         if (supportingText != null) {
-            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
+            Box(modifier = Modifier.padding(start = HertzDimensions.CardPadding, end = HertzDimensions.CardPadding, top = HertzDimensions.Grid)) {
                 FieldTextStyle(MaterialTheme.typography.labelSmall, secondaryColor, supportingText)
             }
         }

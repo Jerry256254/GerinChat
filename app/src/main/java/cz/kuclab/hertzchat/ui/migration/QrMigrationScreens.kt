@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import androidx.camera.view.PreviewView
 import androidx.compose.material3.MaterialTheme
@@ -37,11 +39,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.LifecycleOwner
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
@@ -49,6 +53,7 @@ import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import java.util.concurrent.Executors
@@ -94,41 +99,45 @@ fun QrExportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
             Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
                 GlassAmbientBackground()
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp).padding(top = 68.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(HertzDimensions.SectionSpace)
+                        .padding(top = HertzDimensions.BarContentTop),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
                 ) {
                     Text(
-                        "Naskenuj tímto QR kódem nové zařízení, abys na něm pokračoval se stejnou identitou.",
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        stringResource(R.string.migration_export_instructions),
+                        textAlign = TextAlign.Center,
                     )
                     if (payload == null) {
                         Text(
-                            "I2P identita ještě není připravená. Počkej na připojení a otevři export znovu.",
+                            stringResource(R.string.migration_export_not_ready),
                             color = MaterialTheme.colorScheme.error,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            textAlign = TextAlign.Center,
                         )
                     } else {
                         AppCard {
                             val bmp = bitmap
                             if (bmp == null) {
-                                Box(modifier = Modifier.padding(20.dp).size(240.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.padding(HertzDimensions.GridXLarge).size(HertzDimensions.QrCodeSizeLarge), contentAlignment = Alignment.Center) {
                                     if (qrGenerationFailed) {
                                         Text(
-                                            "QR kód se nepodařilo vytvořit. Zavři a otevři export znovu.",
+                                            stringResource(R.string.migration_qr_generation_failed),
                                             color = MaterialTheme.colorScheme.error,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            modifier = Modifier.padding(20.dp),
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(HertzDimensions.GridXLarge),
                                         )
                                     } else {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
                                         ) {
-                                            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 28.dp)
+                                            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeMedium)
                                             Text(
-                                                "Připravuje se QR kód…",
+                                                stringResource(R.string.migration_qr_preparing),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 style = MaterialTheme.typography.labelSmall,
                                             )
@@ -138,27 +147,26 @@ fun QrExportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                             } else {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "QR kód identity",
-                                    modifier = Modifier.padding(20.dp),
+                                    contentDescription = stringResource(R.string.migration_qr_content_desc),
+                                    modifier = Modifier.padding(HertzDimensions.GridXLarge),
                                 )
                             }
                         }
                     }
                     Text(
-                        "Přenáší se jen tvůj kryptografický klíč identity, ne historie zpráv či média - " +
-                            "ty zůstávají pouze na tomto zařízení, protože nejsou nikde v cloudu.",
+                        stringResource(R.string.migration_export_privacy_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                     )
                     GlassPillButton(
-                        text = "Hotovo",
+                        text = stringResource(R.string.migration_done),
                         onClick = onDone,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            GlassBar(title = "Přenos identity", hazeState = hazeState, onBack = onDone, modifier = Modifier.align(Alignment.TopCenter))
+            GlassBar(title = stringResource(R.string.migration_export_title), hazeState = hazeState, onBack = onDone, modifier = Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -185,10 +193,10 @@ fun QrImportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
             // shared external chrome below uses a readable scrim instead.
             Box(modifier = Modifier.fillMaxSize()) {
                 GlassAmbientBackground()
-                Column(modifier = Modifier.fillMaxSize().padding(top = 68.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(top = HertzDimensions.BarContentTop)) {
                     Text(
-                        "Namiř na QR kód zobrazený na starém zařízení v Profil → Přenést identitu.",
-                        modifier = Modifier.padding(16.dp),
+                        stringResource(R.string.migration_import_instructions),
+                        modifier = Modifier.padding(HertzDimensions.GridXLarge),
                     )
                     if (hasPermission && !imported) {
                         QrScannerView(
@@ -199,7 +207,7 @@ fun QrImportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                                     if (ok) {
                                         imported = true
                                     } else {
-                                        error = "Neplatný nebo poškozený QR kód"
+                                        error = context.getString(R.string.migration_import_invalid)
                                     }
                                 }
                             },
@@ -207,34 +215,34 @@ fun QrImportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = HertzDimensions.GridXLarge)
                                 .clip(HertzShapes.Media),
                         )
                     } else if (!hasPermission) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(HertzDimensions.DialogPadding),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                "Pro naskenování QR kódu potřebujeme přístup k fotoaparátu.",
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                stringResource(R.string.migration_camera_permission_rationale),
+                                textAlign = TextAlign.Center,
                             )
                             GlassPillButton(
-                                text = "Povolit fotoaparát",
+                                text = stringResource(R.string.migration_camera_permission_button),
                                 onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                                modifier = Modifier.padding(top = 16.dp),
+                                modifier = Modifier.padding(top = HertzDimensions.GridXLarge),
                             )
                         }
                     }
                     error?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(HertzDimensions.GridXLarge))
                     }
                     if (imported) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Identita byla importována. Aplikace se teď restartuje, aby se změna projevila.")
+                        Column(modifier = Modifier.padding(HertzDimensions.GridXLarge), verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing)) {
+                            Text(stringResource(R.string.migration_import_success))
                             GlassPillButton(
-                                text = "Restartovat",
+                                text = stringResource(R.string.migration_restart),
                                 onClick = { viewModel.restartApp(context); onDone() },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -242,7 +250,7 @@ fun QrImportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                     }
                 }
             }
-            ExternalChromeBar(title = "Naskenovat identitu", onBack = onDone, modifier = Modifier.align(Alignment.TopCenter))
+            ExternalChromeBar(title = stringResource(R.string.migration_import_title), onBack = onDone, modifier = Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -260,6 +268,7 @@ private fun QrScannerView(
     onError: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cameraStartFailed = stringResource(R.string.migration_camera_start_failed)
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     val analyzer = remember {
         ImageAnalysis.Builder()
@@ -295,7 +304,7 @@ private fun QrScannerView(
                         provider.unbindAll()
                         provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyzer)
                     }.onFailure {
-                        if (!disposed) onError("Fotoaparát se nepodařilo spustit. Zkus skener otevřít znovu.")
+                        if (!disposed) onError(cameraStartFailed)
                     }
                 }
             }, ContextCompat.getMainExecutor(ctx))

@@ -2,7 +2,9 @@ package cz.kuclab.hertzchat.ui.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 
 /**
@@ -18,9 +20,9 @@ fun ChatInputSendButton(
 ) {
     GlassCircleButton(
         icon = HertzIcons.Send,
-        contentDescription = contentDescription ?: "Odeslat",
+        contentDescription = contentDescription ?: stringResource(R.string.common_send),
         onClick = onClick,
-        size = 48.dp,
+        size = HertzDimensions.TouchTarget,
         modifier = modifier,
     )
 }

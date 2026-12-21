@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import cz.kuclab.hertzchat.diagnostics.CrashReporter
+import cz.kuclab.hertzchat.locale.LocalePrefs
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -17,7 +18,7 @@ class HertzChatApp : Application(), Configuration.Provider {
     // startup injection - which runs inside the generated onCreate(), before any
     // of our code there would get a chance to run - is still recorded.
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
+        super.attachBaseContext(LocalePrefs.wrap(base))
         CrashReporter.install(this)
         // One-way cleanup of the removed Mistral assistant: its encrypted prefs held the
         // user's API keys, and nothing reads them anymore. No-op when already gone.

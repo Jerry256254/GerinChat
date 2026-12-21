@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.util.Log
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -20,6 +22,8 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.URLUtil
+import cz.kuclab.hertzchat.BuildConfig
+import cz.kuclab.hertzchat.R
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +65,7 @@ class GerinWebViewController(private val context: Context) {
     private var activeJsDialog: GerinJsDialogRequest? = null
 
     init {
-        WebView.setWebContentsDebuggingEnabled(false)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
     }
 
     @Synchronized
@@ -81,7 +85,7 @@ class GerinWebViewController(private val context: Context) {
         if (destroyed) return
         error.value = null
         loading.value = true
-        view().reload()
+        if (hasLoaded) view().reload() else ensureLoaded()
     }
 
     fun pause() {
@@ -99,13 +103,18 @@ class GerinWebViewController(private val context: Context) {
 
     fun recreate() {
         if (destroyed) return
-        webView?.destroy()
+        val old = webView
         webView = null
         hasLoaded = false
         error.value = null
         loading.value = true
+        // AndroidView must not keep a destroyed renderer attached. The screen
+        // keys both the view and ensureLoaded by version, then creates a fresh one.
+        old?.let { view ->
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
         version.value += 1
-        ensureLoaded()
     }
 
     fun clearSiteData() {
@@ -152,14 +161,15 @@ class GerinWebViewController(private val context: Context) {
         pendingFileCallback = null
         activePermission?.request?.deny()
         activePermission = null
-        activeJsDialog?.let { dialog ->
-            when (dialog.kind) {
-                GerinJsDialogKind.ALERT -> dialog.result?.cancel()
-                GerinJsDialogKind.CONFIRM -> dialog.result?.cancel()
-                GerinJsDialogKind.PROMPT -> dialog.promptResult?.cancel()
-            }
-        }
+        activeJsDialog?.let(::cancelJsDialog)
         activeJsDialog = null
+    }
+
+    private fun cancelJsDialog(dialog: GerinJsDialogRequest) {
+        when (dialog.kind) {
+            GerinJsDialogKind.ALERT, GerinJsDialogKind.CONFIRM -> dialog.result?.cancel()
+            GerinJsDialogKind.PROMPT -> dialog.promptResult?.cancel()
+        }
     }
 
     fun destroy() {
@@ -167,7 +177,10 @@ class GerinWebViewController(private val context: Context) {
         destroyed = true
         cancelPendingRequests()
         CookieManager.getInstance().flush()
-        webView?.destroy()
+        webView?.let { view ->
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
         webView = null
     }
 
@@ -178,6 +191,8 @@ class GerinWebViewController(private val context: Context) {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.useWideViewPort = true
+        // Honor the site's mobile viewport and scale any wider content to the
+        // visible WebView instead of clipping it beneath the app chrome.
         settings.loadWithOverviewMode = true
         settings.setSupportMultipleWindows(true)
         settings.setSupportZoom(true)
@@ -216,15 +231,19 @@ class GerinWebViewController(private val context: Context) {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (BuildConfig.DEBUG) {
+                    Log.w("GerinWebView", "Resource failed on ${request.url.host}: ${error.errorCode}")
+                }
                 if (!request.isForMainFrame) return
                 loading.value = false
-                this@GerinWebViewController.error.value = error.description?.toString() ?: "Web se nepodařilo načíst"
+                this@GerinWebViewController.error.value = error.description?.toString()
+                    ?: context.getString(R.string.gerin_web_load_failed)
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
                 if (!request.isForMainFrame) return
                 loading.value = false
-                error.value = "HTTP ${errorResponse.statusCode}"
+                error.value = context.getString(R.string.gerin_http_error, errorResponse.statusCode)
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
@@ -234,6 +253,13 @@ class GerinWebViewController(private val context: Context) {
         }
 
         webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                if (BuildConfig.DEBUG) {
+                    Log.d("GerinWebView", "JS ${message.lineNumber()}: ${message.message().take(500)}")
+                }
+                return false
+            }
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 this@GerinWebViewController.progress.value = newProgress / 100f
             }
@@ -279,6 +305,7 @@ class GerinWebViewController(private val context: Context) {
                     permissions = resources.map { mapping.getValue(it) }.toTypedArray(),
                     origin = origin,
                 )
+                activePermission?.request?.deny()
                 activePermission = pending
                 permissionRequests.tryEmit(pending)
             }
@@ -306,15 +333,31 @@ class GerinWebViewController(private val context: Context) {
                     helper.destroy()
                     return false
                 }
-                helper.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(popup: WebView, request: WebResourceRequest): Boolean {
-                        when (gerinNavigationPolicy(request.url.scheme, request.url.host)) {
-                            GerinNavigation.STAY -> view.loadUrl(request.url.toString())
-                            GerinNavigation.EXTERNAL -> openExternal(request.url)
+                fun routePopup(popup: WebView, uri: Uri): Boolean {
+                    // window.open()/target=_blank first creates an unattached helper.
+                    // Route its initial page as well as later redirects back to the
+                    // visible WebView (or the external browser), then destroy it.
+                    if (uri.scheme.equals("about", ignoreCase = true)) return false
+                    view.post {
+                        if (destroyed) return@post
+                        when (gerinNavigationPolicy(uri.scheme, uri.host)) {
+                            GerinNavigation.STAY -> view.loadUrl(uri.toString())
+                            GerinNavigation.EXTERNAL -> openExternal(uri)
                             GerinNavigation.BLOCK -> Unit
                         }
-                        popup.destroy()
-                        return true
+                    }
+                    popup.stopLoading()
+                    (popup.parent as? ViewGroup)?.removeView(popup)
+                    popup.destroy()
+                    return true
+                }
+                helper.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(popup: WebView, request: WebResourceRequest): Boolean =
+                        routePopup(popup, request.url)
+
+                    override fun onPageStarted(popup: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        if (url.isEmpty() || url.equals("about:blank", ignoreCase = true)) return
+                        routePopup(popup, Uri.parse(url))
                     }
                 }
                 transport.webView = helper
@@ -328,6 +371,7 @@ class GerinWebViewController(private val context: Context) {
                     return true
                 }
                 val pending = GerinJsDialogRequest(GerinJsDialogKind.ALERT, message, result = result)
+                activeJsDialog?.let(::cancelJsDialog)
                 activeJsDialog = pending
                 jsDialogRequests.tryEmit(pending)
                 return true
@@ -339,6 +383,7 @@ class GerinWebViewController(private val context: Context) {
                     return true
                 }
                 val pending = GerinJsDialogRequest(GerinJsDialogKind.CONFIRM, message, result = result)
+                activeJsDialog?.let(::cancelJsDialog)
                 activeJsDialog = pending
                 jsDialogRequests.tryEmit(pending)
                 return true
@@ -350,6 +395,7 @@ class GerinWebViewController(private val context: Context) {
                     return true
                 }
                 val pending = GerinJsDialogRequest(GerinJsDialogKind.PROMPT, message, defaultValue, promptResult = result)
+                activeJsDialog?.let(::cancelJsDialog)
                 activeJsDialog = pending
                 jsDialogRequests.tryEmit(pending)
                 return true
@@ -368,7 +414,7 @@ class GerinWebViewController(private val context: Context) {
                 request.addRequestHeader("User-Agent", userAgent)
                 CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
                 context.getSystemService(DownloadManager::class.java).enqueue(request)
-            }.onFailure { notices.tryEmit("Stažení se nepodařilo spustit") }
+            }.onFailure { notices.tryEmit(context.getString(R.string.gerin_download_failed)) }
         }
     }
 
@@ -387,6 +433,6 @@ class GerinWebViewController(private val context: Context) {
     private fun openExternal(uri: Uri) {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { notices.tryEmit("Odkaz se nepodařilo otevřít") }
+        }.onFailure { notices.tryEmit(context.getString(R.string.gerin_link_open_failed)) }
     }
 }

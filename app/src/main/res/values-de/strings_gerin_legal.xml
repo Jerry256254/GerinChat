@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gerin assistant screen and WebView controller -->
+    <string name="gerin_load_error">Gerin konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.\n%1$s</string>
+    <string name="gerin_retry">Erneut versuchen</string>
+    <string name="gerin_menu_content_desc">Gerin-Optionen</string>
+    <string name="gerin_menu_reload">Neu laden</string>
+    <string name="gerin_menu_clear_data">Webdaten löschen</string>
+    <string name="gerin_permission_title">Zugriff für Gerin</string>
+    <string name="gerin_permission_message">Die Website heygerin.com fordert %1$s an. Erlaubst du den Zugriff nur für diesen Dienst?</string>
+    <string name="gerin_permission_camera_mic">Kamera und Mikrofon</string>
+    <string name="gerin_permission_camera">die Kamera</string>
+    <string name="gerin_permission_mic">das Mikrofon</string>
+    <string name="gerin_permission_generic">die angeforderten Berechtigungen</string>
+    <string name="gerin_permission_allow">Erlauben</string>
+    <string name="gerin_permission_deny">Ablehnen</string>
+    <string name="gerin_cancel">Abbrechen</string>
+    <string name="gerin_clear_confirm_title">Gerin-Webdaten löschen?</string>
+    <string name="gerin_clear_confirm_message">Cookies, localStorage und der Web-Zwischenspeicher in dieser App werden entfernt (Gerin und eine etwaige Google-Anmeldung). Du musst dich danach erneut anmelden. Die Chats in Gerin Chat bleiben unberührt.</string>
+    <string name="gerin_clear_confirm_button">Löschen</string>
+    <string name="gerin_web_load_failed">Die Website konnte nicht geladen werden</string>
+    <string name="gerin_http_error">HTTP %1$d</string>
+    <string name="gerin_download_failed">Der Download konnte nicht gestartet werden</string>
+    <string name="gerin_link_open_failed">Der Link konnte nicht geöffnet werden</string>
+
+    <!-- Identity status on onboarding + QR identity migration -->
+    <string name="migration_identity_checking">Gespeicherte Identität wird geprüft…</string>
+    <string name="migration_identity_unreadable_title">Die gespeicherte Identität ist unlesbar oder inkonsistent</string>
+    <string name="migration_identity_unreadable_body">Wir erstellen jetzt keine neue Identität, damit die ursprüngliche nicht überschrieben wird. Stelle sie per QR-Code auf einer sauberen Installation wieder her. Wenn die App alte Daten enthält, lösche sie zuerst in den System-Speichereinstellungen.</string>
+    <string name="migration_open_app_settings">App-Einstellungen öffnen</string>
+    <string name="migration_identity_create_failed">Die Identität konnte nicht erstellt werden. Versuche es erneut.</string>
+    <string name="migration_export_instructions">Scanne diesen QR-Code mit dem neuen Gerät, um dort mit derselben Identität fortzufahren.</string>
+    <string name="migration_export_not_ready">Die I2P-Identität ist noch nicht bereit. Warte auf die Verbindung und öffne den Export erneut.</string>
+    <string name="migration_qr_generation_failed">Der QR-Code konnte nicht erstellt werden. Schließe und öffne den Export erneut.</string>
+    <string name="migration_qr_preparing">QR-Code wird vorbereitet…</string>
+    <string name="migration_qr_content_desc">Identitäts-QR-Code</string>
+    <string name="migration_export_privacy_note">Es wird nur dein kryptografischer Identitätsschlüssel übertragen, nicht Nachrichtenverlauf oder Medien - diese bleiben nur auf diesem Gerät, da sie nirgendwo in einer Cloud liegen.</string>
+    <string name="migration_done">Fertig</string>
+    <string name="migration_export_title">Identitätsübertragung</string>
+    <string name="migration_import_instructions">Richte die Kamera auf den QR-Code, der auf dem alten Gerät unter Profil → Identität übertragen angezeigt wird.</string>
+    <string name="migration_import_invalid">Ungültiger oder beschädigter QR-Code</string>
+    <string name="migration_camera_permission_rationale">Zum Scannen eines QR-Codes benötigen wir Zugriff auf die Kamera.</string>
+    <string name="migration_camera_permission_button">Kamera erlauben</string>
+    <string name="migration_import_success">Die Identität wurde importiert. Die App wird jetzt neu gestartet, damit die Änderung wirksam wird.</string>
+    <string name="migration_restart">Neu starten</string>
+    <string name="migration_import_title">Identität scannen</string>
+    <string name="migration_camera_start_failed">Die Kamera konnte nicht gestartet werden. Öffne den Scanner erneut.</string>
+
+    <!-- Built-in file viewer -->
+    <string name="file_default_name">Datei</string>
+    <string name="file_missing">Die Datei ist auf dem Gerät nicht mehr verfügbar.</string>
+    <string name="file_unsupported_reason">Der integrierte Viewer kann diesen Dateityp nicht öffnen - du kannst die Datei herunterladen oder in einer anderen App öffnen.</string>
+    <string name="file_download">Herunterladen</string>
+    <string name="file_open_external">In anderer App öffnen</string>
+    <string name="file_preview_truncated">Vorschau gekürzt (erste %1$d kB)</string>
+    <string name="file_pdf_open_failed">Die PDF-Datei konnte nicht geöffnet werden</string>
+    <string name="file_pdf_page_content_desc">Seite %1$d</string>
+    <string name="file_pdf_previous_page">Vorherige Seite</string>
+    <string name="file_pdf_next_page">Nächste Seite</string>
+    <string name="file_not_available">Die Datei ist nicht mehr verfügbar</string>
+    <string name="file_saved_to">Gespeichert unter %1$s</string>
+    <string name="file_save_failed">Speichern fehlgeschlagen</string>
+
+    <!-- Update available dialog -->
+    <string name="update_title">Neue Version %1$s verfügbar</string>
+    <string name="update_message">Du hast eine alte Version - aktualisiere, denn neue Versionen bringen auch Sicherheitskorrekturen.</string>
+    <string name="update_downloading">Version %1$s wird heruntergeladen…</string>
+    <string name="update_install_blocked">Erlaube die Installation aus dieser Quelle und versuche es erneut.</string>
+    <string name="update_now">Aktualisieren</string>
+    <string name="update_open_github">GitHub öffnen</string>
+    <string name="update_later">Später</string>
+
+    <!-- Crash report dialog -->
+    <string name="crash_title">Die App ist zuletzt abgestürzt</string>
+    <string name="crash_message">Dies ist der Absturzbericht. Kopiere ihn bitte und sende ihn an den Entwickler - er enthält die genaue Ursache.</string>
+    <string name="crash_copy">Kopieren</string>
+
+    <!-- Notification channels and foreground service -->
+    <string name="service_channel_messages">Nachrichten und Anfragen</string>
+    <string name="service_unknown_sender">Unbekannt</string>
+    <string name="service_preview_image">📷 Bild</string>
+    <string name="service_preview_video">🎥 Video</string>
+    <string name="service_preview_voice">🎤 Sprachnachricht</string>
+    <string name="service_preview_file">📎 Datei</string>
+    <string name="service_mentioned_you">%1$s hat dich in %2$s erwähnt</string>
+    <string name="service_friend_request_title">Neue Freundschaftsanfrage</string>
+    <string name="service_friend_request_text">%1$s möchte dich hinzufügen</string>
+    <string name="service_channel_p2p">P2P-Verbindung</string>
+    <string name="service_foreground_title">Gerin Chat ist online</string>
+    <string name="service_foreground_text">Lauscht auf eingehende Nachrichten und Freundschaftsanfragen</string>
+
+    <!-- I2P transport bootstrap labels, errors and diagnostics -->
+    <string name="network_router_starting">I2P-Router wird gestartet</string>
+    <string name="network_opening_address">Deine Netzwerkadresse wird geöffnet</string>
+    <string name="network_searching_routers">Router im Netzwerk werden gesucht</string>
+    <string name="network_downloading_router_list">Routerliste des Netzwerks wird heruntergeladen (%1$d von %2$d)</string>
+    <string name="network_building_tunnels">Tunnel werden aufgebaut (bekannte Router: %1$d)</string>
+    <string name="network_action_router_start">Start des I2P-Routers</string>
+    <string name="network_action_open_address">Öffnen der I2P-Netzwerkadresse</string>
+    <string name="network_timeout_message">%1$s dauert zu lange - prüfe deine Internetverbindung und versuche es erneut.</string>
+    <string name="network_i2cp_timeout">Der I2CP-Listener konnte nicht innerhalb des Zeitlimits geöffnet werden</string>
+    <string name="network_diagnostics">Bekannte Router: %1$d, aktive Peers: %2$d</string>
+    <string name="network_diagnostics_reseed">Bekannte Router: %1$d, aktive Peers: %2$d, Reseed: %3$s</string>
+    <string name="network_not_ready">I2P ist noch nicht bereit</string>
+</resources>

@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import kotlin.math.PI
 import kotlin.math.sin
@@ -43,7 +43,7 @@ fun Strands(
         val h = size.height
         val cy = h / 2f
         val clamped = level.coerceIn(0f, 1f)
-        val stroke = Stroke(width = 2.dp.toPx())
+        val stroke = Stroke(width = HertzDimensions.StrokeWidthThin.toPx())
         repeat(strandCount) { i ->
             val front = i / (strandCount - 1f).coerceAtLeast(1f)
             val amp = h * (0.05f + 0.40f * clamped) * (1f - front * 0.45f)

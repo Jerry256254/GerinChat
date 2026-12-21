@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import cz.kuclab.hertzchat.R
 import net.i2p.client.I2PClientFactory
 import net.i2p.client.streaming.I2PSocketManager
 import net.i2p.client.streaming.I2PSocketManagerFactory
@@ -151,7 +152,7 @@ class I2pTransport @Inject constructor(
         targetPercent.value = 0
         _bootstrapLabel.value = null
         _state.value = I2pState.STARTING
-        advanceTo(15, "Spouští se router I2P")
+        advanceTo(15, app.getString(R.string.network_router_starting))
         startProgressTicker(generation)
 
         scope.launch {
@@ -167,12 +168,12 @@ class I2pTransport @Inject constructor(
                 }
             }
             result.onFailure { e ->
-                failStart(e, "Spuštění routeru I2P")
+                failStart(e, app.getString(R.string.network_action_router_start))
                 return@launch
             }
             if (startGeneration != generation) return@launch
 
-            advanceTo(35, "Otevírá se tvoje adresa v síti")
+            advanceTo(35, app.getString(R.string.network_opening_address))
 
             // Reseeding and opening our destination don't depend on each other, so start
             // the (network-bound, potentially slow) reseed immediately and let it run while
@@ -185,12 +186,12 @@ class I2pTransport @Inject constructor(
                 }
             }
             openResult.onFailure { e ->
-                failStart(e, "Otevření adresy v síti I2P")
+                failStart(e, app.getString(R.string.network_action_open_address))
                 return@launch
             }
             if (startGeneration != generation) return@launch
 
-            advanceTo(45, "Hledají se routery v síti")
+            advanceTo(45, app.getString(R.string.network_searching_routers))
 
             // Best-effort progress/ready signal only - a failure here must never crash the
             // app or leave the destination we just opened unusable, so it's non-fatal.
@@ -202,7 +203,7 @@ class I2pTransport @Inject constructor(
 
     private fun describeFailure(e: Throwable, action: String): String =
         if (e is TimeoutCancellationException) {
-            "$action trvá příliš dlouho - zkontroluj internetové připojení a zkus to znovu."
+            app.getString(R.string.network_timeout_message, action)
         } else {
             e.message ?: e.javaClass.simpleName
         }
@@ -369,7 +370,7 @@ class I2pTransport @Inject constructor(
         val deadline = System.currentTimeMillis() + SOCKET_MANAGER_TIMEOUT_MS
         while (manager == null) {
             val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) throw java.util.concurrent.TimeoutException("I2CP listener se nepodařilo otevřít v časovém limitu")
+            if (remaining <= 0) throw java.util.concurrent.TimeoutException(app.getString(R.string.network_i2cp_timeout))
             manager = I2PSocketManagerFactory.createManager(ByteArrayInputStream(keyBytes), I2CP_HOST, I2CP_PORT, tunnelOptions())
             if (manager == null) Thread.sleep(minOf(I2CP_RETRY_DELAY_MS, remaining))
         }
@@ -450,9 +451,10 @@ class I2pTransport @Inject constructor(
             // worth a line when it actually says something - otherwise it rendered as a
             // dangling "reseed:" with nothing after it.
             val reseedText = reseedChecker?.let { it.error ?: it.status }?.takeIf { it.isNotBlank() }
-            _diagnostics.value = buildString {
-                append("Známé routery: $knownRouters, aktivní sousedé: $peers")
-                reseedText?.let { append(", reseed: $it") }
+            _diagnostics.value = if (reseedText != null) {
+                app.getString(R.string.network_diagnostics_reseed, knownRouters, peers, reseedText)
+            } else {
+                app.getString(R.string.network_diagnostics, knownRouters, peers)
             }
             // Progress used to be peers/1, i.e. 0% until the first peer and then a jump
             // straight to 100 - which reads as "frozen, then suddenly done". These are
@@ -460,10 +462,10 @@ class I2pTransport @Inject constructor(
             // filling the netDb (routers we know of), then building tunnels through it.
             if (knownRouters < KNOWN_ROUTERS_TARGET) {
                 val share = knownRouters * 30 / KNOWN_ROUTERS_TARGET
-                advanceTo(45 + share, "Stahuje se seznam routerů v síti ($knownRouters z $KNOWN_ROUTERS_TARGET)")
+                advanceTo(45 + share, app.getString(R.string.network_downloading_router_list, knownRouters, KNOWN_ROUTERS_TARGET))
             } else {
                 val share = (peers * 20 / READY_PEER_COUNT).coerceAtMost(20)
-                advanceTo(75 + share, "Staví se tunely (známých routerů: $knownRouters)")
+                advanceTo(75 + share, app.getString(R.string.network_building_tunnels, knownRouters))
             }
 
             if (peers >= READY_PEER_COUNT || System.currentTimeMillis() >= deadline) {
@@ -482,7 +484,7 @@ class I2pTransport @Inject constructor(
 
     /** Connects to a contact's I2P destination. Blocks until connected or throws - call from a background dispatcher. */
     fun connectTo(destinationBase64: String, timeoutMs: Int = 45_000): Socket {
-        val manager = socketManager ?: error("I2P ještě není připravené")
+        val manager = socketManager ?: error(app.getString(R.string.network_not_ready))
         val dest = Destination(destinationBase64)
         return manager.connectToSocket(dest, timeoutMs)
     }

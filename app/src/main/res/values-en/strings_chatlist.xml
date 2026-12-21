@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chat list screen, friend-request rows and the I2P banner (ui/chatlist). -->
+    <string name="chatlist_empty_title">No chats yet</string>
+    <string name="chatlist_empty_body">Add friends with the button below (share or scan a Gerin ID).</string>
+    <string name="chatlist_empty_offline_hint">No chats here yet - add friends with the button below (share or scan a Gerin ID).</string>
+    <string name="chatlist_pin">Pin</string>
+    <string name="chatlist_unpin">Unpin</string>
+    <string name="chatlist_move_up">Move up</string>
+    <string name="chatlist_move_down">Move down</string>
+    <string name="chatlist_self_suffix">(You)</string>
+    <string name="chatlist_no_messages">No messages yet</string>
+    <string name="chatlist_pinned_desc">Pinned</string>
+    <string name="chatlist_preview_photo">Photo</string>
+    <string name="chatlist_preview_voice">Voice message</string>
+    <string name="chatlist_preview_from_me">You: %1$s</string>
+    <string name="chatlist_preview_text_plus_attachments">%1$s (+%2$d)</string>
+    <string name="chatlist_preview_photos_count">Photos (%1$d)</string>
+    <string name="chatlist_preview_attachments_count">Attachments (%1$d)</string>
+    <string name="friend_requests_title">Friend requests</string>
+    <string name="friend_request_subtitle">Wants to add you</string>
+    <string name="friend_decline">Decline</string>
+    <string name="friend_accept">Accept</string>
+    <string name="i2p_error_title">Could not connect to I2P</string>
+    <string name="i2p_stopped_title">Network is off</string>
+    <string name="i2p_connecting_title">Connecting to I2P - %1$d%%</string>
+    <string name="i2p_connecting_subtitle">Establishing connection…</string>
+</resources>

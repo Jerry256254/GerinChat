@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.BuildConfig
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.AppSettings
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
@@ -108,7 +109,9 @@ class SettingsViewModel @Inject constructor(
                     }
                 },
                 onFailure = { e ->
-                    _updateCheckState.value = UpdateCheckState.Error(e.message ?: "Kontrolu se nepodařilo provést")
+                    _updateCheckState.value = UpdateCheckState.Error(
+                        e.message ?: context.getString(R.string.settings_update_check_failed),
+                    )
                 },
             )
         }
@@ -122,7 +125,7 @@ class SettingsViewModel @Inject constructor(
         _updateCheckState.value = UpdateCheckState.Downloading(version, 0f)
         viewModelScope.launch {
             val dest = java.io.File(java.io.File(context.cacheDir, "updates").apply { mkdirs() }, "gerinchat-$version.apk")
-            UpdateInstaller.downloadApk(apkUrl, dest) { progress ->
+            UpdateInstaller.downloadApk(context, apkUrl, dest) { progress ->
                 _updateCheckState.value = UpdateCheckState.Downloading(version, progress)
             }.fold(
                 onSuccess = { file ->
@@ -130,7 +133,10 @@ class SettingsViewModel @Inject constructor(
                     _updateCheckState.value = UpdateCheckState.Idle
                 },
                 onFailure = { e ->
-                    _updateCheckState.value = UpdateCheckState.Error("Stažení selhalo: ${e.message ?: "neznámá chyba"}")
+                    val reason = e.message ?: context.getString(R.string.settings_unknown_error)
+                    _updateCheckState.value = UpdateCheckState.Error(
+                        context.getString(R.string.settings_download_failed, reason),
+                    )
                 },
             )
         }

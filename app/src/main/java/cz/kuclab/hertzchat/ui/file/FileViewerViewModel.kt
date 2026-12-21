@@ -1,12 +1,15 @@
 package cz.kuclab.hertzchat.ui.file
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.MessageDao
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,7 @@ class FileViewerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val messageDao: MessageDao,
     private val mediaStorage: MediaStorage,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val messageId: String = checkNotNull(savedStateHandle["messageId"])
@@ -41,12 +45,12 @@ class FileViewerViewModel @Inject constructor(
             val path = message.mediaPath
             val file = path?.let { File(it) }
             if (file == null || !file.exists()) {
-                _notice.emit("Soubor už není k dispozici")
+                _notice.emit(context.getString(R.string.file_not_available))
                 return@launch
             }
             mediaStorage.saveToPublic(file, message.mediaMimeType, message.mediaFileName ?: file.name)
-                .onSuccess { location -> _notice.emit("Uloženo do $location") }
-                .onFailure { _notice.emit("Uložení selhalo") }
+                .onSuccess { location -> _notice.emit(context.getString(R.string.file_saved_to, location)) }
+                .onFailure { _notice.emit(context.getString(R.string.file_save_failed)) }
         }
     }
 }

@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.44.0**, versionCode **51**.
+Current release metadata: versionName **0.45.0**, versionCode **52**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -53,7 +53,10 @@ QR migration.
 - **Messages are retried** — when the recipient is unavailable, the message
   stays stored on the sender's device and the app uses limited concurrent
   sending with progressively longer intervals. Actual delivery depends on both
-  devices, the network, and I2P; "delivered" is shown only after confirmation.
+  devices, the network, and I2P.
+- **No read receipts** — opening a conversation never notifies the other party.
+  Legacy delivered/read database values remain only for wire compatibility and
+  render as the same single check; unread watermarks and badges stay local.
 - **Media gallery** — all photos and videos from a conversation in one place,
   with swipe browsing, pinch/double-tap zoom, video thumbnails and a player, and
   a one-tap download for every attachment.
@@ -116,6 +119,23 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.45.0 highlights
+
+- One shared 4 dp spacing grid, 48 dp bar/control geometry and fixed shape
+  tokens across home, chats, profiles, menus, dialogs and sheets.
+- Translucent glass fills with Haze in layouts and Android window blur for
+  popup windows; readable scrim fallbacks remain where external camera, player
+  or WebView surfaces cannot be blurred by Compose.
+- Complete Czech, English, German, Spanish, French, Russian and Ukrainian
+  resources, including legal documents, with reliable Activity recreation after
+  a language change.
+- Voice recording keeps its source file alive until the encrypted send completes
+  and uses the correct M4A mapping. The photo editor has an active crop rectangle,
+  bounded scrolling controls and EXIF-orientation handling.
+- Gerin recreates a lost renderer, rechecks the complete permission set, routes
+  popup windows back to the visible WebView and measures its floating chrome
+  instead of reserving a fixed gap.
 
 ## Design
 

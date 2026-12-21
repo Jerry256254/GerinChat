@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gerin assistant screen and WebView controller -->
+    <string name="gerin_load_error">Gerin se nepodařilo načíst. Zkontroluj připojení a zkus to znovu.\n%1$s</string>
+    <string name="gerin_retry">Zkusit znovu</string>
+    <string name="gerin_menu_content_desc">Možnosti Gerinu</string>
+    <string name="gerin_menu_reload">Obnovit</string>
+    <string name="gerin_menu_clear_data">Vymazat data webu</string>
+    <string name="gerin_permission_title">Přístup pro Gerin</string>
+    <string name="gerin_permission_message">Web heygerin.com žádá o %1$s. Povolíš přístup jen pro tuto službu?</string>
+    <string name="gerin_permission_camera_mic">kameru a mikrofon</string>
+    <string name="gerin_permission_camera">kameru</string>
+    <string name="gerin_permission_mic">mikrofon</string>
+    <string name="gerin_permission_generic">požadovaná oprávnění</string>
+    <string name="gerin_permission_allow">Povolit</string>
+    <string name="gerin_permission_deny">Zamítnout</string>
+    <string name="gerin_cancel">Zrušit</string>
+    <string name="gerin_clear_confirm_title">Vymazat data webu Gerin?</string>
+    <string name="gerin_clear_confirm_message">Odstraní se cookies, localStorage a mezipaměť webů v této appce (Gerin i případné přihlášení přes Google). Budeš se muset znovu přihlásit. Chaty Gerin Chat to neovlivní.</string>
+    <string name="gerin_clear_confirm_button">Vymazat</string>
+    <string name="gerin_web_load_failed">Web se nepodařilo načíst</string>
+    <string name="gerin_http_error">HTTP %1$d</string>
+    <string name="gerin_download_failed">Stažení se nepodařilo spustit</string>
+    <string name="gerin_link_open_failed">Odkaz se nepodařilo otevřít</string>
+
+    <!-- Identity status on onboarding + QR identity migration -->
+    <string name="migration_identity_checking">Kontroluji uloženou identitu…</string>
+    <string name="migration_identity_unreadable_title">Uložená identita je nečitelná nebo nekonzistentní</string>
+    <string name="migration_identity_unreadable_body">Novou identitu teď nevytvoříme, aby se nepřepsala ta původní. Obnov ji QR kódem na čisté instalaci. Pokud jsou v appce stará data, nejdřív je vymaž v systémovém nastavení úložiště.</string>
+    <string name="migration_open_app_settings">Otevřít nastavení appky</string>
+    <string name="migration_identity_create_failed">Identitu se nepodařilo vytvořit. Zkus to znovu.</string>
+    <string name="migration_export_instructions">Naskenuj tímto QR kódem nové zařízení, abys na něm pokračoval se stejnou identitou.</string>
+    <string name="migration_export_not_ready">I2P identita ještě není připravená. Počkej na připojení a otevři export znovu.</string>
+    <string name="migration_qr_generation_failed">QR kód se nepodařilo vytvořit. Zavři a otevři export znovu.</string>
+    <string name="migration_qr_preparing">Připravuje se QR kód…</string>
+    <string name="migration_qr_content_desc">QR kód identity</string>
+    <string name="migration_export_privacy_note">Přenáší se jen tvůj kryptografický klíč identity, ne historie zpráv či média - ty zůstávají pouze na tomto zařízení, protože nejsou nikde v cloudu.</string>
+    <string name="migration_done">Hotovo</string>
+    <string name="migration_export_title">Přenos identity</string>
+    <string name="migration_import_instructions">Namiř na QR kód zobrazený na starém zařízení v Profil → Přenést identitu.</string>
+    <string name="migration_import_invalid">Neplatný nebo poškozený QR kód</string>
+    <string name="migration_camera_permission_rationale">Pro naskenování QR kódu potřebujeme přístup k fotoaparátu.</string>
+    <string name="migration_camera_permission_button">Povolit fotoaparát</string>
+    <string name="migration_import_success">Identita byla importována. Aplikace se teď restartuje, aby se změna projevila.</string>
+    <string name="migration_restart">Restartovat</string>
+    <string name="migration_import_title">Naskenovat identitu</string>
+    <string name="migration_camera_start_failed">Fotoaparát se nepodařilo spustit. Zkus skener otevřít znovu.</string>
+
+    <!-- Built-in file viewer -->
+    <string name="file_default_name">Soubor</string>
+    <string name="file_missing">Soubor už není na zařízení k dispozici.</string>
+    <string name="file_unsupported_reason">Tenhle typ souboru vestavěný prohlížeč neumí - můžeš si ho stáhnout nebo otevřít v jiné appce.</string>
+    <string name="file_download">Stáhnout</string>
+    <string name="file_open_external">Otevřít v jiné appce</string>
+    <string name="file_preview_truncated">Náhled je zkrácený (prvních %1$d kB)</string>
+    <string name="file_pdf_open_failed">PDF se nepodařilo otevřít</string>
+    <string name="file_pdf_page_content_desc">Strana %1$d</string>
+    <string name="file_pdf_previous_page">Předchozí strana</string>
+    <string name="file_pdf_next_page">Další strana</string>
+    <string name="file_not_available">Soubor už není k dispozici</string>
+    <string name="file_saved_to">Uloženo do %1$s</string>
+    <string name="file_save_failed">Uložení selhalo</string>
+
+    <!-- Update available dialog -->
+    <string name="update_title">Je tu nová verze %1$s</string>
+    <string name="update_message">Máš starou verzi - aktualizuj, nové verze přinášejí i bezpečnostní opravy.</string>
+    <string name="update_downloading">Stahuji verzi %1$s…</string>
+    <string name="update_install_blocked">Povol instalaci z tohoto zdroje a zkus to znovu.</string>
+    <string name="update_now">Aktualizovat</string>
+    <string name="update_open_github">Otevřít GitHub</string>
+    <string name="update_later">Později</string>
+
+    <!-- Crash report dialog -->
+    <string name="crash_title">Aplikace minule spadla</string>
+    <string name="crash_message">Tohle je záznam pádu. Zkopíruj ho prosím a pošli vývojáři - je v něm přesná příčina.</string>
+    <string name="crash_copy">Zkopírovat</string>
+
+    <!-- Notification channels and foreground service -->
+    <string name="service_channel_messages">Zprávy a žádosti</string>
+    <string name="service_unknown_sender">Neznámý</string>
+    <string name="service_preview_image">📷 Obrázek</string>
+    <string name="service_preview_video">🎥 Video</string>
+    <string name="service_preview_voice">🎤 Hlasová zpráva</string>
+    <string name="service_preview_file">📎 Soubor</string>
+    <string name="service_mentioned_you">%1$s tě zmínil(a) v %2$s</string>
+    <string name="service_friend_request_title">Nová žádost o přátelství</string>
+    <string name="service_friend_request_text">%1$s tě chce přidat</string>
+    <string name="service_channel_p2p">P2P připojení</string>
+    <string name="service_foreground_title">Gerin Chat je online</string>
+    <string name="service_foreground_text">Naslouchá příchozím zprávám a žádostem o přátelství</string>
+
+    <!-- I2P transport bootstrap labels, errors and diagnostics -->
+    <string name="network_router_starting">Spouští se router I2P</string>
+    <string name="network_opening_address">Otevírá se tvoje adresa v síti</string>
+    <string name="network_searching_routers">Hledají se routery v síti</string>
+    <string name="network_downloading_router_list">Stahuje se seznam routerů v síti (%1$d z %2$d)</string>
+    <string name="network_building_tunnels">Staví se tunely (známých routerů: %1$d)</string>
+    <string name="network_action_router_start">Spuštění routeru I2P</string>
+    <string name="network_action_open_address">Otevření adresy v síti I2P</string>
+    <string name="network_timeout_message">%1$s trvá příliš dlouho - zkontroluj internetové připojení a zkus to znovu.</string>
+    <string name="network_i2cp_timeout">I2CP listener se nepodařilo otevřít v časovém limitu</string>
+    <string name="network_diagnostics">Známé routery: %1$d, aktivní sousedé: %2$d</string>
+    <string name="network_diagnostics_reseed">Známé routery: %1$d, aktivní sousedé: %2$d, reseed: %3$s</string>
+    <string name="network_not_ready">I2P ještě není připravené</string>
+</resources>

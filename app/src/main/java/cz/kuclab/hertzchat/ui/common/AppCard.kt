@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** The one card style used across the whole app - the shared glass material (see [GlassSurface]). */
@@ -14,7 +14,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzShapes
 fun AppCard(
     modifier: Modifier = Modifier,
     containerColor: Color = HertzGlass.fill(),
-    shadowElevation: Dp = 0.dp,
+    shadowElevation: Dp = HertzDimensions.NoSpace,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,

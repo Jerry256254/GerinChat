@@ -18,9 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.model.PayloadKind
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.io.File
@@ -46,36 +49,36 @@ fun PendingAttachmentsTray(
 ) {
     if (attachments.isEmpty()) return
     androidx.compose.foundation.lazy.LazyRow(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = HertzDimensions.GridLarge),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(HertzDimensions.ControlGap),
     ) {
         items(attachments.size, key = { attachments[it].file.absolutePath }) { index ->
             val attachment = attachments[index]
             GlassSurface(
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize),
                 shape = HertzShapes.Media,
-                shadowElevation = 0.dp,
+                shadowElevation = HertzDimensions.NoElevation,
             ) {
                 when (attachment.kind) {
                     PayloadKind.IMAGE -> AsyncImage(
                         model = attachment.file,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(72.dp).clip(HertzShapes.Media),
+                        modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize).clip(HertzShapes.Media),
                     )
                     PayloadKind.VIDEO -> {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
                             Icon(Icons.Filled.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     else -> {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
                             Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
                 if (attachment.kind == PayloadKind.VIDEO) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
                         Icon(HertzIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
@@ -84,8 +87,9 @@ fun PendingAttachmentsTray(
                         attachment.fileName?.take(10) ?: "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = HertzDimensions.Grid),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 // Semantic 48dp hit box around the small badge: the touch target
@@ -96,7 +100,7 @@ fun PendingAttachmentsTray(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(48.dp)
+                        .size(HertzDimensions.TouchTarget)
                         .glassClickable(
                             interactionSource = removeInteraction,
                             onClick = { onRemove(attachment) },
@@ -105,7 +109,7 @@ fun PendingAttachmentsTray(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(20.dp)
+                            .size(HertzDimensions.GridXXLarge)
                             .clip(HertzShapes.Pill)
                             .background(MaterialTheme.colorScheme.error)
                             .background(
@@ -114,7 +118,7 @@ fun PendingAttachmentsTray(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(HertzIcons.Close, contentDescription = "Odebrat přílohu", tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(14.dp))
+                        Icon(HertzIcons.Close, contentDescription = stringResource(R.string.attachment_remove), tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
                     }
                 }
             }

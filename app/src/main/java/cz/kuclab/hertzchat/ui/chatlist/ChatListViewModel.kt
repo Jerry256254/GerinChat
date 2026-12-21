@@ -1,7 +1,9 @@
 package cz.kuclab.hertzchat.ui.chatlist
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.db.GroupDao
@@ -15,6 +17,7 @@ import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -41,6 +44,7 @@ data class ChatListItem(
 
 @HiltViewModel
 class ChatListViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val contactDao: ContactDao,
     private val messageDao: MessageDao,
     private val groupDao: GroupDao,
@@ -80,6 +84,7 @@ class ChatListViewModel @Inject constructor(
         messageDao.observeRecent(),
         readStateDao.observeAll(),
     ) { contacts, groups, recent, readStates ->
+        val labels = currentPreviewLabels()
         val seenByThread = readStates.associate { it.threadId to it.lastSeenAt }
         val unreadByThread = recent
             .filter { !it.fromMe && (seenByThread[it.contactId] ?: 0L) < it.timestamp }
@@ -103,7 +108,7 @@ class ChatListViewModel @Inject constructor(
                 avatarPath = if (isSelf) selfAvatarPath else contact.avatarPath,
                 pinned = contact.pinned,
                 pinOrder = contact.pinOrder,
-                lastMessagePreview = last?.let { previewForLogicalGroup(it) },
+                lastMessagePreview = last?.let { previewForLogicalGroup(it, labels) },
                 lastMessageAt = last?.newest?.timestamp,
                 isSelf = isSelf,
                 unreadCount = unreadByThread[contact.contactId] ?: 0,
@@ -118,7 +123,7 @@ class ChatListViewModel @Inject constructor(
                 avatarPath = null,
                 pinned = group.pinned,
                 pinOrder = group.pinOrder,
-                lastMessagePreview = last?.let { previewForLogicalGroup(it) },
+                lastMessagePreview = last?.let { previewForLogicalGroup(it, labels) },
                 lastMessageAt = last?.newest?.timestamp,
                 kind = ChatListItemKind.GROUP,
                 unreadCount = unreadByThread[group.groupId] ?: 0,
@@ -131,6 +136,21 @@ class ChatListViewModel @Inject constructor(
         // (Gerin lives in its own button above "Nový chat", not as a row.)
         sortChatListItems(contactItems + groupItems)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Preview labels resolved from the current resources on every emission, so a
+     * language change is picked up when the flow re-subscribes after recreate.
+     */
+    private fun currentPreviewLabels() = ChatListPreviewLabels(
+        photo = context.getString(R.string.chatlist_preview_photo),
+        video = context.getString(R.string.common_video),
+        voice = context.getString(R.string.chatlist_preview_voice),
+        file = context.getString(R.string.common_file),
+        fromMeFormat = context.getString(R.string.chatlist_preview_from_me),
+        textPlusAttachmentsFormat = context.getString(R.string.chatlist_preview_text_plus_attachments),
+        photosCountFormat = context.getString(R.string.chatlist_preview_photos_count),
+        attachmentsCountFormat = context.getString(R.string.chatlist_preview_attachments_count),
+    )
 
     fun togglePin(item: ChatListItem) {
         viewModelScope.launch {
@@ -172,36 +192,58 @@ class ChatListViewModel @Inject constructor(
 }
 
 /**
+ * Resource-resolved labels for chat-list previews. Format fields are raw
+ * [java.lang.String.format] patterns so every locale can reorder the parts.
+ * Tests supply their own explicit labels; production has no hardcoded fallback.
+ */
+internal data class ChatListPreviewLabels(
+    val photo: String,
+    val video: String,
+    val voice: String,
+    val file: String,
+    val fromMeFormat: String,
+    val textPlusAttachmentsFormat: String,
+    val photosCountFormat: String,
+    val attachmentsCountFormat: String,
+)
+
+/**
  * One-line preview of a thread's newest message: the text itself, or a label for
  * media (which carries no text) - prefixed with who it came from.
  */
-internal fun previewFor(message: cz.kuclab.hertzchat.data.db.MessageEntity): String {
+internal fun previewFor(
+    message: cz.kuclab.hertzchat.data.db.MessageEntity,
+    labels: ChatListPreviewLabels,
+): String {
     val body = when (message.type) {
         cz.kuclab.hertzchat.data.db.MessageType.TEXT -> message.text.orEmpty().lines().firstOrNull().orEmpty()
-        cz.kuclab.hertzchat.data.db.MessageType.IMAGE -> "Fotka"
-        cz.kuclab.hertzchat.data.db.MessageType.VIDEO -> "Video"
-        cz.kuclab.hertzchat.data.db.MessageType.VOICE -> "Hlasová zpráva"
-        cz.kuclab.hertzchat.data.db.MessageType.FILE -> message.mediaFileName ?: "Soubor"
+        cz.kuclab.hertzchat.data.db.MessageType.IMAGE -> labels.photo
+        cz.kuclab.hertzchat.data.db.MessageType.VIDEO -> labels.video
+        cz.kuclab.hertzchat.data.db.MessageType.VOICE -> labels.voice
+        cz.kuclab.hertzchat.data.db.MessageType.FILE -> message.mediaFileName ?: labels.file
     }
-    return if (message.fromMe) "Ty: $body" else body
+    return if (message.fromMe) String.format(labels.fromMeFormat, body) else body
 }
 
-internal fun previewForLogicalGroup(group: LogicalMessageGroup): String {
+internal fun previewForLogicalGroup(
+    group: LogicalMessageGroup,
+    labels: ChatListPreviewLabels,
+): String {
     val latest = group.newest
-    if (group.items.size == 1) return previewFor(latest)
+    if (group.items.size == 1) return previewFor(latest, labels)
     val text = group.items
         .filter { it.type == MessageType.TEXT && !it.text.isNullOrBlank() }
         .joinToString(" ") { it.text.orEmpty().lines().firstOrNull().orEmpty() }
         .takeIf { it.isNotBlank() }
     val attachments = group.items.count { it.type != MessageType.TEXT }
     val body = when {
-        text != null && attachments > 0 -> "$text (+$attachments)"
+        text != null && attachments > 0 -> String.format(labels.textPlusAttachmentsFormat, text, attachments)
         text != null -> text
-        attachments > 1 && group.items.all { it.type == MessageType.IMAGE } -> "Fotky ($attachments)"
-        attachments > 1 -> "Přílohy ($attachments)"
-        else -> return previewFor(latest)
+        attachments > 1 && group.items.all { it.type == MessageType.IMAGE } -> String.format(labels.photosCountFormat, attachments)
+        attachments > 1 -> String.format(labels.attachmentsCountFormat, attachments)
+        else -> return previewFor(latest, labels)
     }
-    return if (latest.fromMe) "Ty: $body" else body
+    return if (latest.fromMe) String.format(labels.fromMeFormat, body) else body
 }
 
 /**

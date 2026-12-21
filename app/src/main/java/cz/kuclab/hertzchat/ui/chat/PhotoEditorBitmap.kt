@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.media.ExifInterface
+import java.io.ByteArrayInputStream
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -44,6 +47,31 @@ internal fun EditorStroke.scaled(sx: Float, sy: Float): EditorStroke = copy(
 internal fun Rect.scaled(sx: Float, sy: Float): Rect = Rect(left * sx, top * sy, right * sx, bottom * sy)
 
 /**
+ * Always returns an active, valid crop rectangle. Null means the source aspect
+ * (the full image), not "no crop"; non-positive values mean free form.
+ */
+internal fun defaultEditorCropRect(width: Int, height: Int, aspect: Float?): Rect {
+    if (width <= 0 || height <= 0) return Rect.Zero
+    val w = width.toFloat()
+    val h = height.toFloat()
+    if (aspect == null) return Rect(0f, 0f, w, h)
+    if (aspect <= 0f) {
+        val cropW = w * 0.9f
+        val cropH = h * 0.9f
+        return Rect((w - cropW) / 2f, (h - cropH) / 2f, (w + cropW) / 2f, (h + cropH) / 2f)
+    }
+    val current = w / h
+    val (cropW, cropH) = if (current > aspect) {
+        h * aspect to h
+    } else {
+        w to w / aspect
+    }
+    val left = (w - cropW) / 2f
+    val top = (h - cropH) / 2f
+    return Rect(left, top, left + cropW, top + cropH)
+}
+
+/**
  * Power-of-two [BitmapFactory.Options.inSampleSize] that lands the decoded longest
  * side in [maxSidePx, 2 * maxSidePx) for large photos (small ones decode
  * untouched): small enough to be cheap, large enough to stay sharp. Pure math -
@@ -66,9 +94,62 @@ internal fun computeSampleSize(outWidth: Int, outHeight: Int, maxSidePx: Int): I
  * never read fully into a ByteArray. BytesSource decodes from the bytes that
  * are already in memory.
  */
-fun decodeBoundedBitmap(context: Context, source: PhotoSource, maxSidePx: Int): Bitmap? = when (source) {
-    is PhotoSource.UriSource -> decodeBoundedUri(context, source.uri, maxSidePx)
-    is PhotoSource.BytesSource -> decodeBoundedBytes(source.bytes, maxSidePx)
+fun decodeBoundedBitmap(context: Context, source: PhotoSource, maxSidePx: Int): Bitmap? {
+    val decoded = when (source) {
+        is PhotoSource.UriSource -> decodeBoundedUri(context, source.uri, maxSidePx)
+        is PhotoSource.BytesSource -> decodeBoundedBytes(source.bytes, maxSidePx)
+    } ?: return null
+    val orientation = readExifOrientation(context, source)
+    return applyExifOrientation(decoded, orientation)
+}
+
+private fun readExifOrientation(context: Context, source: PhotoSource): Int {
+    val orientation = runCatching {
+        when (source) {
+            is PhotoSource.UriSource -> context.contentResolver.openInputStream(source.uri)?.use { input ->
+                ExifInterface(input).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            }
+            is PhotoSource.BytesSource -> ExifInterface(ByteArrayInputStream(source.bytes)).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        }
+    }.getOrNull()
+    return orientation ?: ExifInterface.ORIENTATION_NORMAL
+}
+
+private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    if (orientation == ExifInterface.ORIENTATION_NORMAL || orientation == ExifInterface.ORIENTATION_UNDEFINED) {
+        return bitmap
+    }
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+            matrix.setRotate(180f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.setRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.setRotate(-90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+        else -> return bitmap
+    }
+    val oriented = runCatching {
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }.getOrNull() ?: return bitmap
+    if (oriented !== bitmap) bitmap.recycle()
+    return oriented
 }
 
 /**

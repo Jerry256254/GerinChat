@@ -108,14 +108,17 @@ class MediaStorage @Inject constructor(@ApplicationContext private val context: 
         root.listFiles()?.forEach { it.delete() }
     }
 
-    fun extensionFor(mimeType: String): String = when {
-        mimeType.contains("jpeg") -> "jpg"
-        mimeType.contains("png") -> "png"
-        mimeType.contains("webp") -> "webp"
-        mimeType.contains("mp4") -> "mp4"
-        mimeType.contains("3gpp") -> "3gp"
-        mimeType.contains("ogg") -> "ogg"
-        mimeType.contains("m4a") || mimeType.contains("mp4a") -> "m4a"
-        else -> "bin"
-    }
+    fun extensionFor(mimeType: String): String = mediaExtensionFor(mimeType)
+}
+
+internal fun mediaExtensionFor(mimeType: String): String = when {
+    mimeType.contains("jpeg") -> "jpg"
+    mimeType.contains("png") -> "png"
+    mimeType.contains("webp") -> "webp"
+    mimeType.contains("m4a") || mimeType.contains("mp4a") ||
+        (mimeType.startsWith("audio/") && mimeType.contains("mp4")) -> "m4a"
+    mimeType.contains("mp4") -> "mp4"
+    mimeType.contains("3gpp") -> "3gp"
+    mimeType.contains("ogg") -> "ogg"
+    else -> "bin"
 }

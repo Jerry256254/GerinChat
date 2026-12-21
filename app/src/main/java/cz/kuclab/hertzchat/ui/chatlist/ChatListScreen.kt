@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Wifi
@@ -42,19 +42,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
 import cz.kuclab.hertzchat.network.p2p.I2pState
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassAvatar
+import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassMenu
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
@@ -64,6 +62,7 @@ import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.AppCard
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
@@ -94,12 +93,13 @@ fun ChatListScreen(
     Scaffold(
         floatingActionButton = {
             // IntrinsicSize.Max stretches the column to the wider pill and both
-            // pills fill it - Gerin and Nový chat are exactly the same
-            // width however long their labels are.
+            // pills fill it - Gerin and the new-chat pill are exactly the same
+            // width however long their labels are. Labels are single-line with
+            // ellipsis and a bounded weight, so long locales never clip the pill.
             Column(
                 modifier = Modifier.width(IntrinsicSize.Max),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
             ) {
                 GlassSurface(
                     shape = HertzShapes.Pill,
@@ -108,12 +108,22 @@ fun ChatListScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = HertzDimensions.TouchTarget)
+                            .padding(horizontal = HertzDimensions.GridXLarge),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.CenterHorizontally),
                     ) {
-                        Icon(Icons.Filled.SmartToy, contentDescription = null, tint = HertzGlass.contentOnGlass(), modifier = Modifier.size(20.dp))
-                        Text(stringResource(R.string.settings_section_assistant), style = MaterialTheme.typography.labelLarge, color = HertzGlass.contentOnGlass())
+                        Icon(Icons.Filled.SmartToy, contentDescription = null, tint = HertzGlass.contentOnGlass(), modifier = Modifier.size(HertzDimensions.IconSize))
+                        Text(
+                            stringResource(R.string.settings_section_assistant),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = HertzGlass.contentOnGlass(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                     }
                 }
                 GlassSurface(
@@ -123,12 +133,22 @@ fun ChatListScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = HertzDimensions.TouchTarget)
+                            .padding(horizontal = HertzDimensions.GridXLarge),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.CenterHorizontally),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-                        Text(stringResource(R.string.chat_list_new_chat), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(HertzDimensions.IconSize))
+                        Text(
+                            stringResource(R.string.chat_list_new_chat),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                     }
                 }
             }
@@ -141,13 +161,16 @@ fun ChatListScreen(
             GlassAmbientBackground()
             if (items.isEmpty() && requests.isEmpty() && i2pState == I2pState.CONNECTED) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(top = 56.dp).padding(horizontal = 32.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = HertzDimensions.BarContentTop)
+                        .padding(horizontal = HertzDimensions.ScreenPadding * 2),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                 Box(
                     modifier = Modifier
-                        .size(88.dp)
+                        .size(HertzDimensions.EmptyStateIconContainer)
                         .clip(HertzShapes.Pill)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
@@ -156,27 +179,33 @@ fun ChatListScreen(
                         Icons.Filled.ChatBubbleOutline,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(HertzDimensions.IconSizeLarge),
                     )
                 }
                 Text(
-                    "Zatím žádné chaty",
+                    stringResource(R.string.chatlist_empty_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 20.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = HertzDimensions.GridXLarge),
                 )
                 Text(
-                    "Přidej si přátele přes tlačítko dole (sdílej nebo naskenuj Gerin ID).",
+                    stringResource(R.string.chatlist_empty_body),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
                 )
             }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 92.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(
+                        start = HertzDimensions.ScreenPadding,
+                        end = HertzDimensions.ScreenPadding,
+                        top = HertzDimensions.BarContentTop,
+                        bottom = HertzDimensions.HomeListBottomSpace,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing),
                 ) {
                 item {
                     AnimatedVisibility(
@@ -198,11 +227,11 @@ fun ChatListScreen(
                 if (requests.isNotEmpty()) {
                     item {
                         Text(
-                            "Žádosti o přátelství",
+                            stringResource(R.string.friend_requests_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = HertzGlass.accentText(),
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                            modifier = Modifier.padding(start = HertzDimensions.Grid, top = HertzDimensions.Grid),
                         )
                     }
                     items(requests, key = { incomingRequestRowKey(it.contactId) }) { request ->
@@ -215,11 +244,13 @@ fun ChatListScreen(
                 if (items.isEmpty() && requests.isEmpty()) {
                     item {
                         Text(
-                            "Zatím tu nemáš žádné chaty - přidej si přátele tlačítkem dole (sdílej nebo naskenuj Gerin ID).",
+                            stringResource(R.string.chatlist_empty_offline_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HertzDimensions.ScreenPadding, vertical = HertzDimensions.GridXLarge),
                         )
                     }
                 }
@@ -260,52 +291,28 @@ private fun FloatingHomeBar(
     modifier: Modifier = Modifier,
     hazeState: HazeState,
 ) {
-    // No statusBarsPadding: the Scaffold content padding already offsets for the
-    // status bar, and adding it again is what used to push the bar too low.
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlassSurface(
-            shape = HertzShapes.Pill,
-            shadowElevation = 8.dp,
-            onClick = onOpenProfile,
-            modifier = Modifier.size(44.dp),
-            hazeState = hazeState,
-        ) {
-            if (myAvatarPath != null) {
-                AsyncImage(
-                    model = java.io.File(myAvatarPath),
-                    contentDescription = "Profil",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(HertzShapes.Pill),
-                )
-            } else {
-                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Person, contentDescription = "Profil", tint = HertzGlass.contentOnGlass())
-                }
-            }
-        }
-        GlassSurface(
-            shape = HertzShapes.Pill,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            hazeState = hazeState,
-        ) {
-            Text(
-                "Gerin Chat",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = HertzGlass.contentOnGlass(),
-                modifier = Modifier.align(Alignment.Center).padding(vertical = 11.dp),
+    GlassBar(
+        title = stringResource(R.string.app_name),
+        hazeState = hazeState,
+        modifier = modifier,
+        leading = {
+            GlassAvatar(
+                nickname = "?",
+                avatarPath = myAvatarPath,
+                size = HertzDimensions.TouchTarget,
+                onClick = onOpenProfile,
+                contentDescription = stringResource(R.string.profile_title),
             )
-        }
-        GlassCircleButton(
-            icon = HertzIcons.Settings,
-            contentDescription = "Nastavení",
-            onClick = onOpenSettings,
-            hazeState = hazeState,
-        )
-    }
+        },
+        actions = {
+            GlassCircleButton(
+                icon = HertzIcons.Settings,
+                contentDescription = stringResource(R.string.settings_title),
+                onClick = onOpenSettings,
+                hazeState = hazeState,
+            )
+        },
+    )
 }
 
 /**
@@ -323,7 +330,7 @@ private fun I2pConnectBanner(
 ) {
     AppCard(containerColor = HertzGlass.fillRaised()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (error != null) {
@@ -331,32 +338,34 @@ private fun I2pConnectBanner(
                     Icons.Filled.Wifi,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(HertzDimensions.IconSizeMedium),
                 )
             }
-            Column(modifier = Modifier.weight(1f).padding(start = if (error != null) 12.dp else 0.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(start = if (error != null) HertzDimensions.GridLarge else HertzDimensions.NoSpace)) {
                 Text(
                     when {
-                        error != null -> "Nepodařilo se připojit k I2P"
-                        state == I2pState.STOPPED -> "Síť je vypnutá"
-                        else -> "Connecting to I2P - $percent%"
+                        error != null -> stringResource(R.string.i2p_error_title)
+                        state == I2pState.STOPPED -> stringResource(R.string.i2p_stopped_title)
+                        else -> stringResource(R.string.i2p_connecting_title, percent)
                     },
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    error ?: label ?: "Navazuje se spojení…",
+                    error ?: label ?: stringResource(R.string.i2p_connecting_subtitle),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (error != null) {
-                GlassTextButton(text = "Zkusit znovu", onClick = onRetry)
+                GlassTextButton(text = stringResource(R.string.common_retry), onClick = onRetry)
             }
         }
         if (error == null) {
             HertzLinearProgressIndicator(
                 progress = (percent.coerceIn(0, 100)) / 100f,
-                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                modifier = Modifier
+                    .padding(horizontal = HertzDimensions.CardPadding)
+                    .padding(bottom = HertzDimensions.GridLarge),
             )
         }
     }
@@ -368,28 +377,44 @@ private fun FriendRequestRow(
     onRespond: (IncomingFriendRequest, Boolean) -> Unit,
 ) {
     AppCard {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 GlassAvatar(
                     nickname = request.nickname,
                     avatarPath = null,
-                    size = 48.dp,
+                    size = HertzDimensions.AvatarSize,
                 )
-                Column(modifier = Modifier.padding(start = 12.dp)) {
-                    Text(request.nickname, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.weight(1f).padding(start = HertzDimensions.GridLarge)) {
                     Text(
-                        "Chce si tě přidat",
+                        request.nickname,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.friend_request_subtitle),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            GlassTextButton(text = "Odmítnout", onClick = { onRespond(request, false) })
-            GlassPillButton(text = "Přijmout", onClick = { onRespond(request, true) })
+            Row(
+                modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+            ) {
+                GlassTextButton(
+                    text = stringResource(R.string.friend_decline),
+                    onClick = { onRespond(request, false) },
+                    modifier = Modifier.weight(1f),
+                )
+                GlassPillButton(
+                    text = stringResource(R.string.friend_accept),
+                    onClick = { onRespond(request, true) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -415,27 +440,27 @@ private fun ChatListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = HertzDimensions.CardPadding, vertical = HertzDimensions.GridLarge),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 GlassMenuItem(
-                    text = if (item.pinned) "Odepnout" else "Připnout",
+                    text = stringResource(if (item.pinned) R.string.chatlist_unpin else R.string.chatlist_pin),
                     onClick = { menuOpen = false; onTogglePin() },
                 )
                 if (item.pinned && pinnedCount > 1) {
                     GlassMenuItem(
-                        text = "Posunout nahoru",
+                        text = stringResource(R.string.chatlist_move_up),
                         onClick = { menuOpen = false; onMovePinned(true) },
                     )
                     GlassMenuItem(
-                        text = "Posunout dolů",
+                        text = stringResource(R.string.chatlist_move_down),
                         onClick = { menuOpen = false; onMovePinned(false) },
                     )
                 }
                 if (!item.isSelf) {
                     GlassMenuItem(
-                        text = "Blokovat",
+                        text = stringResource(R.string.common_block),
                         destructive = true,
                         onClick = { menuOpen = false; onBlock() },
                     )
@@ -444,63 +469,75 @@ private fun ChatListRow(
             if (isGroup) {
                 // Groups keep their icon placeholder - GlassAvatar only knows
                 // initials and photos, and the icon is part of the row's content.
-                GlassSurface(
-                    shape = HertzShapes.Pill,
-                    fill = HertzGlass.fillRaised(),
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.size(56.dp),
+                // A plain tinted disc, not a GlassSurface: the row card already
+                // draws the glass edge, so no second persistent border nests
+                // inside the card.
+                Box(
+                    modifier = Modifier
+                        .size(HertzDimensions.AvatarSizeLarge)
+                        .clip(HertzShapes.Pill)
+                        .background(HertzGlass.fillRaised()),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Filled.Groups,
                         contentDescription = null,
                         tint = HertzGlass.contentOnGlass(),
-                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
             } else {
                 GlassAvatar(
                     nickname = item.nickname,
                     avatarPath = item.avatarPath,
-                    size = 56.dp,
+                    size = HertzDimensions.AvatarSizeLarge,
                 )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(HertzDimensions.GridLarge))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.nickname, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        item.nickname,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                     if (item.isSelf) {
                         Text(
-                            "  (Ty)",
+                            stringResource(R.string.chatlist_self_suffix),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = HertzDimensions.GridMedium),
                         )
                     }
                 }
                 Text(
-                    text = item.lastMessagePreview ?: "Zatím žádné zprávy",
+                    text = item.lastMessagePreview ?: stringResource(R.string.chatlist_no_messages),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
             ) {
                 if (item.pinned) {
                     Icon(
                         Icons.Filled.PushPin,
-                        contentDescription = "Připnuto",
+                        contentDescription = stringResource(R.string.chatlist_pinned_desc),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(HertzDimensions.GridXLarge),
                     )
                 }
                 if (item.unreadCount > 0) {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(HertzDimensions.SectionSpace)
                             .clip(HertzShapes.Pill)
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,

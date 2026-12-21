@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gerin assistant screen and WebView controller -->
+    <string name="gerin_load_error">Gerin could not be loaded. Check your connection and try again.\n%1$s</string>
+    <string name="gerin_retry">Try again</string>
+    <string name="gerin_menu_content_desc">Gerin options</string>
+    <string name="gerin_menu_reload">Reload</string>
+    <string name="gerin_menu_clear_data">Clear website data</string>
+    <string name="gerin_permission_title">Access for Gerin</string>
+    <string name="gerin_permission_message">The heygerin.com website is asking for %1$s. Grant access for this service only?</string>
+    <string name="gerin_permission_camera_mic">camera and microphone</string>
+    <string name="gerin_permission_camera">the camera</string>
+    <string name="gerin_permission_mic">the microphone</string>
+    <string name="gerin_permission_generic">the requested permissions</string>
+    <string name="gerin_permission_allow">Allow</string>
+    <string name="gerin_permission_deny">Deny</string>
+    <string name="gerin_cancel">Cancel</string>
+    <string name="gerin_clear_confirm_title">Clear Gerin website data?</string>
+    <string name="gerin_clear_confirm_message">Cookies, localStorage and cached website data in this app will be removed (Gerin and any Google sign-in). You will need to sign in again. Gerin Chat chats are not affected.</string>
+    <string name="gerin_clear_confirm_button">Clear</string>
+    <string name="gerin_web_load_failed">The page could not be loaded</string>
+    <string name="gerin_http_error">HTTP %1$d</string>
+    <string name="gerin_download_failed">The download could not be started</string>
+    <string name="gerin_link_open_failed">The link could not be opened</string>
+
+    <!-- Identity status on onboarding + QR identity migration -->
+    <string name="migration_identity_checking">Checking stored identity…</string>
+    <string name="migration_identity_unreadable_title">The stored identity is unreadable or inconsistent</string>
+    <string name="migration_identity_unreadable_body">We will not create a new identity now, so the original is not overwritten. Restore it with a QR code on a clean install. If the app holds old data, clear it first in the system storage settings.</string>
+    <string name="migration_open_app_settings">Open app settings</string>
+    <string name="migration_identity_create_failed">The identity could not be created. Try again.</string>
+    <string name="migration_export_instructions">Scan this QR code with the new device to continue with the same identity on it.</string>
+    <string name="migration_export_not_ready">The I2P identity is not ready yet. Wait for the connection and open the export again.</string>
+    <string name="migration_qr_generation_failed">The QR code could not be created. Close and reopen the export.</string>
+    <string name="migration_qr_preparing">Preparing QR code…</string>
+    <string name="migration_qr_content_desc">Identity QR code</string>
+    <string name="migration_export_privacy_note">Only your identity cryptographic key is transferred, not message history or media - those stay only on this device, because they are not stored in any cloud.</string>
+    <string name="migration_done">Done</string>
+    <string name="migration_export_title">Identity transfer</string>
+    <string name="migration_import_instructions">Point the camera at the QR code shown on the old device in Profile → Transfer identity.</string>
+    <string name="migration_import_invalid">Invalid or damaged QR code</string>
+    <string name="migration_camera_permission_rationale">We need camera access to scan a QR code.</string>
+    <string name="migration_camera_permission_button">Allow camera</string>
+    <string name="migration_import_success">The identity has been imported. The app will now restart so the change takes effect.</string>
+    <string name="migration_restart">Restart</string>
+    <string name="migration_import_title">Scan identity</string>
+    <string name="migration_camera_start_failed">The camera could not be started. Try opening the scanner again.</string>
+
+    <!-- Built-in file viewer -->
+    <string name="file_default_name">File</string>
+    <string name="file_missing">The file is no longer available on the device.</string>
+    <string name="file_unsupported_reason">The built-in viewer cannot open this file type - you can download it or open it in another app.</string>
+    <string name="file_download">Download</string>
+    <string name="file_open_external">Open in another app</string>
+    <string name="file_preview_truncated">Preview is truncated (first %1$d kB)</string>
+    <string name="file_pdf_open_failed">The PDF could not be opened</string>
+    <string name="file_pdf_page_content_desc">Page %1$d</string>
+    <string name="file_pdf_previous_page">Previous page</string>
+    <string name="file_pdf_next_page">Next page</string>
+    <string name="file_not_available">The file is no longer available</string>
+    <string name="file_saved_to">Saved to %1$s</string>
+    <string name="file_save_failed">Saving failed</string>
+
+    <!-- Update available dialog -->
+    <string name="update_title">Version %1$s is available</string>
+    <string name="update_message">You are running an old version - update, because new versions also bring security fixes.</string>
+    <string name="update_downloading">Downloading version %1$s…</string>
+    <string name="update_install_blocked">Allow installation from this source and try again.</string>
+    <string name="update_now">Update</string>
+    <string name="update_open_github">Open GitHub</string>
+    <string name="update_later">Later</string>
+
+    <!-- Crash report dialog -->
+    <string name="crash_title">The app crashed last time</string>
+    <string name="crash_message">This is the crash record. Please copy it and send it to the developer - it contains the exact cause.</string>
+    <string name="crash_copy">Copy</string>
+
+    <!-- Notification channels and foreground service -->
+    <string name="service_channel_messages">Messages and requests</string>
+    <string name="service_unknown_sender">Unknown</string>
+    <string name="service_preview_image">📷 Image</string>
+    <string name="service_preview_video">🎥 Video</string>
+    <string name="service_preview_voice">🎤 Voice message</string>
+    <string name="service_preview_file">📎 File</string>
+    <string name="service_mentioned_you">%1$s mentioned you in %2$s</string>
+    <string name="service_friend_request_title">New friend request</string>
+    <string name="service_friend_request_text">%1$s wants to add you</string>
+    <string name="service_channel_p2p">P2P connection</string>
+    <string name="service_foreground_title">Gerin Chat is online</string>
+    <string name="service_foreground_text">Listening for incoming messages and friend requests</string>
+
+    <!-- I2P transport bootstrap labels, errors and diagnostics -->
+    <string name="network_router_starting">Starting the I2P router</string>
+    <string name="network_opening_address">Opening your network address</string>
+    <string name="network_searching_routers">Searching for routers on the network</string>
+    <string name="network_downloading_router_list">Downloading the network router list (%1$d of %2$d)</string>
+    <string name="network_building_tunnels">Building tunnels (known routers: %1$d)</string>
+    <string name="network_action_router_start">Starting the I2P router</string>
+    <string name="network_action_open_address">Opening the I2P network address</string>
+    <string name="network_timeout_message">%1$s takes too long - check your internet connection and try again.</string>
+    <string name="network_i2cp_timeout">The I2CP listener could not be opened within the timeout</string>
+    <string name="network_diagnostics">Known routers: %1$d, active peers: %2$d</string>
+    <string name="network_diagnostics_reseed">Known routers: %1$d, active peers: %2$d, reseed: %3$s</string>
+    <string name="network_not_ready">I2P is not ready yet</string>
+</resources>

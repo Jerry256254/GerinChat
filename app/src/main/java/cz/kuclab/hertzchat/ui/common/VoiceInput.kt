@@ -14,7 +14,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.io.File
@@ -58,7 +59,7 @@ fun HoldToRecordButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(48.dp)
+            .size(HertzDimensions.TouchTarget)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -82,14 +83,19 @@ fun HoldToRecordButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(48.dp)
+                .size(HertzDimensions.TouchTarget)
                 .clip(HertzShapes.Pill)
                 .background(fill)
                 .glassEdge(HertzShapes.Pill),
         ) {
             // Same 22dp as every other circle glyph - the 24dp default sat visibly
             // heavier than its attach/send siblings.
-            Icon(HertzIcons.Mic, contentDescription = "Podrž pro nahrání hlasovky", tint = iconTint, modifier = Modifier.size(22.dp))
+            Icon(
+                HertzIcons.Mic,
+                contentDescription = stringResource(R.string.voice_hold_to_record),
+                tint = iconTint,
+                modifier = Modifier.size(HertzDimensions.IconSize),
+            )
         }
     }
 }
@@ -106,7 +112,10 @@ fun HoldToRecordButton(
 @Composable
 fun VoiceRecordingContent(elapsedMs: Long, level: Float, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().height(32.dp).padding(horizontal = 12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(HertzDimensions.VoiceCompactHeight)
+            .padding(horizontal = HertzDimensions.RowSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Strands(
@@ -117,13 +126,13 @@ fun VoiceRecordingContent(elapsedMs: Long, level: Float, modifier: Modifier = Mo
             // waveform. endRecording() zeroes the level too, so the strands are
             // guaranteed to stop the moment recording ends, not drift forever.
             active = level > 0f,
-            modifier = Modifier.weight(1f).height(24.dp),
+            modifier = Modifier.weight(1f).height(HertzDimensions.VoiceWaveHeight),
         )
         Text(
-            "${formatVoiceDuration(elapsedMs)} (pusť)",
+            stringResource(R.string.voice_recording_elapsed, formatVoiceDuration(elapsedMs)),
             style = MaterialTheme.typography.labelSmall,
             color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
-            modifier = Modifier.padding(start = 8.dp),
+            modifier = Modifier.padding(start = HertzDimensions.GridMedium),
         )
     }
 }
@@ -212,72 +221,47 @@ fun VoicePreviewContent(
     }
 
     Row(
-        modifier = modifier.fillMaxWidth().height(48.dp).padding(end = 2.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(HertzDimensions.ControlHeight)
+            .padding(end = HertzDimensions.Grid),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val deleteInteraction = remember { MutableInteractionSource() }
-        val deletePress = glassPressAlpha(deleteInteraction)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(HertzShapes.Pill)
-                .glassClickable(
-                    interactionSource = deleteInteraction,
-                    onClick = {
-                        if (isPlaying) {
-                            runCatching { player.pause() }
-                            isPlaying = false
-                        }
-                        onDelete()
-                    },
-                )
-                .glassEdge(HertzShapes.Pill, deleteInteraction),
-        ) {
-            Icon(
-                HertzIcons.Delete,
-                contentDescription = "Smazat nahrávku",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(20.dp),
-            )
-            if (deletePress > 0f) {
-                Box(Modifier.matchParentSize().background(HertzGlass.contentOnGlass().copy(alpha = 0.10f * deletePress), HertzShapes.Pill))
-            }
-        }
-        val playInteraction = remember { MutableInteractionSource() }
-        val playPress = glassPressAlpha(playInteraction)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(HertzShapes.Pill)
-                .glassClickable(interactionSource = playInteraction, onClick = { toggle() })
-                .glassEdge(HertzShapes.Pill, playInteraction),
-        ) {
-            Icon(
-                if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
-                contentDescription = if (isPlaying) "Pozastavit" else "Přehrát",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
-            )
-            if (playPress > 0f) {
-                Box(Modifier.matchParentSize().background(HertzGlass.contentOnGlass().copy(alpha = 0.10f * playPress), HertzShapes.Pill))
-            }
-        }
-        Slider(
+        GlassCircleButton(
+            icon = HertzIcons.Delete,
+            contentDescription = stringResource(R.string.voice_delete),
+            onClick = {
+                if (isPlaying) {
+                    runCatching { player.pause() }
+                    isPlaying = false
+                }
+                onDelete()
+            },
+            contentColor = MaterialTheme.colorScheme.error,
+        )
+        GlassCircleButton(
+            icon = if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
+            contentDescription = stringResource(
+                if (isPlaying) R.string.common_pause else R.string.common_play,
+            ),
+            onClick = { toggle() },
+            contentColor = MaterialTheme.colorScheme.primary,
+        )
+        GlassSlider(
             value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = {
                 positionMs = it.toLong()
                 if (prepared) runCatching { player.seekTo(it.toInt()) }
             },
             valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+            contentDescription = stringResource(R.string.voice_position),
             modifier = Modifier.weight(1f),
         )
         Text(
             formatVoiceDuration(durationMs),
             style = MaterialTheme.typography.labelSmall,
             color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium),
         )
     }
 }

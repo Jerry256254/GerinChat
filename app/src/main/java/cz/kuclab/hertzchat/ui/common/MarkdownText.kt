@@ -16,13 +16,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -153,12 +153,12 @@ private fun MarkdownTable(table: MdBlock.Table, color: Color) {
     }
 
     GlassSurface(
-        modifier = Modifier.padding(vertical = 4.dp),
+        modifier = Modifier.padding(vertical = HertzDimensions.Grid),
         shape = HertzShapes.Small,
         fill = color.copy(alpha = 0.08f),
-        shadowElevation = 0.dp,
+        shadowElevation = HertzDimensions.NoElevation,
     ) {
-        Column(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(8.dp)) {
+        Column(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(HertzDimensions.GridMedium)) {
             table.rows.forEachIndexed { index, row ->
                 Row {
                     Text(

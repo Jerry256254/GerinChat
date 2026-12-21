@@ -1,10 +1,15 @@
 package cz.kuclab.hertzchat.ui.common
 
 import android.content.Context
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.util.Log
+import android.view.View
+import android.view.Window
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,13 +33,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import cz.kuclab.hertzchat.BuildConfig
 import cz.kuclab.hertzchat.ui.theme.GerinPalette
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
@@ -61,30 +69,32 @@ import dev.chrisbanes.haze.hazeChild
  *   (see [WindowBlurBehind], Android 12+) over a translucent fill.
  */
 object HertzGlass {
+    const val WindowDimAmount = 0.32f
+
     /** Default translucent fill for bars, rows and bubbles-theirs. */
     @Composable
-    fun fill(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)
+    fun fill(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
 
     /** Elevated menus, sheets and highlighted cards: one step above the screen. */
     @Composable
-    fun fillRaised(): Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+    fun fillRaised(): Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
 
     /** The composer and other controls pinned above conversation content. */
     @Composable
-    fun fillPinned(): Color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+    fun fillPinned(): Color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.60f)
 
     /** Anchored menus stay readable with or without platform window blur. */
     @Composable
     fun menuFill(): Color {
         val blurred = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (blurred) 0.72f else 0.97f)
+        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (blurred) 0.68f else 0.94f)
     }
 
     /** Modal dialogs and sheets use the same material with a heavier reading fill. */
     @Composable
     fun dialogFill(): Color {
         val blurred = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (blurred) 0.88f else 1f)
+        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (blurred) 0.82f else 0.96f)
     }
 
     /** Hairline edge around every glass surface. */
@@ -93,15 +103,15 @@ object HertzGlass {
 
     /** The one frosted tint used by every in-layout Haze surface. */
     @Composable
-    fun hazeTint(): Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+    fun hazeTint(): Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.42f)
 
     /** The one Haze style every blurred bar in the app shares. */
     @Composable
-    fun hazeStyle(): HazeStyle = HazeStyle(tint = hazeTint(), blurRadius = 16.dp, noiseFactor = 0f)
+    fun hazeStyle(): HazeStyle = HazeStyle(tint = hazeTint(), blurRadius = HertzDimensions.BlurRadius, noiseFactor = 0f)
 
     /** Own-message bubbles use the brand action red as translucent glass. */
     @Composable
-    fun bubbleMine(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    fun bubbleMine(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
 
     /** Other people's bubbles use neutral red-tinted glass. */
     @Composable
@@ -125,13 +135,30 @@ fun Modifier.glassEdge(
     interactionSource: MutableInteractionSource? = null,
 ): Modifier = composed {
     val focused = interactionSource?.collectIsFocusedAsState()?.value == true
-    val base = border(width = 1.dp, color = HertzGlass.stroke(), shape = shape)
+    val base = border(width = HertzDimensions.Hairline, color = HertzGlass.stroke(), shape = shape)
     // Focus adds an instant ring; the base hairline never changes width, so
     // focusing a field cannot re-measure or shift its contents by one pixel.
     if (focused) {
-        base.border(width = 2.dp, color = MaterialTheme.colorScheme.primary, shape = shape)
+        base.border(width = HertzDimensions.FocusRing, color = MaterialTheme.colorScheme.primary, shape = shape)
     } else {
         base
+    }
+}
+
+/** Focus-only ring for rows nested inside an already bordered glass container. */
+fun Modifier.glassFocusRing(
+    shape: Shape,
+    interactionSource: MutableInteractionSource,
+): Modifier = composed {
+    val focused = interactionSource.collectIsFocusedAsState().value
+    if (focused) {
+        border(
+            width = HertzDimensions.FocusRing,
+            color = MaterialTheme.colorScheme.primary,
+            shape = shape,
+        )
+    } else {
+        Modifier
     }
 }
 
@@ -143,7 +170,7 @@ fun Modifier.glassEdge(
  * stay untouched.
  * Everything that sits on the flat background (bubbles, rows, cards, the
  * input pill) keeps its plain translucent fill - there is nothing behind it
- * worth blurring. Pass [shadowElevation] = 0.dp inside scrolling lists -
+ * worth blurring. Pass [shadowElevation] = HertzDimensions.NoElevation inside scrolling lists -
  * per-item shadows cost an offscreen pass each, the edge alone carries the
  * glass there.
  */
@@ -152,7 +179,8 @@ fun GlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = HertzShapes.Card,
     fill: Color = HertzGlass.fill(),
-    shadowElevation: Dp = 12.dp,
+    showEdge: Boolean = true,
+    shadowElevation: Dp = HertzDimensions.GlassElevation,
     onClick: (() -> Unit)? = null,
     hazeState: HazeState? = null,
     onLongClick: (() -> Unit)? = null,
@@ -182,7 +210,7 @@ fun GlassSurface(
     }
     // Haze supplies the blur, never the only readable background. A translucent
     // underlay remains when blur is unsupported, disabled or still initializing.
-    val underlay = if (hazeState != null) fill.copy(alpha = fill.alpha * 0.45f) else fill
+    val underlay = if (hazeState != null) fill.copy(alpha = fill.alpha * 0.55f) else fill
     Box(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false, ambientColor = scrim.copy(alpha = 0.30f), spotColor = scrim.copy(alpha = 0.45f))
@@ -193,7 +221,13 @@ fun GlassSurface(
             .background(underlay)
             .then(hazeMod)
             .then(clickableMod)
-            .glassEdge(shape, source),
+            .then(
+                if (showEdge) {
+                    Modifier.glassEdge(shape, source)
+                } else {
+                    Modifier.glassFocusRing(shape, source)
+                },
+            ),
     ) {
         content()
         if (press > 0f) {
@@ -248,18 +282,19 @@ fun GlassCircleButton(
     /** Readable dark scrim for camera, WebView, player and editor surfaces where Haze must not run. */
     onScrim: Boolean = false,
     modifier: Modifier = Modifier,
-    shadowElevation: Dp = 0.dp,
-    iconSize: Dp = 22.dp,
+    shadowElevation: Dp = HertzDimensions.NoElevation,
+    iconSize: Dp = HertzDimensions.IconSize,
+    contentColor: Color? = null,
     enabled: Boolean = true,
 ) {
     val blurred = hazeState != null && !accent && !danger && !onScrim
     val fill = when {
         danger -> MaterialTheme.colorScheme.error
         accent -> MaterialTheme.colorScheme.primary
-        onScrim -> HertzScrim.copy(alpha = 0.78f)
+        onScrim -> HertzScrim.copy(alpha = 0.62f)
         else -> HertzGlass.fill()
     }
-    val iconTint = when {
+    val iconTint = contentColor ?: when {
         danger -> MaterialTheme.colorScheme.onError
         accent -> MaterialTheme.colorScheme.onPrimary
         onScrim -> HertzOnScrim
@@ -270,7 +305,7 @@ fun GlassCircleButton(
     } else {
         Modifier
     }
-    val underlay = if (blurred) fill.copy(alpha = fill.alpha * 0.45f) else fill
+    val underlay = if (blurred) fill.copy(alpha = fill.alpha * 0.55f) else fill
     // Press feedback is a breath of brightness only - no ripple wash, and icons
     // and buttons are never scaled or otherwise deformed.
     val interactionSource = remember { MutableInteractionSource() }
@@ -297,14 +332,46 @@ fun GlassCircleButton(
 }
 
 /**
- * The backdrop the glass floats over: the flat theme background. Deliberately
- * no gradients or color glows - the frosted blur of the floating chrome is
- * the only depth cue, and it needs a calm surface to read against. Always
- * fills its parent: a zero-size canvas would silently render nothing at all.
+ * Static canonical black/red backdrop. The restrained red light fields give
+ * the frosted chrome real pixels to refract even on an empty screen; they do
+ * not animate and never sit above reading content. List rows scrolling under
+ * a bar add further blur detail naturally.
  */
 @Composable
 fun GlassAmbientBackground(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+    val background = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
+    val light = MaterialTheme.colorScheme.onSurface
+    Canvas(modifier = modifier.fillMaxSize().background(background)) {
+        val radius = size.maxDimension * 0.72f
+        val redCenter = Offset(size.width * 0.92f, size.height * 0.08f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to primary.copy(alpha = 0.20f),
+                    0.55f to primary.copy(alpha = 0.07f),
+                    1f to Color.Transparent,
+                ),
+                center = redCenter,
+                radius = radius,
+            ),
+            radius = radius,
+            center = redCenter,
+        )
+        val softCenter = Offset(size.width * 0.04f, size.height * 0.88f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to light.copy(alpha = 0.055f),
+                    1f to Color.Transparent,
+                ),
+                center = softCenter,
+                radius = radius,
+            ),
+            radius = radius,
+            center = softCenter,
+        )
+    }
 }
 
 /**
@@ -316,36 +383,69 @@ fun GlassAmbientBackground(modifier: Modifier = Modifier) {
  * nothing and the translucent fills carry the look on their own.
  */
 @Composable
-fun WindowBlurBehind(radius: Dp = 24.dp) {
+fun WindowBlurBehind(radius: Dp = HertzDimensions.WindowBlurRadius) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current
     val density = LocalDensity.current
     SideEffect {
         runCatching {
-            applyWindowBlurBehind(view, with(density) { radius.roundToPx() })
+            val radiusPx = with(density) { radius.roundToPx() }
+            val dialogWindow = findDialogWindow(view)
+            if (dialogWindow != null) {
+                applyWindowBlur(dialogWindow, radiusPx)
+            } else {
+                check(applyPopupWindowBlur(view, radiusPx)) { "Popup window not found" }
+            }
+        }.onFailure { error ->
+            if (BuildConfig.DEBUG) Log.w("HertzGlass", "Window blur unavailable", error)
         }
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
-private fun applyWindowBlurBehind(view: android.view.View, radiusPx: Int) {
-    // The ComposeView inside a popup/dialog/sheet is nested a few Views deep;
-    // the window's own view is the first ancestor whose layout params are
-    // WindowManager params (PopupLayout for popups, DecorView for dialogs).
+private fun findDialogWindow(view: View): Window? {
     var parent = view.parent
     while (parent != null) {
-        val params = (parent as? android.view.View)?.layoutParams
-        if (params is WindowManager.LayoutParams) {
-            if (params.blurBehindRadius != radiusPx) {
-                params.blurBehindRadius = radiusPx
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-                    .updateViewLayout(parent as android.view.View, params)
-            }
-            return
+        if (parent is DialogWindowProvider) return parent.window
+        parent = parent.parent
+    }
+    return null
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun applyWindowBlur(window: Window, radiusPx: Int) {
+    val params = window.attributes
+    params.blurBehindRadius = radiusPx
+    params.flags = params.flags or
+        WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+    params.dimAmount = HertzGlass.WindowDimAmount
+    window.attributes = params
+    // A fully opaque window background would hide the platform blur completely.
+    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun applyPopupWindowBlur(view: View, radiusPx: Int): Boolean {
+    // PopupLayout does not expose Compose's DialogWindowProvider. Its root is
+    // the ancestor carrying WindowManager.LayoutParams.
+    var parent = view.parent
+    while (parent != null) {
+        val root = parent as? View
+        val params = root?.layoutParams
+        if (root != null && params is WindowManager.LayoutParams) {
+            params.blurBehindRadius = radiusPx
+            params.flags = params.flags or
+                WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            params.dimAmount = HertzGlass.WindowDimAmount
+            root.background = ColorDrawable(android.graphics.Color.TRANSPARENT)
+            (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                .updateViewLayout(root, params)
+            return true
         }
         parent = parent.parent
     }
+    return false
 }
 
 /** Glass-tinted container for the modal confirmation dialogs, so they sit in the same material family as the menus: sheer over the platform blur (callers add [WindowBlurBehind]), solid below Android 12. */

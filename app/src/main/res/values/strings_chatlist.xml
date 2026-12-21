@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chat list screen, friend-request rows and the I2P banner (ui/chatlist). -->
+    <string name="chatlist_empty_title">Zatím žádné chaty</string>
+    <string name="chatlist_empty_body">Přidej si přátele přes tlačítko dole (sdílej nebo naskenuj Gerin ID).</string>
+    <string name="chatlist_empty_offline_hint">Zatím tu nemáš žádné chaty - přidej si přátele tlačítkem dole (sdílej nebo naskenuj Gerin ID).</string>
+    <string name="chatlist_pin">Připnout</string>
+    <string name="chatlist_unpin">Odepnout</string>
+    <string name="chatlist_move_up">Posunout nahoru</string>
+    <string name="chatlist_move_down">Posunout dolů</string>
+    <string name="chatlist_self_suffix">(Ty)</string>
+    <string name="chatlist_no_messages">Zatím žádné zprávy</string>
+    <string name="chatlist_pinned_desc">Připnuto</string>
+    <string name="chatlist_preview_photo">Fotka</string>
+    <string name="chatlist_preview_voice">Hlasová zpráva</string>
+    <string name="chatlist_preview_from_me">Ty: %1$s</string>
+    <string name="chatlist_preview_text_plus_attachments">%1$s (+%2$d)</string>
+    <string name="chatlist_preview_photos_count">Fotky (%1$d)</string>
+    <string name="chatlist_preview_attachments_count">Přílohy (%1$d)</string>
+    <string name="friend_requests_title">Žádosti o přátelství</string>
+    <string name="friend_request_subtitle">Chce si tě přidat</string>
+    <string name="friend_decline">Odmítnout</string>
+    <string name="friend_accept">Přijmout</string>
+    <string name="i2p_error_title">Nepodařilo se připojit k I2P</string>
+    <string name="i2p_stopped_title">Síť je vypnutá</string>
+    <string name="i2p_connecting_title">Připojování k I2P - %1$d%%</string>
+    <string name="i2p_connecting_subtitle">Navazuje se spojení…</string>
+</resources>

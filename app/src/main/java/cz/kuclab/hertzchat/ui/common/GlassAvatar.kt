@@ -12,8 +12,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.io.File
 
@@ -23,7 +23,7 @@ fun GlassAvatar(
     nickname: String,
     avatarPath: String?,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
+    size: Dp = HertzDimensions.AvatarSize,
     onClick: (() -> Unit)? = null,
     contentDescription: String? = null,
 ) {
@@ -37,12 +37,12 @@ fun GlassAvatar(
             .size(size),
         shape = HertzShapes.Pill,
         fill = HertzGlass.fillRaised(),
-        shadowElevation = 0.dp,
+        shadowElevation = HertzDimensions.NoElevation,
         onClick = onClick,
     ) {
         Text(
             text = initial,
-            style = if (size >= 40.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelSmall,
+            style = if (size >= HertzDimensions.AvatarTextLargeThreshold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelSmall,
             color = HertzGlass.contentOnGlass(),
             modifier = Modifier.align(Alignment.Center),
         )

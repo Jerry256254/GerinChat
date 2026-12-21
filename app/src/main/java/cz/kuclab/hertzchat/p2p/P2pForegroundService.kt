@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
@@ -89,8 +90,8 @@ class P2pForegroundService : Service() {
 
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Gerin Chat je online")
-            .setContentText("Naslouchá příchozím zprávám a žádostem o přátelství")
+            .setContentTitle(getString(R.string.service_foreground_title))
+            .setContentText(getString(R.string.service_foreground_text))
             .setSmallIcon(cz.kuclab.hertzchat.R.drawable.ic_gerin_notification)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -101,7 +102,7 @@ class P2pForegroundService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "P2P připojení", NotificationManager.IMPORTANCE_MIN),
+            NotificationChannel(CHANNEL_ID, getString(R.string.service_channel_p2p), NotificationManager.IMPORTANCE_MIN),
         )
     }
 }

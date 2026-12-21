@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
+    <string name="chat_mic_permission">Les messages vocaux nécessitent l\'autorisation du microphone.</string>
+    <string name="chat_recording_failed">Échec de l\'enregistrement.</string>
+    <string name="chat_self_name_format">%1$s (Toi)</string>
+    <string name="chat_message_placeholder">Message</string>
+    <string name="chat_attach">Joindre</string>
+    <string name="chat_clear_title">Effacer la conversation ?</string>
+    <string name="chat_clear_text">Tout l\'historique des messages de cette conversation sera supprimé sur cet appareil. Le contact reste - seuls ses messages disparaissent.</string>
+    <string name="chat_options">Options de la conversation</string>
+    <string name="chat_menu_search">Rechercher dans la conversation</string>
+    <string name="chat_menu_clear">Effacer la conversation</string>
+    <string name="chat_copy_gerin_id">Copier l\'ID Gerin</string>
+    <string name="chat_qr_code_description">QR code du contact</string>
+    <string name="chat_qr_scan_hint">Scannez pour ajouter le contact</string>
+    <string name="chat_block_contact">Bloquer le contact</string>
+    <string name="chat_message_queued">Le message sera envoyé une fois connecté à I2P</string>
+    <string name="chat_show_full_message">Afficher le message entier</string>
+    <string name="chat_hide_message">Masquer le message</string>
+
+    <!-- Group chat thread: GroupChatScreen, GroupChatViewModel -->
+    <string name="group_mic_permission">Les messages vocaux nécessitent l\'autorisation du microphone.</string>
+    <string name="group_recording_failed">Échec de l\'enregistrement.</string>
+    <string name="group_message_placeholder">Message ou @nom</string>
+    <string name="group_attach">Joindre</string>
+    <string name="group_members_title">Membres du groupe</string>
+    <string name="group_self">Moi</string>
+    <string name="group_remove_member_format">Retirer %1$s</string>
+    <string name="group_add_member">Ajouter un membre</string>
+    <string name="group_all_contacts_in">Tous vos contacts sont déjà dans le groupe.</string>
+    <string name="group_mutual_contacts_only">Seuls les contacts mutuels peuvent être ajoutés</string>
+    <string name="group_clear_title">Effacer la conversation ?</string>
+    <string name="group_clear_text">Tout l\'historique des messages de ce groupe sera supprimé sur cet appareil. L\'appartenance au groupe reste.</string>
+    <string name="group_leave_title">Quitter le groupe ?</string>
+    <string name="group_leave_text">L\'historique local des messages de ce groupe sera supprimé. Les autres membres ne seront pas informés automatiquement.</string>
+    <string name="group_menu_leave">Quitter le groupe</string>
+    <string name="group_delete_title">Supprimer le groupe ?</string>
+    <string name="group_delete_text">Le groupe sera supprimé pour vous et tous les membres, y compris leur historique. Les membres hors ligne le perdront dès qu\'ils se reconnecteront. Cette action est irréversible.</string>
+    <string name="group_menu_delete">Supprimer le groupe</string>
+    <string name="group_menu_search">Rechercher dans la conversation</string>
+    <string name="group_menu_clear">Effacer la conversation</string>
+    <string name="group_name_fallback">Groupe</string>
+    <string name="group_options">Options</string>
+    <string name="group_message_queued">Le message sera envoyé une fois connecté à I2P</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d membre</item>
+        <item quantity="other">%1$d membres</item>
+    </plurals>
+
+    <!-- Media bubbles, fullscreen viewer and download notices -->
+    <string name="media_play_video">Lire la vidéo</string>
+    <string name="media_download_voice">Télécharger le message vocal</string>
+    <string name="media_download_file">Télécharger le fichier</string>
+    <string name="media_viewer_title">Aperçu</string>
+    <string name="media_fullscreen_image">Image en plein écran</string>
+    <string name="media_file_unavailable">Le fichier n\'est plus disponible</string>
+    <string name="media_saved_to">Enregistré dans %1$s</string>
+    <string name="media_save_failed">Échec de l\'enregistrement</string>
+
+    <!-- Photo editor -->
+    <string name="editor_aspect_original">Original</string>
+    <string name="editor_aspect_free">Libre</string>
+    <string name="editor_title">Modifier la photo</string>
+    <string name="editor_export_failed">Échec de l\'enregistrement, veuillez réessayer.</string>
+    <string name="editor_rotate_left">Pivoter à gauche</string>
+    <string name="editor_rotate_right">Pivoter à droite</string>
+    <string name="editor_brush">Pinceau</string>
+    <string name="editor_size">Taille</string>
+    <string name="editor_preview_description">Aperçu de la modification de l\'image</string>
+
+    <!-- Attachment tray and staging -->
+    <string name="attachment_remove">Retirer la pièce jointe</string>
+    <string name="attachment_open_failed">Impossible d\'ouvrir le fichier sélectionné</string>
+</resources>

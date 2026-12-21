@@ -1,13 +1,16 @@
 package cz.kuclab.hertzchat.ui.contacts
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.repository.FriendRequestSendStatus
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.network.p2p.HertzId
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,7 @@ class ContactsViewModel @Inject constructor(
     private val p2pChatService: P2pChatService,
     private val contactDao: ContactDao,
     private val identityKeyManager: IdentityKeyManager,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -69,7 +73,7 @@ class ContactsViewModel @Inject constructor(
             return
         }
         if (id.i2pDestination.isBlank() || id.contactId.isBlank()) {
-            _addError.value = "Tenhle kód je neúplný - na druhém telefonu se ještě nedopojila síť I2P. Počkej, až se mu QR kód zobrazí celý, a zkus to znovu."
+            _addError.value = context.getString(R.string.contacts_error_incomplete_id)
             return
         }
         _addError.value = null
@@ -80,12 +84,12 @@ class ContactsViewModel @Inject constructor(
             try {
                 val selfId = withContext(Dispatchers.IO) { identityKeyManager.contactId() }
                 if (id.contactId == selfId) {
-                    _addInfo.value = "Tohle je tvůj vlastní kód. Žádost se neposílá."
+                    _addInfo.value = context.getString(R.string.contacts_info_own_code)
                     return@launch
                 }
                 val existing = withContext(Dispatchers.IO) { contactDao.find(id.contactId) }
                 if (existing != null) {
-                    _addInfo.value = "Tenhle kontakt už máš uložený. Žádost se neposílá."
+                    _addInfo.value = context.getString(R.string.contacts_info_already_saved)
                     return@launch
                 }
                 p2pChatService.sendFriendRequest(id).fold(
@@ -93,16 +97,18 @@ class ContactsViewModel @Inject constructor(
                         when (status) {
                             FriendRequestSendStatus.SENT -> _addSuccess.value = true
                             FriendRequestSendStatus.ALREADY_TRUSTED ->
-                                _addInfo.value = "Tenhle kontakt už máš uložený. Žádost se neposílá."
+                                _addInfo.value = context.getString(R.string.contacts_info_already_saved)
                             FriendRequestSendStatus.SELF ->
-                                _addInfo.value = "Tohle je tvůj vlastní kód. Žádost se neposílá."
+                                _addInfo.value = context.getString(R.string.contacts_info_own_code)
                             FriendRequestSendStatus.GROUP ->
-                                _addInfo.value = "Tohle ID už patří skupině. Žádost se neposílá."
+                                _addInfo.value = context.getString(R.string.contacts_info_group_id)
                             FriendRequestSendStatus.ALREADY_PENDING ->
-                                _addInfo.value = "Žádost už čeká na přijetí. Znovu se neposílá."
+                                _addInfo.value = context.getString(R.string.contacts_info_already_pending)
                         }
                     },
-                    onFailure = { error -> _addError.value = error.message ?: "Žádost se nepodařilo odeslat" },
+                    onFailure = { error ->
+                        _addError.value = error.message ?: context.getString(R.string.contacts_error_send_failed)
+                    },
                 )
             } finally {
                 _addSending.value = false
@@ -111,27 +117,28 @@ class ContactsViewModel @Inject constructor(
     }
 
     /**
-     * "Neplatné Gerin ID" on its own gives the user nothing to act on - every failure
+     * A bare "invalid Gerin ID" gives the user nothing to act on - every failure
      * looked identical whether they scanned the wrong code, the other phone was still
      * connecting, or it runs a version that predates I2P. Each of those needs a
      * different thing done about it, so each says so.
      */
     private fun explainUnusableId(text: String): String {
-        if (text.isEmpty()) return "Kód je prázdný."
+        if (text.isEmpty()) return context.getString(R.string.contacts_error_empty_code)
         val looksLikeJson = text.startsWith("{") && text.endsWith("}")
         return when {
             // The identity-transfer code from Profil carries the private key material, not
             // a contact - it's for moving your own account to a new phone.
             looksLikeJson && text.contains("\"identityKeyPair\"") ->
-                "Tohle je kód pro přenos vlastní identity na nové zařízení, ne pro přidání kontaktu. Na druhém telefonu otevři Profil a ukaž QR kód odtamtud."
+                context.getString(R.string.contacts_error_identity_code)
             // Pre-0.9 builds shared a Tor onion address; those can't be reached at all now.
             looksLikeJson && text.contains("\"onionAddress\"") ->
-                "QR kód pochází z verze aplikace starší než 0.9, která používala síť Tor. Aktualizuj Gerin Chat na druhém telefonu a ukaž kód znovu."
+                context.getString(R.string.contacts_error_old_version)
             looksLikeJson ->
-                "Kód se přečetl, ale nemá tvar Gerin ID - nejspíš pochází z jiné verze aplikace. Zkontroluj, že máte oba stejnou verzi."
-            else ->
-                "Tohle není Gerin ID - kód obsahuje něco jiného: „${text.take(30)}${if (text.length > 30) "…" else ""}“. " +
-                    "Na druhém telefonu otevři Profil a ukaž QR kód."
+                context.getString(R.string.contacts_error_wrong_shape)
+            else -> {
+                val preview = text.take(30) + if (text.length > 30) "…" else ""
+                context.getString(R.string.contacts_error_not_gerin_id, preview)
+            }
         }
     }
 

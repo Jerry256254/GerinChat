@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
+    <string name="chat_mic_permission">Sprachnachrichten benötigen die Mikrofonberechtigung.</string>
+    <string name="chat_recording_failed">Aufnahme fehlgeschlagen.</string>
+    <string name="chat_self_name_format">%1$s (Du)</string>
+    <string name="chat_message_placeholder">Nachricht</string>
+    <string name="chat_attach">Anhängen</string>
+    <string name="chat_clear_title">Unterhaltung leeren?</string>
+    <string name="chat_clear_text">Der gesamte Nachrichtenverlauf in diesem Chat wird auf diesem Gerät gelöscht. Der Kontakt bleibt erhalten - nur seine Nachrichten verschwinden.</string>
+    <string name="chat_options">Unterhaltungsoptionen</string>
+    <string name="chat_menu_search">In Unterhaltung suchen</string>
+    <string name="chat_menu_clear">Unterhaltung leeren</string>
+    <string name="chat_copy_gerin_id">Gerin-ID kopieren</string>
+    <string name="chat_qr_code_description">QR-Code des Kontakts</string>
+    <string name="chat_qr_scan_hint">Scannen, um den Kontakt hinzuzufügen</string>
+    <string name="chat_block_contact">Kontakt blockieren</string>
+    <string name="chat_message_queued">Die Nachricht wird nach der Verbindung mit I2P gesendet</string>
+    <string name="chat_show_full_message">Ganze Nachricht anzeigen</string>
+    <string name="chat_hide_message">Nachricht ausblenden</string>
+
+    <!-- Group chat thread: GroupChatScreen, GroupChatViewModel -->
+    <string name="group_mic_permission">Sprachnachrichten benötigen die Mikrofonberechtigung.</string>
+    <string name="group_recording_failed">Aufnahme fehlgeschlagen.</string>
+    <string name="group_message_placeholder">Nachricht oder @Name</string>
+    <string name="group_attach">Anhängen</string>
+    <string name="group_members_title">Gruppenmitglieder</string>
+    <string name="group_self">Ich</string>
+    <string name="group_remove_member_format">%1$s entfernen</string>
+    <string name="group_add_member">Mitglied hinzufügen</string>
+    <string name="group_all_contacts_in">Alle deine Kontakte sind bereits in der Gruppe.</string>
+    <string name="group_mutual_contacts_only">Es können nur gegenseitige Kontakte hinzugefügt werden</string>
+    <string name="group_clear_title">Unterhaltung leeren?</string>
+    <string name="group_clear_text">Der gesamte Nachrichtenverlauf in dieser Gruppe wird auf diesem Gerät gelöscht. Die Gruppenmitgliedschaft bleibt erhalten.</string>
+    <string name="group_leave_title">Gruppe verlassen?</string>
+    <string name="group_leave_text">Der lokale Nachrichtenverlauf dieser Gruppe wird gelöscht. Die anderen Mitglieder werden nicht automatisch benachrichtigt.</string>
+    <string name="group_menu_leave">Gruppe verlassen</string>
+    <string name="group_delete_title">Gruppe löschen?</string>
+    <string name="group_delete_text">Die Gruppe wird für dich und alle Mitglieder einschließlich ihres Verlaufs gelöscht. Mitglieder, die gerade offline sind, verlieren sie, sobald sie sich wieder verbinden. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="group_menu_delete">Gruppe löschen</string>
+    <string name="group_menu_search">In Unterhaltung suchen</string>
+    <string name="group_menu_clear">Unterhaltung leeren</string>
+    <string name="group_name_fallback">Gruppe</string>
+    <string name="group_options">Optionen</string>
+    <string name="group_message_queued">Die Nachricht wird nach der Verbindung mit I2P gesendet</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d Mitglied</item>
+        <item quantity="other">%1$d Mitglieder</item>
+    </plurals>
+
+    <!-- Media bubbles, fullscreen viewer and download notices -->
+    <string name="media_play_video">Video abspielen</string>
+    <string name="media_download_voice">Sprachnachricht herunterladen</string>
+    <string name="media_download_file">Datei herunterladen</string>
+    <string name="media_viewer_title">Vorschau</string>
+    <string name="media_fullscreen_image">Bild im Vollbild</string>
+    <string name="media_file_unavailable">Die Datei ist nicht mehr verfügbar</string>
+    <string name="media_saved_to">Gespeichert in %1$s</string>
+    <string name="media_save_failed">Speichern fehlgeschlagen</string>
+
+    <!-- Photo editor -->
+    <string name="editor_aspect_original">Original</string>
+    <string name="editor_aspect_free">Frei</string>
+    <string name="editor_title">Foto bearbeiten</string>
+    <string name="editor_export_failed">Speichern fehlgeschlagen, bitte versuche es erneut.</string>
+    <string name="editor_rotate_left">Nach links drehen</string>
+    <string name="editor_rotate_right">Nach rechts drehen</string>
+    <string name="editor_brush">Pinsel</string>
+    <string name="editor_size">Größe</string>
+    <string name="editor_preview_description">Vorschau der Bildbearbeitung</string>
+
+    <!-- Attachment tray and staging -->
+    <string name="attachment_remove">Anhang entfernen</string>
+    <string name="attachment_open_failed">Die ausgewählte Datei kann nicht geöffnet werden</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chat list screen, friend-request rows and the I2P banner (ui/chatlist). -->
+    <string name="chatlist_empty_title">Поки немає чатів</string>
+    <string name="chatlist_empty_body">Додай друзів кнопкою нижче (поділись або відскануй Gerin ID).</string>
+    <string name="chatlist_empty_offline_hint">Тут поки немає чатів - додай друзів кнопкою нижче (поділись або відскануй Gerin ID).</string>
+    <string name="chatlist_pin">Закріпити</string>
+    <string name="chatlist_unpin">Відкріпити</string>
+    <string name="chatlist_move_up">Перемістити вгору</string>
+    <string name="chatlist_move_down">Перемістити вниз</string>
+    <string name="chatlist_self_suffix">(Ви)</string>
+    <string name="chatlist_no_messages">Поки немає повідомлень</string>
+    <string name="chatlist_pinned_desc">Закріплено</string>
+    <string name="chatlist_preview_photo">Фото</string>
+    <string name="chatlist_preview_voice">Голосове повідомлення</string>
+    <string name="chatlist_preview_from_me">Ви: %1$s</string>
+    <string name="chatlist_preview_text_plus_attachments">%1$s (+%2$d)</string>
+    <string name="chatlist_preview_photos_count">Фото (%1$d)</string>
+    <string name="chatlist_preview_attachments_count">Вкладення (%1$d)</string>
+    <string name="friend_requests_title">Запити в друзі</string>
+    <string name="friend_request_subtitle">Хоче додати тебе в друзі</string>
+    <string name="friend_decline">Відхилити</string>
+    <string name="friend_accept">Прийняти</string>
+    <string name="i2p_error_title">Не вдалося підключитися до I2P</string>
+    <string name="i2p_stopped_title">Мережа вимкнена</string>
+    <string name="i2p_connecting_title">Підключення до I2P - %1$d%%</string>
+    <string name="i2p_connecting_subtitle">Встановлюється з’єднання…</string>
+</resources>

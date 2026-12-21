@@ -3,6 +3,7 @@ package cz.kuclab.hertzchat.ui.onboarding
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.crypto.IdentityStatus
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
@@ -73,7 +74,8 @@ class OnboardingViewModel @Inject constructor(
                 _state.value = _state.value.copy(
                     creating = false,
                     identityStatus = status,
-                    creationError = error.message ?: "Identitu se nepodařilo vytvořit. Zkus to znovu.",
+                    creationError = error.message
+                        ?: context.getString(R.string.migration_identity_create_failed),
                 )
             }
         }

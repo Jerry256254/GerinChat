@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** Calm text action for dialogs, cards and inline controls. */
@@ -31,10 +31,14 @@ fun GlassTextButton(
     val resolvedColor = contentColor ?: if (destructive) scheme.error else HertzGlass.accentText()
     val effectiveColor = if (enabled) resolvedColor else resolvedColor.copy(alpha = 0.38f)
     GlassSurface(
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        modifier = modifier.defaultMinSize(
+            minWidth = HertzDimensions.TouchTarget,
+            minHeight = HertzDimensions.ControlHeight,
+        ),
         shape = HertzShapes.Pill,
         fill = Color.Transparent,
-        shadowElevation = 0.dp,
+        showEdge = false,
+        shadowElevation = HertzDimensions.NoElevation,
         onClick = onClick,
         enabled = enabled,
     ) {
@@ -45,7 +49,12 @@ fun GlassTextButton(
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(
+                    horizontal = HertzDimensions.CardPadding,
+                    vertical = HertzDimensions.RowSpacing,
+                ),
         )
     }
 }
@@ -75,15 +84,23 @@ fun GlassPillButton(
         else -> HertzGlass.accentText()
     }
     GlassSurface(
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        modifier = modifier.defaultMinSize(
+            minWidth = HertzDimensions.TouchTarget,
+            minHeight = HertzDimensions.ControlHeight,
+        ),
         shape = HertzShapes.Pill,
         fill = containerColor,
-        shadowElevation = 0.dp,
+        shadowElevation = HertzDimensions.NoElevation,
         onClick = onClick,
         enabled = enabled,
     ) {
         Row(
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(
+                    horizontal = HertzDimensions.CardPadding,
+                    vertical = HertzDimensions.RowSpacing,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
@@ -91,7 +108,9 @@ fun GlassPillButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.padding(end = 8.dp).size(20.dp),
+                    modifier = Modifier
+                        .padding(end = HertzDimensions.ControlGap)
+                        .size(HertzDimensions.IconSize),
                 )
             }
             Text(

@@ -26,11 +26,14 @@ object LocalePrefs {
             .apply()
     }
 
-    /** Wraps [context] so its resources resolve to the stored language, if one was chosen - otherwise returns [context] unchanged (device locale applies). */
+    /**
+     * Wraps [context] so its resources resolve to the stored language. System
+     * mode returns the untouched device context. Never change Locale's
+     * process-wide default: doing so made "system" retain the previous app language.
+     */
     fun wrap(context: Context): Context {
         val code = getLanguageCode(context) ?: return context
         val locale = Locale(code)
-        Locale.setDefault(locale)
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)
         return context.createConfigurationContext(config)

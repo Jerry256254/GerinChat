@@ -6,6 +6,7 @@ import android.webkit.MimeTypeMap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.db.MessageDao
@@ -70,19 +71,12 @@ class ChatViewModel @Inject constructor(
         // The peer dials while the user reads/types - the first send then finds
         // a live connection instead of paying the multi-second I2P dial.
         p2pChatService.warmConnection(contactId)
-        // While this screen is alive everything shown is "seen" - the watermark follows
-        // the newest visible message, which clears the chat-list unread dot live.
-        // The peer learns about it too: every newly seen incoming message gets a
-        // READ_ACK, which is what turns their double tick blue.
+        // Local-only unread watermark. Opening a thread never notifies the peer;
+        // read receipts are deliberately not part of Gerin Chat's privacy model.
         viewModelScope.launch {
-            var ackedWatermark = 0L
             messageDao.observeNewestTimestamp(contactId).collect { newest ->
                 if (newest == null) return@collect
                 readStateDao.upsert(ThreadReadStateEntity(contactId, newest))
-                if (newest > ackedWatermark) {
-                    ackedWatermark = newest
-                    if (!isSelf) p2pChatService.sendReadAcks(contactId)
-                }
             }
         }
     }
@@ -277,7 +271,7 @@ class ChatViewModel @Inject constructor(
         val staged = runCatching {
             resolver.openInputStream(uri)?.use { input ->
                 file.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Nelze otevřít vybraný soubor")
+            } ?: error(context.getString(R.string.attachment_open_failed))
         }.isSuccess
         if (!staged || file.length() <= 0) {
             runCatching { file.delete() }
@@ -299,10 +293,27 @@ class ChatViewModel @Inject constructor(
 
     fun sendVoice(file: File, durationMs: Long) {
         warnIfOffline()
-        viewModelScope.launch(Dispatchers.IO) {
-            p2pChatService.sendMedia(contactId, file, "audio/mp4", PayloadKind.VOICE, file.name, durationMs)
-            file.delete()
+        if (!file.exists() || file.length() <= 0L) {
+            runCatching { file.delete() }
+            _userNotice.tryEmit(context.getString(R.string.voice_send_failed))
+            return
         }
+        // Delete only from the service callback. Unlike a cancellable await,
+        // this keeps the source alive even if the screen/ViewModel is closed
+        // while the independent IO send is still copying or chunking it.
+        p2pChatService.sendMedia(
+            contactId = contactId,
+            sourceFile = file,
+            mimeType = "audio/m4a",
+            kind = PayloadKind.VOICE,
+            fileName = file.name,
+            durationMs = durationMs,
+            onComplete = { sent ->
+                // The private outgoing copy remains in media storage for retry/history.
+                runCatching { file.delete() }
+                if (!sent) _userNotice.tryEmit(context.getString(R.string.voice_send_failed))
+            },
+        )
     }
 
     /** In-chat find - LIKE wildcards in the query are escaped so they match literally. */
@@ -325,12 +336,12 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val file = message.mediaPath?.let { File(it) }
             if (file == null || !file.exists()) {
-                _userNotice.emit("Soubor už není k dispozici")
+                _userNotice.emit(context.getString(R.string.media_file_unavailable))
                 return@launch
             }
             mediaStorage.saveToPublic(file, message.mediaMimeType, message.mediaFileName ?: file.name)
-                .onSuccess { location -> _userNotice.emit("Uloženo do $location") }
-                .onFailure { _userNotice.emit("Uložení selhalo") }
+                .onSuccess { location -> _userNotice.emit(context.getString(R.string.media_saved_to, location)) }
+                .onFailure { _userNotice.emit(context.getString(R.string.media_save_failed)) }
         }
     }
 
@@ -350,7 +361,7 @@ class ChatViewModel @Inject constructor(
         }
         if (!coldStartNoticeShown) {
             coldStartNoticeShown = true
-            _userNotice.tryEmit("Zpráva se odešle po připojení k I2P")
+            _userNotice.tryEmit(context.getString(R.string.chat_message_queued))
         }
     }
 

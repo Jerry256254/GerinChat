@@ -1,6 +1,8 @@
 package cz.kuclab.hertzchat.ui.common
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,14 +17,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
-/** In-chat find bar: query field plus match counter with up/down navigation. */
+/** In-chat find bar. Navigation wraps to a second row instead of crushing the query. */
 @Composable
 fun ChatSearchBar(
     query: String,
@@ -38,53 +43,83 @@ fun ChatSearchBar(
     val interactionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
     GlassSurface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = HertzShapes.Pill,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = HertzDimensions.BarHorizontalPadding,
+                vertical = HertzDimensions.Grid,
+            ),
+        shape = if (matchCount > 0) HertzShapes.InputSheet else HertzShapes.Pill,
         hazeState = hazeState,
         onClick = { focusRequester.requestFocus() },
         interactionSource = interactionSource,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HertzDimensions.Grid, vertical = HertzDimensions.Grid),
         ) {
-            GlassCircleButton(
-                icon = HertzIcons.Close,
-                contentDescription = "Zavřít hledání",
-                onClick = onClose,
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                singleLine = true,
-                textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                interactionSource = interactionSource,
-                decorationBox = { inner ->
-                    if (query.isEmpty()) Text("Hledat v konverzaci…", color = HertzGlass.contentOnGlass().copy(alpha = 0.55f))
-                    inner()
-                },
-            )
-            if (matchCount > 0) {
-                Text(
-                    "${matchIndex + 1}/${matchCount}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassCircleButton(
+                    icon = HertzIcons.Close,
+                    contentDescription = stringResource(R.string.chat_search_close),
+                    onClick = onClose,
                 )
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .padding(horizontal = HertzDimensions.GridMedium),
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    interactionSource = interactionSource,
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) {
+                            Text(
+                                stringResource(R.string.chat_search_placeholder),
+                                color = HertzGlass.contentOnGlass().copy(alpha = 0.55f),
+                                maxLines = 1,
+                            )
+                        }
+                        inner()
+                    },
+                )
+                if (matchCount > 0) {
+                    Text(
+                        "${matchIndex + 1}/$matchCount",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
+                    )
+                }
             }
-            GlassCircleButton(
-                icon = HertzIcons.ScrollUp,
-                contentDescription = "Předchozí výskyt",
-                onClick = onPrev,
-                enabled = matchCount > 0,
-            )
-            GlassCircleButton(
-                icon = HertzIcons.ScrollDown,
-                contentDescription = "Další výskyt",
-                onClick = onNext,
-                enabled = matchCount > 0,
-            )
+            if (matchCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        HertzDimensions.ControlGap,
+                        Alignment.End,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassCircleButton(
+                        icon = HertzIcons.ScrollUp,
+                        contentDescription = stringResource(R.string.chat_search_previous),
+                        onClick = onPrev,
+                    )
+                    GlassCircleButton(
+                        icon = HertzIcons.ScrollDown,
+                        contentDescription = stringResource(R.string.chat_search_next),
+                        onClick = onNext,
+                    )
+                }
+            }
         }
     }
 }

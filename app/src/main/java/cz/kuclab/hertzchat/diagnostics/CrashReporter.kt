@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Looper
 import cz.kuclab.hertzchat.BuildConfig
+import cz.kuclab.hertzchat.R
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -64,7 +65,7 @@ object CrashReporter {
         val report = buildString {
             appendLine("Gerin Chat ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Vlákno: ${thread.name}")
+            appendLine(context.getString(R.string.crash_thread, thread.name))
             appendLine(when_)
             appendLine()
             append(stack)

@@ -1,6 +1,8 @@
 package cz.kuclab.hertzchat.data.repository
 
+import android.content.Context
 import android.util.Base64
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.EncryptedEnvelope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.crypto.MessageCipher
@@ -37,6 +39,7 @@ import java.io.RandomAccessFile
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -106,6 +109,7 @@ sealed interface ChatServiceEvent {
  */
 @Singleton
 class P2pChatService @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val identityKeyManager: IdentityKeyManager,
     private val protocolStore: RoomSignalProtocolStore,
     private val contactDao: ContactDao,
@@ -375,7 +379,9 @@ class P2pChatService @Inject constructor(
     /** Result carries a human-readable reason on failure, since "nothing happened" after scanning a QR code is a bad silent failure mode. */
     suspend fun sendFriendRequest(target: HertzId, viaGroupId: String? = null): Result<FriendRequestSendStatus> = withContext(Dispatchers.IO) {
         if (target.i2pDestination.isBlank() || target.contactId.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Neplatné Gerin ID (chybí adresa)"))
+            return@withContext Result.failure(
+                IllegalStateException(context.getString(R.string.network_invalid_gerin_id)),
+            )
         }
         // One classification point for scans, pasted IDs and group auto-introductions.
         // This also closes the race where the contact lands between scanning and dialling.
@@ -387,7 +393,9 @@ class P2pChatService @Inject constructor(
             requestPending = hasPendingRequestTo(target.contactId),
         )
         if (guard != null) return@withContext Result.success(guard)
-        val me = myHertzId() ?: return@withContext Result.failure(IllegalStateException("Síť I2P ještě není připravená - zkus to za chvíli znovu"))
+        val me = myHertzId() ?: return@withContext Result.failure(
+            IllegalStateException(context.getString(R.string.network_i2p_not_ready)),
+        )
         val result = runCatching {
             val payload = FriendRequestPayload(
                 nickname = me.nickname,
@@ -946,7 +954,7 @@ class P2pChatService @Inject constructor(
     }
 
     private suspend fun dialAndRegister(contactId: String, i2pDestination: String): P2pConnection = withContext(Dispatchers.IO) {
-        val lifecycle = checkNotNull(lifecycleScope) { "P2P služba není spuštěná" }
+        val lifecycle = checkNotNull(lifecycleScope) { context.getString(R.string.network_service_not_started) }
         // Same local network wins: it's direct, near-instant, works with no internet at
         // all, and needs no bootstrap of any kind. I2P is the fallback for everyone else.
         val socket: Socket = if (lanTransport.addressFor(contactId) != null) {
@@ -959,13 +967,13 @@ class P2pChatService @Inject constructor(
             // Same failure as the old check { }, but the half-open socket is closed
             // instead of leaked.
             connection.close()
-            throw IllegalStateException("HELLO se nepodařilo odeslat")
+            throw IllegalStateException(context.getString(R.string.network_hello_failed))
         }
         // The service may have been stopped while the dial was in flight - never
         // register (or leak) a connection that outlives the lifecycle that created it.
         if (!lifecycle.isActive || !registerOutgoing(contactId, connection)) {
             connection.close()
-            throw IllegalStateException("P2P služba není spuštěná")
+            throw IllegalStateException(context.getString(R.string.network_service_not_started))
         }
         lifecycle.launch { readLoop(contactId, connection) }
         connection
@@ -1024,8 +1032,9 @@ class P2pChatService @Inject constructor(
     /**
      * Large-file variant: the staged file is copied and chunked straight off disk,
      * so sending a video or APK holds one 16KB chunk in RAM instead of the whole
-     * file. Chunks stream from the local copy (not the staged file, which the caller
-     * deletes right after this returns). Must be called off the main thread.
+     * file. Chunks stream from the local copy, but the staged source is opened for
+     * that copy inside this IO job. Callers must keep it alive until [onComplete];
+     * voice messages delete it from that callback, never when this function returns.
      */
     fun sendMedia(
         contactId: String,
@@ -2007,28 +2016,6 @@ class P2pChatService @Inject constructor(
         }
     }
 
-    /**
-     * Tells a 1:1 contact that everything they sent up to now has been seen -
-     * this is what turns their double tick blue. Called when the chat screen's
-     * read watermark advances; group threads are skipped (no group read
-     * receipts - "seen by whom" needs a roster the receipts don't carry).
-     */
-    fun sendReadAcks(threadId: String) {
-        scope.launch {
-            if (groupDao.find(threadId) != null) return@launch
-            contactDao.find(threadId) ?: return@launch
-            messageDao.findDeliveredIncoming(threadId).forEach { message ->
-                runCatching {
-                    trySendPayload(
-                        threadId,
-                        ChatPayload(UUID.randomUUID().toString(), System.currentTimeMillis(), PayloadKind.READ_ACK, ackForMessageId = message.messageId),
-                    )
-                }
-                messageDao.updateState(message.messageId, DeliveryState.READ)
-            }
-        }
-    }
-
     /** Drops transfers whose chunks stopped arriving mid-photo: closes the leaked file handle and deletes the partial file. */
     private fun sweepStaleTransfers() {
         val cutoff = System.currentTimeMillis() - STALE_TRANSFER_MS
@@ -2185,9 +2172,8 @@ class P2pChatService @Inject constructor(
             PayloadKind.DELIVERED_ACK -> scope.launch {
                 payload.ackForMessageId?.let { messageDao.updateState(it, DeliveryState.DELIVERED) }
             }
-            PayloadKind.READ_ACK -> scope.launch {
-                payload.ackForMessageId?.let { messageDao.updateState(it, DeliveryState.READ) }
-            }
+            // Legacy read receipts are ignored: seeing a message is local-only.
+            PayloadKind.READ_ACK -> Unit
             PayloadKind.PROFILE_UPDATE -> scope.launch {
                 val nickname = payload.profileNickname?.trim().orEmpty()
                 val topic = payload.pushTopic?.takeIf { cz.kuclab.hertzchat.p2p.NtfyPing.isValidTopic(it) }

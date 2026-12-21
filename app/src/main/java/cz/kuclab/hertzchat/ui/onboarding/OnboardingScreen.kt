@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,18 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityStatus
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
+import cz.kuclab.hertzchat.ui.common.GlassCheckbox
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.common.LanguagePickerRow
+import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 
 @Composable
 fun OnboardingScreen(
@@ -52,13 +52,21 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
-    var showLegalText by remember { mutableStateOf<String?>(null) }
+    var legalDocument by remember { mutableStateOf<LegalDocument?>(null) }
+    var legalText by remember { mutableStateOf<String?>(null) }
     val status = state.identityStatus
     val fresh = status == IdentityStatus.MISSING
     val unreadable = status == IdentityStatus.UNREADABLE
 
     LaunchedEffect(status) {
         if (status == IdentityStatus.READY) onFinished()
+    }
+
+    // Legal documents are raw Markdown resources read on IO; null text means "loading".
+    LaunchedEffect(legalDocument) {
+        legalText = null
+        val document = legalDocument ?: return@LaunchedEffect
+        legalText = loadLegalDocument(context, document)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -70,10 +78,10 @@ fun OnboardingScreen(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(HertzDimensions.SectionSpace),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing)) {
                 Text(
                     stringResource(R.string.onboarding_welcome_title),
                     style = MaterialTheme.typography.headlineSmall,
@@ -87,7 +95,7 @@ fun OnboardingScreen(
             }
 
             AppCard {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
                     LanguagePickerRow(
                         label = stringResource(R.string.onboarding_language_label),
                         currentCode = state.languageCode,
@@ -97,24 +105,26 @@ fun OnboardingScreen(
             }
 
             if (status == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = 20.dp)
-                    Text("  Kontroluji uloženou identitu…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                ) {
+                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.IconSize)
+                    Text(stringResource(R.string.migration_identity_checking), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
             if (unreadable) {
                 AppCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Uložená identita je nečitelná nebo nekonzistentní", fontWeight = FontWeight.SemiBold)
+                    Column(modifier = Modifier.padding(HertzDimensions.CardPadding), verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing)) {
+                        Text(stringResource(R.string.migration_identity_unreadable_title), fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Novou identitu teď nevytvoříme, aby se nepřepsala ta původní. Obnov ji QR kódem na čisté instalaci. " +
-                                "Pokud jsou v appce stará data, nejdřív je vymaž v systémovém nastavení úložiště.",
+                            stringResource(R.string.migration_identity_unreadable_body),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         GlassPillButton(
-                            text = "Otevřít nastavení appky",
+                            text = stringResource(R.string.migration_open_app_settings),
                             onClick = {
                                 context.startActivity(
                                     Intent(
@@ -130,7 +140,7 @@ fun OnboardingScreen(
             }
 
             AppCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(HertzDimensions.CardPadding), verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing)) {
                     HertzTextField(
                         value = state.nickname,
                         onValueChange = viewModel::onNicknameChange,
@@ -149,16 +159,31 @@ fun OnboardingScreen(
 
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
+                    GlassCheckbox(
                         checked = state.acceptedTerms,
                         onCheckedChange = viewModel::onAcceptTermsChange,
                         enabled = fresh && !state.creating,
+                        contentDescription = stringResource(R.string.onboarding_accept_terms),
                     )
-                    Text(stringResource(R.string.onboarding_accept_terms), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.onboarding_accept_terms),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                Row {
-                    GlassTextButton(text = stringResource(R.string.onboarding_show_terms), onClick = { showLegalText = TERMS_TEXT })
-                    GlassTextButton(text = stringResource(R.string.onboarding_show_privacy), onClick = { showLegalText = PRIVACY_TEXT })
+                Row(horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium)) {
+                    // Weighted so long translations wrap inside the buttons (maxLines/ellipsis
+                    // in the shared button) instead of overflowing the row on narrow screens.
+                    GlassTextButton(
+                        text = stringResource(R.string.onboarding_show_terms),
+                        onClick = { legalDocument = LegalDocument.TERMS },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassTextButton(
+                        text = stringResource(R.string.onboarding_show_privacy),
+                        onClick = { legalDocument = LegalDocument.PRIVACY },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -186,18 +211,30 @@ fun OnboardingScreen(
         }
     }
 
-    showLegalText?.let { text ->
+    legalDocument?.let {
         HertzAlertDialog(
-            onDismissRequest = { showLegalText = null },
-            confirmButton = { GlassTextButton(text = stringResource(R.string.common_close), onClick = { showLegalText = null }) },
+            onDismissRequest = { legalDocument = null },
+            confirmButton = { GlassTextButton(text = stringResource(R.string.common_close), onClick = { legalDocument = null }) },
             text = {
-                Text(
-                    text,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
+                val content = legalText
+                if (content == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = HertzDimensions.DialogMaxWidth),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeMedium)
+                    }
+                } else {
+                    Text(
+                        content,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = HertzDimensions.DialogMaxWidth)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
             },
         )
     }

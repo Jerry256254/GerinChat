@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Contacts screen -->
+    <string name="contacts_title">Kontakty</string>
+    <string name="contacts_add_title">Přidat kontakt</string>
+    <string name="contacts_scan_qr">Naskenovat QR kód přítele</string>
+    <string name="contacts_paste_id_label">nebo sem vlož jeho Gerin ID</string>
+    <string name="contacts_send_request">Odeslat žádost o přátelství</string>
+    <string name="contacts_sending">Odesílá se žádost…</string>
+    <string name="contacts_request_sent">Žádost odeslána</string>
+    <string name="contacts_my_contacts">Moje kontakty</string>
+    <string name="contacts_search_label">Hledat kontakt</string>
+    <string name="contacts_empty">Zatím tu nikoho nemáš - přidej si přítele výše.</string>
+    <string name="contacts_no_results">Nikdo takový tu není.</string>
+    <string name="contacts_blocked_title">Blokované kontakty</string>
+
+    <!-- ContactsViewModel notices -->
+    <string name="contacts_error_incomplete_id">Tenhle kód je neúplný - na druhém telefonu se ještě nedopojila síť I2P. Počkej, až se mu QR kód zobrazí celý, a zkus to znovu.</string>
+    <string name="contacts_info_own_code">Tohle je tvůj vlastní kód. Žádost se neposílá.</string>
+    <string name="contacts_info_already_saved">Tenhle kontakt už máš uložený. Žádost se neposílá.</string>
+    <string name="contacts_info_group_id">Tohle ID už patří skupině. Žádost se neposílá.</string>
+    <string name="contacts_info_already_pending">Žádost už čeká na přijetí. Znovu se neposílá.</string>
+    <string name="contacts_error_send_failed">Žádost se nepodařilo odeslat</string>
+    <string name="contacts_error_empty_code">Kód je prázdný.</string>
+    <string name="contacts_error_identity_code">Tohle je kód pro přenos vlastní identity na nové zařízení, ne pro přidání kontaktu. Na druhém telefonu otevři Profil a ukaž QR kód odtamtud.</string>
+    <string name="contacts_error_old_version">QR kód pochází z verze aplikace starší než 0.9, která používala síť Tor. Aktualizuj Gerin Chat na druhém telefonu a ukaž kód znovu.</string>
+    <string name="contacts_error_wrong_shape">Kód se přečetl, ale nemá tvar Gerin ID - nejspíš pochází z jiné verze aplikace. Zkontroluj, že máte oba stejnou verzi.</string>
+    <string name="contacts_error_not_gerin_id">Tohle není Gerin ID - kód obsahuje něco jiného: „%1$s“. Na druhém telefonu otevři Profil a ukaž QR kód.</string>
+
+    <!-- QR scanner dialog -->
+    <string name="qr_scanner_title">Naskenovat QR kód</string>
+    <string name="qr_scanner_permission_rationale">Pro naskenování QR kódu potřebujeme přístup k fotoaparátu</string>
+    <string name="qr_scanner_permission_button">Povolit fotoaparát</string>
+    <string name="qr_scanner_camera_error">Fotoaparát se nepodařilo spustit. Zavři skener a zkus to znovu.</string>
+    <string name="qr_scanner_hint">Namiř na Gerin ID QR kód přítele</string>
+    <string name="qr_scanner_torch_on">Rozsvítit světlo</string>
+    <string name="qr_scanner_torch_off">Zhasnout světlo</string>
+
+    <!-- Create-group dialog -->
+    <string name="group_create_title">Vytvořit skupinu</string>
+    <string name="group_create_solo_hint">Můžeš vytvořit i skupinu jen pro sebe - členy přidáš později.</string>
+    <string name="group_create_name_label">Název skupiny</string>
+    <string name="group_create_members_hint">Vyber kontakty (skupina funguje jen mezi vzájemnými kontakty) - nebo nikoho a členy přidej později</string>
+    <string name="group_create_confirm">Vytvořit</string>
+    <string name="group_create_cancel">Zrušit</string>
+
+    <!-- Profile screen -->
+    <string name="profile_nickname_label">Přezdívka</string>
+    <string name="profile_my_id_label">Moje ID</string>
+    <string name="profile_copy_id">Zkopírovat ID</string>
+    <string name="profile_my_qr_title">Můj QR kód</string>
+    <string name="profile_i2p_error">Připojení k síti I2P selhalo</string>
+    <string name="profile_retry">Zkusit znovu</string>
+    <string name="profile_i2p_preparing">Připravuje se tvoje adresa v síti I2P...</string>
+    <string name="profile_qr_explanation">Ukaž tenhle QR kód příteli (nebo mu ID zkopíruj a pošli), ať tě může přidat. Bez toho tě nikdo nenajde - není tu žádný adresář uživatelů.</string>
+    <string name="profile_transfer_identity">Přenést identitu na nové zařízení (QR)</string>
+    <string name="profile_change_photo_desc">Změnit profilovou fotku</string>
+
+    <!-- Avatar crop dialog -->
+    <string name="avatar_profile_photo">Profilová fotka</string>
+    <string name="avatar_loading">Načítání…</string>
+    <string name="avatar_crop_cancel">Zrušit</string>
+    <string name="avatar_crop_hint">Přibliž a posuň fotku do kruhu</string>
+    <string name="avatar_crop_confirm">Použít fotku</string>
+</resources>
