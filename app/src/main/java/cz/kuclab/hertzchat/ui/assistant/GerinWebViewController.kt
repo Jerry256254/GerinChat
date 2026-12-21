@@ -60,6 +60,8 @@ class GerinWebViewController(private val context: Context) {
     @Volatile private var lastUrl: String? = null
     @Volatile private var hasLoaded = false
     @Volatile private var destroyed = false
+    /** Bumped by destroy()/recreate()/clearSiteData() to invalidate stale async callbacks. Main-thread confined. */
+    @Volatile private var generation = 0L
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var activePermission: GerinPermissionRequest? = null
     private var activeJsDialog: GerinJsDialogRequest? = null
@@ -77,12 +79,14 @@ class GerinWebViewController(private val context: Context) {
 
     fun ensureLoaded() {
         if (destroyed || hasLoaded) return
+        generation += 1
         hasLoaded = true
         view().loadUrl(lastUrl ?: GERIN_URL)
     }
 
     fun reload() {
         if (destroyed) return
+        generation += 1
         error.value = null
         loading.value = true
         if (hasLoaded) view().reload() else ensureLoaded()
@@ -103,6 +107,8 @@ class GerinWebViewController(private val context: Context) {
 
     fun recreate() {
         if (destroyed) return
+        // Invalidate pending async callbacks (e.g. clearSiteData) from the old generation.
+        generation += 1
         val old = webView
         webView = null
         hasLoaded = false
@@ -117,10 +123,21 @@ class GerinWebViewController(private val context: Context) {
         version.value += 1
     }
 
+    /** Invalidates async work when the host leaves or starts a newer navigation. */
+    fun invalidatePendingCallbacks() {
+        generation += 1
+    }
+
     fun clearSiteData() {
         if (destroyed) return
         cancelPendingRequests()
+        // A newer clearSiteData() invalidates any older pending callback.
+        val token = ++generation
         CookieManager.getInstance().removeAllCookies {
+            // Async callback: it may run after destroy()/recreate() or a newer
+            // clearSiteData(). Bail out before touching WebStorage/WebView, where
+            // view() would throw on a destroyed controller or hit a newer WebView.
+            if (destroyed || generation != token) return@removeAllCookies
             CookieManager.getInstance().flush()
             WebStorage.getInstance().deleteAllData()
             view().clearCache(true)
@@ -129,6 +146,9 @@ class GerinWebViewController(private val context: Context) {
             hasLoaded = false
             error.value = null
             loading.value = true
+            // Recheck before reloading so a stale callback cannot trigger an
+            // unwanted hidden reload on a newer generation.
+            if (destroyed || generation != token) return@removeAllCookies
             // Reload only after the async cookie wipe, never with the old session.
             ensureLoaded()
         }
@@ -175,6 +195,8 @@ class GerinWebViewController(private val context: Context) {
     fun destroy() {
         if (destroyed) return
         destroyed = true
+        // Invalidate pending async callbacks (e.g. clearSiteData).
+        generation += 1
         cancelPendingRequests()
         CookieManager.getInstance().flush()
         webView?.let { view ->
@@ -420,6 +442,7 @@ class GerinWebViewController(private val context: Context) {
 
     /** False means WebView should load the URL itself. */
     private fun navigate(uri: Uri): Boolean {
+        generation += 1
         return when (gerinNavigationPolicy(uri.scheme, uri.host)) {
             GerinNavigation.STAY -> false
             GerinNavigation.EXTERNAL -> {

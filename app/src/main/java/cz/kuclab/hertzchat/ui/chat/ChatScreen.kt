@@ -20,9 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -60,8 +59,9 @@ import cz.kuclab.hertzchat.data.db.groupLogicalMessages
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.media.VoiceRecorder
+import cz.kuclab.hertzchat.ui.chatlist.isGerinContactId
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
-import cz.kuclab.hertzchat.ui.migration.rememberQrBitmap
+import cz.kuclab.hertzchat.ui.migration.rememberQrBitmapState
 import cz.kuclab.hertzchat.ui.common.GlassMenu
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
 import cz.kuclab.hertzchat.ui.common.AttachmentMenu
@@ -98,6 +98,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     val nickname by viewModel.contactNickname.collectAsState()
     val avatarPath by viewModel.contactAvatarPath.collectAsState()
     val contactQrText by viewModel.contactQrText.collectAsState()
+    val contactQrLoading by viewModel.contactQrLoading.collectAsState()
     val pending by viewModel.pending.collectAsState()
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -409,6 +410,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
             avatarPath = avatarPath,
             hertzId = viewModel.contactId,
             qrText = contactQrText,
+            qrLoading = contactQrLoading,
             isSelf = viewModel.isSelf,
             onDismiss = { detailsOpen = false },
             onBlock = {
@@ -495,6 +497,7 @@ private fun ContactDetailsSheet(
     avatarPath: String?,
     hertzId: String,
     qrText: String?,
+    qrLoading: Boolean,
     isSelf: Boolean,
     onDismiss: () -> Unit,
     onBlock: () -> Unit,
@@ -505,63 +508,110 @@ private fun ContactDetailsSheet(
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.DialogPadding, vertical = HertzDimensions.GridMedium).verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HertzDimensions.DialogPadding, vertical = HertzDimensions.GridMedium)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
         ) {
-            GlassAvatar(
-                nickname = nickname,
-                avatarPath = avatarPath,
-                size = HertzDimensions.DetailsAvatarSize,
-            )
-            Text(
-                nickname,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
-            )
-            Text(
-                hertzId,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = HertzDimensions.Grid),
-            )
-            GlassPillButton(
-                text = stringResource(R.string.chat_copy_gerin_id),
-                onClick = { clipboard.setText(AnnotatedString(hertzId)) },
-                filled = false,
-                icon = HertzIcons.Copy,
-            )
-            if (qrText != null) {
-                val bitmap = rememberQrBitmap(qrText)
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = stringResource(R.string.chat_qr_code_description),
-                        modifier = Modifier.size(HertzDimensions.QrCodeSizeSmall).padding(top = HertzDimensions.GridMedium),
+            // Identity row: avatar and nickname stay side by side; blocking is
+            // beside them instead of becoming another full-width bottom button.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassAvatar(
+                    nickname = nickname,
+                    avatarPath = avatarPath,
+                    size = HertzDimensions.DetailsAvatarSize,
+                )
+                Text(
+                    nickname,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!isSelf && !isGerinContactId(hertzId)) {
+                    GlassCircleButton(
+                        icon = HertzIcons.Block,
+                        contentDescription = stringResource(R.string.chat_block_contact),
+                        onClick = onBlock,
+                        contentColor = MaterialTheme.colorScheme.error,
+                        iconSize = HertzDimensions.IconSize,
                     )
-                } else {
-                    Box(modifier = Modifier.size(HertzDimensions.QrCodeSizeSmall).padding(top = HertzDimensions.GridMedium), contentAlignment = Alignment.Center) {
-                        AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeMedium)
+                }
+            }
+
+            // ID row: wrapping text and one generic copy action, never a Gerin-
+            // specific label on an ordinary contact.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    hertzId,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassCircleButton(
+                    icon = HertzIcons.Copy,
+                    contentDescription = stringResource(R.string.profile_copy_id),
+                    onClick = { clipboard.setText(AnnotatedString(hertzId)) },
+                    iconSize = HertzDimensions.IconSize,
+                )
+            }
+
+            // QR row keeps its structure while the address is loading or unavailable.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = HertzDimensions.GridLarge),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val qrState = rememberQrBitmapState(qrText)
+                val showSpinner = qrLoading || qrState.loading
+                val bitmap = qrState.bitmap
+                val message = when {
+                    showSpinner -> R.string.migration_qr_preparing
+                    bitmap != null -> R.string.chat_qr_scan_hint
+                    else -> R.string.qr_unavailable
+                }
+                Box(
+                    modifier = Modifier.size(HertzDimensions.QrCodeSizeSmall),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        showSpinner -> AtomSpinner(
+                            color = MaterialTheme.colorScheme.primary,
+                            size = HertzDimensions.SpinnerSizeMedium,
+                        )
+                        bitmap != null -> Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = stringResource(R.string.chat_qr_code_description),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        else -> Icon(
+                            HertzIcons.ErrorOutline,
+                            contentDescription = stringResource(R.string.qr_unavailable),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(HertzDimensions.IconSizeLarge),
+                        )
                     }
                 }
                 Text(
-                    stringResource(R.string.chat_qr_scan_hint),
-                    style = MaterialTheme.typography.labelSmall,
+                    stringResource(message),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            if (!isSelf) {
-                GlassPillButton(
-                    text = stringResource(R.string.chat_block_contact),
-                    onClick = onBlock,
-                    filled = false,
-                    destructive = true,
-                    icon = Icons.Filled.Block,
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.SectionSpace),
-                )
-            } else {
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = HertzDimensions.SectionSpace))
             }
         }
     }

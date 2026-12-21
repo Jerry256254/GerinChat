@@ -50,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
 import cz.kuclab.hertzchat.network.p2p.I2pState
+import cz.kuclab.hertzchat.ui.common.GerinContactAvatar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
@@ -159,6 +160,8 @@ fun ChatListScreen(
             // content behind itself, so rows scroll underneath the frost.
             Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
             GlassAmbientBackground()
+            // Only a truly empty flow replaces the list. When Gerin is the sole
+            // row it stays visible and the empty guidance is composed below it.
             if (items.isEmpty() && requests.isEmpty() && i2pState == I2pState.CONNECTED) {
                 Column(
                     modifier = Modifier
@@ -241,19 +244,6 @@ fun ChatListScreen(
                         )
                     }
                 }
-                if (items.isEmpty() && requests.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.chatlist_empty_offline_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = HertzDimensions.ScreenPadding, vertical = HertzDimensions.GridXLarge),
-                        )
-                    }
-                }
                 items(items, key = { chatListRowKey(it) }) { item ->
                     ChatListRow(
                         item = item,
@@ -262,12 +252,51 @@ fun ChatListScreen(
                             when (item.kind) {
                                 ChatListItemKind.CONTACT -> onOpenChat(item.contactId)
                                 ChatListItemKind.GROUP -> onOpenGroup(item.contactId)
+                                // The permanent Gerin row opens the same WebView
+                                // route as the floating Gerin button above it.
+                                ChatListItemKind.GERIN -> onOpenAssistant()
                             }
                         },
                         onTogglePin = { viewModel.togglePin(item) },
                         onMovePinned = { up -> viewModel.movePinned(item, up) },
                         onBlock = { viewModel.block(item.contactId) },
                     )
+                }
+                if (!hasRealChatThreads(items) && requests.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = HertzDimensions.ScreenPadding,
+                                    vertical = HertzDimensions.GridXLarge,
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (i2pState == I2pState.CONNECTED) {
+                                Text(
+                                    stringResource(R.string.chatlist_empty_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    stringResource(R.string.chatlist_empty_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.chatlist_empty_offline_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             }
@@ -430,6 +459,7 @@ private fun ChatListRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val isGroup = item.kind == ChatListItemKind.GROUP
+    val isGerin = item.kind == ChatListItemKind.GERIN
 
     AppCard(
         modifier = Modifier.fillMaxWidth(),
@@ -458,7 +488,9 @@ private fun ChatListRow(
                         onClick = { menuOpen = false; onMovePinned(false) },
                     )
                 }
-                if (!item.isSelf) {
+                // The permanent Gerin contact can never be blocked - the ViewModel
+                // guards block() against its id as well, this only hides the action.
+                if (!item.isSelf && !isGerin) {
                     GlassMenuItem(
                         text = stringResource(R.string.common_block),
                         destructive = true,
@@ -485,6 +517,13 @@ private fun ChatListRow(
                         tint = HertzGlass.contentOnGlass(),
                     )
                 }
+            } else if (isGerin) {
+                // The permanent assistant contact wears the mascot drawable
+                // instead of initials - it has no photo to transfer.
+                GerinContactAvatar(
+                    size = HertzDimensions.AvatarSizeLarge,
+                    contentDescription = item.nickname,
+                )
             } else {
                 GlassAvatar(
                     nickname = item.nickname,

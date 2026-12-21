@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.media.MediaStorage
+import cz.kuclab.hertzchat.network.p2p.I2pState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.encodeToString
@@ -50,6 +52,15 @@ class ProfileViewModel @Inject constructor(
     val myHertzIdQrText: StateFlow<String?> = p2pChatService.i2pDestination
         .map { it?.let { json.encodeToString(p2pChatService.myHertzId()) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** True only while the router can still produce the first destination. */
+    val myHertzIdQrLoading: StateFlow<Boolean> = combine(
+        p2pChatService.i2pDestination,
+        p2pChatService.i2pState,
+    ) { address, state ->
+        address.isNullOrBlank() &&
+            (state == I2pState.NOT_STARTED || state == I2pState.STARTING)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     /** Draft only - typing never writes through, so half-typed names can't leak to contacts. */
     fun onNicknameChange(value: String) {

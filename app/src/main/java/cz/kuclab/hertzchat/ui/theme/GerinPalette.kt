@@ -11,15 +11,15 @@ object GerinPalette {
     const val PrimaryContainer: Long = 0xFF3A1315
     const val OnPrimaryContainer: Long = 0xFFFFB4B6
 
-    const val Text: Long = 0xFFF2F0F1
-    const val TextSecondary: Long = 0xFFD0C2C3
+    const val Text: Long = 0xFFF2F2F3
+    const val TextSecondary: Long = 0xFFD0D0D4
     const val SurfaceLowest: Long = 0xFF0C0C0D
-    const val SurfaceLow: Long = 0xFF121011
-    const val SurfaceContainer: Long = 0xFF1A1114
-    const val SurfaceHigh: Long = 0xFF221619
-    const val SurfaceHighest: Long = 0xFF2A1B1E
-    const val SurfaceVariant: Long = 0xFF241719
-    const val Outline: Long = 0xFF8A5A5D
+    const val SurfaceLow: Long = 0xFF121214
+    const val SurfaceContainer: Long = 0xFF1A1A1D
+    const val SurfaceHigh: Long = 0xFF232327
+    const val SurfaceHighest: Long = 0xFF2B2B2F
+    const val SurfaceVariant: Long = 0xFF242428
+    const val Outline: Long = 0xFF8A8A8F
 
     const val Error: Long = 0xFFFFB4AB
     const val OnError: Long = 0xFF690005

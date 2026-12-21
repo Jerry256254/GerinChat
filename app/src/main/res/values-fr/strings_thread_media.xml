@@ -14,6 +14,7 @@
     <string name="chat_copy_gerin_id">Copier l\'ID Gerin</string>
     <string name="chat_qr_code_description">QR code du contact</string>
     <string name="chat_qr_scan_hint">Scannez pour ajouter le contact</string>
+    <string name="qr_unavailable">Code QR indisponible</string>
     <string name="chat_block_contact">Bloquer le contact</string>
     <string name="chat_message_queued">Le message sera envoyé une fois connecté à I2P</string>
     <string name="chat_show_full_message">Afficher le message entier</string>

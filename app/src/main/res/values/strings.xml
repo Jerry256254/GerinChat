@@ -93,6 +93,7 @@
     <string name="common_scroll_down">Sjet dolů</string>
     <string name="profile_title">Profil</string>
     <string name="message_sent">Odesláno</string>
+    <string name="message_sending">Odesílání…</string>
     <string name="message_send_failed">Odeslání se nezdařilo</string>
     <string name="chat_search_close">Zavřít hledání</string>
     <string name="chat_search_placeholder">Hledat v konverzaci…</string>

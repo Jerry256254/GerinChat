@@ -13,6 +13,8 @@
     <string name="contacts_empty">Aún no hay nadie - añade un amigo arriba.</string>
     <string name="contacts_no_results">No hay nadie así.</string>
     <string name="contacts_blocked_title">Contactos bloqueados</string>
+    <!-- Permanent Gerin assistant contact row (chat list + contacts); not a real thread. -->
+    <string name="gerin_contact_subtitle">Canal oficial de Gerin</string>
 
     <!-- ContactsViewModel notices -->
     <string name="contacts_error_incomplete_id">Este código está incompleto - la red I2P del otro teléfono aún no se ha conectado. Espera a que su código QR se muestre completo e inténtalo de nuevo.</string>

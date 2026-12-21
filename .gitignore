@@ -36,3 +36,7 @@ app/src/main/jniLibs/
 .gradle-home/
 chyby/
 chyby.zip
+
+# Local review screenshots and original artwork - preserve locally, never publish
+/chatgallery/
+/gerin/

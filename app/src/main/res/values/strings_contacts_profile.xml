@@ -13,6 +13,8 @@
     <string name="contacts_empty">Zatím tu nikoho nemáš - přidej si přítele výše.</string>
     <string name="contacts_no_results">Nikdo takový tu není.</string>
     <string name="contacts_blocked_title">Blokované kontakty</string>
+    <!-- Permanent Gerin assistant contact row (chat list + contacts); not a real thread. -->
+    <string name="gerin_contact_subtitle">Oficiální kanál Gerin</string>
 
     <!-- ContactsViewModel notices -->
     <string name="contacts_error_incomplete_id">Tenhle kód je neúplný - na druhém telefonu se ještě nedopojila síť I2P. Počkej, až se mu QR kód zobrazí celý, a zkus to znovu.</string>

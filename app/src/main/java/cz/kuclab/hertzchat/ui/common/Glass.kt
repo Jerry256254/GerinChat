@@ -69,8 +69,6 @@ import dev.chrisbanes.haze.hazeChild
  *   (see [WindowBlurBehind], Android 12+) over a translucent fill.
  */
 object HertzGlass {
-    const val WindowDimAmount = 0.32f
-
     /** Default translucent fill for bars, rows and bubbles-theirs. */
     @Composable
     fun fill(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
@@ -81,7 +79,7 @@ object HertzGlass {
 
     /** The composer and other controls pinned above conversation content. */
     @Composable
-    fun fillPinned(): Color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.60f)
+    fun fillPinned(): Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.60f)
 
     /** Anchored menus stay readable with or without platform window blur. */
     @Composable
@@ -113,7 +111,7 @@ object HertzGlass {
     @Composable
     fun bubbleMine(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
 
-    /** Other people's bubbles use neutral red-tinted glass. */
+    /** Other people's bubbles use the same neutral glass as bars and cards. */
     @Composable
     fun bubbleTheirs(): Color = fill()
 
@@ -415,10 +413,10 @@ private fun findDialogWindow(view: View): Window? {
 private fun applyWindowBlur(window: Window, radiusPx: Int) {
     val params = window.attributes
     params.blurBehindRadius = radiusPx
-    params.flags = params.flags or
-        WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
-        WindowManager.LayoutParams.FLAG_DIM_BEHIND
-    params.dimAmount = HertzGlass.WindowDimAmount
+    // Real frost without darkening the content behind the popup/dialog.
+    params.flags = (params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND) and
+        WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+    params.dimAmount = 0f
     window.attributes = params
     // A fully opaque window background would hide the platform blur completely.
     window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
@@ -434,10 +432,9 @@ private fun applyPopupWindowBlur(view: View, radiusPx: Int): Boolean {
         val params = root?.layoutParams
         if (root != null && params is WindowManager.LayoutParams) {
             params.blurBehindRadius = radiusPx
-            params.flags = params.flags or
-                WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
-                WindowManager.LayoutParams.FLAG_DIM_BEHIND
-            params.dimAmount = HertzGlass.WindowDimAmount
+            params.flags = (params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND) and
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+            params.dimAmount = 0f
             root.background = ColorDrawable(android.graphics.Color.TRANSPARENT)
             (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
                 .updateViewLayout(root, params)

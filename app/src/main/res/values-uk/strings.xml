@@ -91,6 +91,7 @@
     <string name="common_scroll_down">Прокрутити вниз</string>
     <string name="profile_title">Профіль</string>
     <string name="message_sent">Надіслано</string>
+    <string name="message_sending">Надсилання…</string>
     <string name="message_send_failed">Помилка надсилання</string>
     <string name="chat_search_close">Закрити пошук</string>
     <string name="chat_search_placeholder">Пошук у розмові…</string>

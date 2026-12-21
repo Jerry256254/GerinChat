@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.BuildConfig
 import cz.kuclab.hertzchat.R
@@ -183,21 +184,39 @@ fun SettingsScreen(
             item { SectionTitle(Icons.Filled.Info, stringResource(R.string.settings_section_about)) }
             item {
                 SettingsCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.padding(end = HertzDimensions.GridMedium))
-                        Text("Gerin Chat ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Info,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = HertzDimensions.GridMedium),
+                            )
+                            Text(
+                                "Gerin Chat ${BuildConfig.VERSION_NAME}",
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.settings_about_description),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "github.com/Jerry256254/GerinChat",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HertzGlass.accentText(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    Text(
-                        stringResource(R.string.settings_about_description),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(top = HertzDimensions.Grid),
-                    )
-                    Text(
-                        "github.com/Jerry256254/GerinChat",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HertzGlass.accentText(),
-                        modifier = Modifier.padding(top = HertzDimensions.Grid),
-                    )
                 }
             }
         }
@@ -251,8 +270,11 @@ private fun SettingsTapRow(
 
 @Composable
 private fun SettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    AppCard {
-        Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.Grid), content = content)
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridLarge),
+            content = content,
+        )
     }
 }
 
@@ -375,17 +397,24 @@ private fun UpdateCheckRow(
                 GlassPillButton(
                     text = stringResource(R.string.settings_download_install),
                     onClick = { onDownload(state.apkUrl, state.version) },
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = HertzDimensions.GridMedium),
                 )
                 GlassTextButton(
                     text = stringResource(R.string.settings_open_release),
                     onClick = { onOpenRelease(state.url) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = HertzDimensions.GridMedium),
                 )
             } else {
                 GlassPillButton(
                     text = stringResource(R.string.settings_open_release),
                     onClick = { onOpenRelease(state.url) },
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = HertzDimensions.GridMedium),
                 )
             }
         }

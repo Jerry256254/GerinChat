@@ -10,16 +10,22 @@ import org.junit.Test
  */
 class ChatListSortTest {
 
-    private fun item(id: String, pinned: Boolean = false, pinOrder: Int = 0, lastMessageAt: Long? = null) =
-        ChatListItem(
-            contactId = id,
-            nickname = id,
-            avatarPath = null,
-            pinned = pinned,
-            pinOrder = pinOrder,
-            lastMessagePreview = null,
-            lastMessageAt = lastMessageAt,
-        )
+    private fun item(
+        id: String,
+        pinned: Boolean = false,
+        pinOrder: Int = 0,
+        lastMessageAt: Long? = null,
+        kind: ChatListItemKind = ChatListItemKind.CONTACT,
+    ) = ChatListItem(
+        contactId = id,
+        nickname = id,
+        avatarPath = null,
+        pinned = pinned,
+        pinOrder = pinOrder,
+        lastMessagePreview = null,
+        lastMessageAt = lastMessageAt,
+        kind = kind,
+    )
 
     @Test
     fun `pinned rows come first in pinOrder regardless of recency`() {
@@ -55,5 +61,37 @@ class ChatListSortTest {
             ),
         ).map { it.contactId }
         assertEquals(listOf("pin-new", "pin-old"), sorted)
+    }
+
+    @Test
+    fun `stale pinOrder never overrides unpinned recency`() {
+        val sorted = sortChatListItems(
+            listOf(
+                item("old", pinOrder = 0, lastMessageAt = 5L),
+                item("new", pinOrder = 9, lastMessageAt = 99L),
+                item("middle", pinOrder = 1, lastMessageAt = 50L),
+            ),
+        ).map { it.contactId }
+        assertEquals(listOf("new", "middle", "old"), sorted)
+    }
+
+    @Test
+    fun `equal order Gerin move produces unique consecutive orders`() {
+        val items = listOf(
+            item("first", pinned = true, pinOrder = 0),
+            item("second", pinned = true, pinOrder = 0),
+            item(GERIN_CONTACT_ID, pinned = true, pinOrder = 0, kind = ChatListItemKind.GERIN),
+        )
+
+        val reordered = reorderPinnedItems(
+            items,
+            target = items.last(),
+            up = true,
+        ).orEmpty()
+
+        assertEquals(listOf("first", GERIN_CONTACT_ID, "second"), reordered.map { it.contactId })
+        val normalized = reordered.mapIndexed { order, item -> item.copy(pinOrder = order) }
+        assertEquals(listOf(0, 1, 2), normalized.map { it.pinOrder })
+        assertEquals(3, normalized.map { it.pinOrder }.distinct().size)
     }
 }

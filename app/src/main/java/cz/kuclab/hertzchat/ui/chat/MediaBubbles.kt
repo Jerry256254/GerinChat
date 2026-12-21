@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,6 +56,7 @@ import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.Strands
 import cz.kuclab.hertzchat.ui.common.glassClickable
 import cz.kuclab.hertzchat.ui.common.glassEdge
+import cz.kuclab.hertzchat.ui.common.glassFocusRing
 import cz.kuclab.hertzchat.ui.common.glassPressAlpha
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -73,6 +75,8 @@ fun ImageBubble(
     threadMedia: List<MessageEntity> = listOf(message),
     mediaIndex: Int = 0,
     onDownload: (MessageEntity) -> Unit = {},
+    shape: Shape = HertzShapes.Media,
+    showEdge: Boolean = true,
     modifier: Modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
 ) {
     var showViewer by remember { mutableStateOf(false) }
@@ -80,9 +84,12 @@ fun ImageBubble(
     val press = glassPressAlpha(interactionSource)
     Box(
         modifier = modifier
-            .clip(HertzShapes.Media)
+            .clip(shape)
             .glassClickable(interactionSource = interactionSource, onClick = { showViewer = true })
-            .glassEdge(HertzShapes.Media, interactionSource),
+            .then(
+                if (showEdge) Modifier.glassEdge(shape, interactionSource)
+                else Modifier.glassFocusRing(shape, interactionSource),
+            ),
     ) {
         AsyncImage(
             model = message.mediaPath,
@@ -94,7 +101,7 @@ fun ImageBubble(
         // viewer still opens on release exactly as before. HertzOnScrim because
         // this surface is always the dark scrim family, in both themes.
         if (press > 0f) {
-            Box(Modifier.matchParentSize().background(HertzOnScrim.copy(alpha = 0.08f * press), HertzShapes.Media))
+            Box(Modifier.matchParentSize().background(HertzOnScrim.copy(alpha = 0.08f * press), shape))
         }
         DownloadBadge(onClick = { onDownload(message) }, modifier = Modifier.align(Alignment.BottomEnd))
     }
@@ -109,6 +116,8 @@ fun VideoBubble(
     threadMedia: List<MessageEntity> = listOf(message),
     mediaIndex: Int = 0,
     onDownload: (MessageEntity) -> Unit = {},
+    shape: Shape = HertzShapes.Media,
+    showEdge: Boolean = true,
     modifier: Modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
 ) {
     var showPlayer by remember { mutableStateOf(false) }
@@ -117,10 +126,13 @@ fun VideoBubble(
     val press = glassPressAlpha(interactionSource)
     Box(
         modifier = modifier
-            .clip(HertzShapes.Media)
+            .clip(shape)
             .background(HertzScrim)
             .glassClickable(interactionSource = interactionSource, onClick = { showPlayer = true })
-            .glassEdge(HertzShapes.Media, interactionSource),
+            .then(
+                if (showEdge) Modifier.glassEdge(shape, interactionSource)
+                else Modifier.glassFocusRing(shape, interactionSource),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (frame != null) {
@@ -155,7 +167,7 @@ fun VideoBubble(
         // Same short press tint as the image bubble; the player still opens on
         // release. No Haze on this surface - it hosts external video frames.
         if (press > 0f) {
-            Box(Modifier.matchParentSize().background(HertzOnScrim.copy(alpha = 0.08f * press), HertzShapes.Media))
+            Box(Modifier.matchParentSize().background(HertzOnScrim.copy(alpha = 0.08f * press), shape))
         }
         DownloadBadge(onClick = { onDownload(message) }, modifier = Modifier.align(Alignment.BottomEnd))
     }
@@ -221,15 +233,12 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
         }
     }
 
-    // Glass clickable Boxes rather than IconButtons, so the 48dp accessible touch
-    // target wraps a smaller visual glyph explicitly; press feedback is the shared
-    // short tint, not the Material ripple. Both end controls get the
-    // same 48dp, which keeps the row symmetric - the old mixed sizes pushed the
-    // content visibly off-centre. The row keeps the same padding as FileBubble so
-    // every attachment bubble is inset identically.
+    // Both end controls keep a 48dp accessible target around a 22dp glyph.
+    // A 12dp/4dp outer inset leaves enough width for the waveform; persistent
+    // inner circles are gone and only keyboard focus draws a ring.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
+        modifier = Modifier.padding(horizontal = HertzDimensions.GridLarge, vertical = HertzDimensions.Grid),
     ) {
         val playInteraction = remember { MutableInteractionSource() }
         val playPress = glassPressAlpha(playInteraction)
@@ -257,28 +266,25 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
                         }
                     },
                 )
-                .glassEdge(HertzShapes.Pill, playInteraction),
+                .glassFocusRing(HertzShapes.Pill, playInteraction),
         ) {
             Icon(
                 if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
                 contentDescription = if (isPlaying) stringResource(R.string.common_pause) else stringResource(R.string.common_play),
                 tint = accent,
-                modifier = Modifier.size(HertzDimensions.IconSizeMedium),
+                modifier = Modifier.size(HertzDimensions.IconSize),
             )
             if (playPress > 0f) {
                 Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.10f * playPress), HertzShapes.Pill))
             }
         }
-        // Mirrored gaps on both sides of the strands - the old start-only inset
-        // pushed the whole wave visibly off-centre inside the bubble.
-        Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
+        // Mirrored 4 dp gaps keep the waveform optically centred between controls.
+        Column(modifier = Modifier.padding(horizontal = HertzDimensions.Grid).weight(1f)) {
             Strands(
                 level = level,
                 color = accent,
-                // The infinite phase only runs while this bubble actually plays;
-                // a paused bubble holds the static level-driven waveform.
                 active = isPlaying,
-                modifier = Modifier.fillMaxWidth().height(HertzDimensions.MediaActionIconSize),
+                modifier = Modifier.fillMaxWidth().height(HertzDimensions.VoiceWaveHeight),
             )
             val seconds = ((message.mediaDurationMs ?: 0L) / 1000).toInt()
             Text(
@@ -294,7 +300,7 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
             modifier = Modifier
                 .size(HertzDimensions.TouchTarget)
                 .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
-                .glassEdge(HertzShapes.Pill, downloadInteraction),
+                .glassFocusRing(HertzShapes.Pill, downloadInteraction),
         ) {
             Icon(HertzIcons.Download, contentDescription = stringResource(R.string.media_download_voice), tint = accent, modifier = Modifier.size(HertzDimensions.IconSize))
             if (downloadPress > 0f) {
@@ -306,9 +312,8 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
 
 /**
  * Live playback level 0..1 tapped from the player's own audio session - the
- * strands above dance to the actual samples, never to a random generator.
- * Needs the mic permission (already requested for recording); without it
- * there is no signal and the strands rest at a calm drift.
+ * bars above follow the actual samples, never a random generator. Without a
+ * signal they rest at the deterministic low waveform from VoiceWaveform.
  */
 @Composable
 private fun playbackLevel(player: android.media.MediaPlayer, playing: Boolean): Float {

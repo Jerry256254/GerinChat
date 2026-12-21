@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.DeliveryState
@@ -32,7 +33,6 @@ import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.highlightQuery
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
-import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** Shared 1:1/group renderer. A batch is one bubble and one delivery state, not N independent rows. */
@@ -232,6 +232,8 @@ private fun BatchBubble(
                                 threadMedia = media,
                                 mediaIndex = page,
                                 onDownload = onDownload,
+                                shape = HertzShapes.CardInner,
+                                showEdge = false,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             MessageType.VIDEO -> VideoBubble(
@@ -239,6 +241,8 @@ private fun BatchBubble(
                                 threadMedia = media,
                                 mediaIndex = page,
                                 onDownload = onDownload,
+                                shape = HertzShapes.CardInner,
+                                showEdge = false,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             else -> Unit
@@ -279,31 +283,23 @@ internal fun privateDeliveryState(items: List<MessageEntity>): DeliveryState = w
     else -> DeliveryState.SENT
 }
 
+internal fun deliveryIndicatorVisible(state: DeliveryState): Boolean =
+    state == DeliveryState.PENDING || state == DeliveryState.SENDING
+
 @Composable
 private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, animatePending: Boolean) {
     if (!fromMe) return
-    // DELIVERED and legacy READ rows intentionally look identical to SENT.
-    // No double tick, read color or seen/unseen distinction leaves this device.
     val state = privateDeliveryState(items)
-    val modifier = Modifier.padding(top = HertzDimensions.Grid, bottom = HertzDimensions.Grid, end = HertzDimensions.GridMedium)
-    when (state) {
-        DeliveryState.PENDING, DeliveryState.SENDING -> AtomSpinner(
-            color = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-            size = HertzDimensions.IconSizeSmall,
-            modifier = modifier,
-            animated = animatePending,
-        )
-        DeliveryState.SENT, DeliveryState.DELIVERED, DeliveryState.READ -> Icon(
-            HertzIcons.Check,
-            contentDescription = stringResource(R.string.message_sent),
-            tint = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
-            modifier = modifier.size(HertzDimensions.IconSizeSmall),
-        )
-        DeliveryState.FAILED -> Icon(
-            HertzIcons.ErrorOutline,
-            contentDescription = stringResource(R.string.message_send_failed),
-            tint = MaterialTheme.colorScheme.error,
-            modifier = modifier.size(HertzDimensions.IconSizeSmall),
-        )
-    }
+    // Privacy and visual calm: no sent, delivered, read or failed glyphs.
+    // Only active work gets an indicator, and every other state consumes no space.
+    if (!deliveryIndicatorVisible(state)) return
+    val description = stringResource(R.string.message_sending)
+    AtomSpinner(
+        color = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
+        size = HertzDimensions.IconSizeSmall,
+        modifier = Modifier
+            .padding(top = HertzDimensions.Grid, bottom = HertzDimensions.Grid, end = HertzDimensions.GridMedium)
+            .semantics { contentDescription = description },
+        animated = animatePending,
+    )
 }

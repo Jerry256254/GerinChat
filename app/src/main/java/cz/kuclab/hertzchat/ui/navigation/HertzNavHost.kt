@@ -120,6 +120,7 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
             ContactsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenChat = { contactId -> navController.navigate(Routes.chat(contactId)) },
+                onOpenGerin = { navController.navigate(Routes.ASSISTANT_CHAT) },
             )
         }
         composable(Routes.SETTINGS) {

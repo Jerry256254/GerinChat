@@ -1,11 +1,13 @@
 package cz.kuclab.hertzchat.ui.common
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
@@ -43,7 +44,7 @@ fun HertzTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
-    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    maxLines: Int = if (singleLine) 1 else 5,
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
 ) {
@@ -51,76 +52,115 @@ fun HertzTextField(
     val fieldInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val contentColor = HertzGlass.contentOnGlass()
     val secondaryColor = if (isError) scheme.error else scheme.onSurfaceVariant
+    val disabledAlpha = if (enabled) 1f else 0.38f
+    val fieldHorizontalPadding = if (singleLine) HertzDimensions.GridXXLarge else HertzDimensions.CardPadding
+
     Column(modifier = modifier) {
+        if (label != null) {
+            // The label lives outside the clipped glass body. It cannot enter the
+            // corner arcs and a labeled single-line field stays one 48dp row tall.
+            Box(
+                modifier = Modifier.padding(
+                    start = HertzDimensions.GridLarge,
+                    end = HertzDimensions.GridLarge,
+                    bottom = HertzDimensions.Grid,
+                ),
+            ) {
+                FieldTextStyle(
+                    MaterialTheme.typography.labelSmall,
+                    secondaryColor.copy(alpha = disabledAlpha),
+                    label,
+                )
+            }
+        }
         GlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            shape = if (singleLine && label == null) HertzShapes.Pill else HertzShapes.InputSheet,
+            shape = if (singleLine) HertzShapes.Pill else HertzShapes.InputSheet,
             fill = if (isError) scheme.errorContainer.copy(alpha = 0.45f) else HertzGlass.fill(),
             shadowElevation = HertzDimensions.NoElevation,
             interactionSource = fieldInteractionSource,
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (label != null) {
-                    Box(modifier = Modifier.padding(start = HertzDimensions.CardPadding, end = HertzDimensions.CardPadding, top = HertzDimensions.GridMedium)) {
-                        FieldTextStyle(MaterialTheme.typography.labelSmall, secondaryColor, label)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = HertzDimensions.ControlHeight)
+                    .padding(
+                        start = fieldHorizontalPadding,
+                        end = fieldHorizontalPadding,
+                        top = HertzDimensions.GridMedium,
+                        bottom = HertzDimensions.GridMedium,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leadingIcon != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = HertzDimensions.GridMedium)
+                            .size(HertzDimensions.IconSize),
+                    ) {
+                        FieldTextStyle(
+                            MaterialTheme.typography.bodyLarge,
+                            secondaryColor.copy(alpha = disabledAlpha),
+                            leadingIcon,
+                        )
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = HertzDimensions.ControlHeight)
-                        .padding(
-                            start = HertzDimensions.CardPadding,
-                            end = HertzDimensions.CardPadding,
-                            top = if (label != null) HertzDimensions.Grid else HertzDimensions.RowSpacing,
-                            bottom = if (label != null) HertzDimensions.RowSpacing else HertzDimensions.RowSpacing,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (leadingIcon != null) {
-                        Box(modifier = Modifier.padding(end = HertzDimensions.GridMedium)) {
-                            FieldTextStyle(MaterialTheme.typography.bodyLarge, secondaryColor, leadingIcon)
-                        }
-                    }
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        modifier = Modifier.weight(1f),
-                        enabled = enabled,
-                        readOnly = readOnly,
-                        textStyle = textStyle.copy(color = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)),
-                        cursorBrush = SolidColor(if (isError) scheme.error else scheme.primary),
-                        visualTransformation = visualTransformation,
-                        keyboardOptions = keyboardOptions,
-                        keyboardActions = keyboardActions,
-                        singleLine = singleLine,
-                        maxLines = maxLines,
-                        minLines = minLines,
-                        interactionSource = fieldInteractionSource,
-                        decorationBox = { innerTextField ->
-                            Box {
-                                if (value.isEmpty() && placeholder != null) {
-                                    FieldTextStyle(
-                                        textStyle,
-                                        contentColor.copy(alpha = if (enabled) 0.55f else 0.38f),
-                                        placeholder,
-                                    )
-                                }
-                                innerTextField()
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.weight(1f),
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    textStyle = textStyle.copy(color = contentColor.copy(alpha = disabledAlpha)),
+                    cursorBrush = SolidColor(if (isError) scheme.error else scheme.primary),
+                    visualTransformation = visualTransformation,
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    singleLine = singleLine,
+                    maxLines = maxLines,
+                    minLines = minLines,
+                    interactionSource = fieldInteractionSource,
+                    decorationBox = { innerTextField ->
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (value.isEmpty() && placeholder != null) {
+                                FieldTextStyle(
+                                    textStyle,
+                                    contentColor.copy(alpha = if (enabled) 0.55f else 0.38f),
+                                    placeholder,
+                                )
                             }
-                        },
-                    )
-                    if (trailingIcon != null) {
-                        Box(modifier = Modifier.padding(start = HertzDimensions.GridMedium)) {
-                            FieldTextStyle(MaterialTheme.typography.bodyLarge, secondaryColor, trailingIcon)
+                            innerTextField()
                         }
+                    },
+                )
+                if (trailingIcon != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = HertzDimensions.GridMedium)
+                            .size(HertzDimensions.IconSize),
+                    ) {
+                        FieldTextStyle(
+                            MaterialTheme.typography.bodyLarge,
+                            secondaryColor.copy(alpha = disabledAlpha),
+                            trailingIcon,
+                        )
                     }
                 }
             }
         }
         if (supportingText != null) {
-            Box(modifier = Modifier.padding(start = HertzDimensions.CardPadding, end = HertzDimensions.CardPadding, top = HertzDimensions.Grid)) {
-                FieldTextStyle(MaterialTheme.typography.labelSmall, secondaryColor, supportingText)
+            Box(
+                modifier = Modifier.padding(
+                    start = HertzDimensions.CardPadding,
+                    end = HertzDimensions.CardPadding,
+                    top = HertzDimensions.Grid,
+                ),
+            ) {
+                FieldTextStyle(
+                    MaterialTheme.typography.labelSmall,
+                    secondaryColor.copy(alpha = disabledAlpha),
+                    supportingText,
+                )
             }
         }
     }

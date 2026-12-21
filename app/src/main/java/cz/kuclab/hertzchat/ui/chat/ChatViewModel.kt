@@ -22,6 +22,7 @@ import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.media.MediaStorage
 import cz.kuclab.hertzchat.network.p2p.I2pState
 import cz.kuclab.hertzchat.p2p.ActiveChatTracker
+import cz.kuclab.hertzchat.ui.chatlist.isGerinContactId
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -107,6 +109,8 @@ class ChatViewModel @Inject constructor(
     /** The add-friend QR payload for this contact (HertzId JSON, the same shape the scanner parses) - ours when this is the self chat. */
     private val _contactQrText = MutableStateFlow<String?>(null)
     val contactQrText: StateFlow<String?> = _contactQrText
+    private val _contactQrLoading = MutableStateFlow(true)
+    val contactQrLoading: StateFlow<Boolean> = _contactQrLoading
     private val qrJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     private val _imageJpegQuality = MutableStateFlow(70)
@@ -146,13 +150,30 @@ class ChatViewModel @Inject constructor(
                             ),
                         )
                     }
+                    // The first database emission resolves loading; null after it
+                    // is a steady missing-contact state, not an infinite spinner.
+                    _contactQrLoading.value = false
                 }
             }
         }
         if (isSelf) {
             viewModelScope.launch {
-                p2pChatService.i2pDestination.collect { address ->
-                    _contactQrText.value = address?.let { p2pChatService.myHertzId()?.let { id -> qrJson.encodeToString(cz.kuclab.hertzchat.network.p2p.HertzId.serializer(), id) } }
+                combine(
+                    p2pChatService.i2pDestination,
+                    p2pChatService.i2pState,
+                ) { address, state -> address to state }.collect { (address, state) ->
+                    val hasDestination = !address.isNullOrBlank()
+                    _contactQrText.value = if (hasDestination) {
+                        p2pChatService.myHertzId()?.let { id ->
+                            qrJson.encodeToString(cz.kuclab.hertzchat.network.p2p.HertzId.serializer(), id)
+                        }
+                    } else {
+                        null
+                    }
+                    // Only pre-connection states are real work. STOPPED, or
+                    // CONNECTED without a destination, is a static unavailable state.
+                    _contactQrLoading.value = !hasDestination &&
+                        (state == I2pState.NOT_STARTED || state == I2pState.STARTING)
                 }
             }
         }
@@ -346,6 +367,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun blockContact() {
+        if (isGerinContactId(contactId)) return
         viewModelScope.launch { contactDao.setBlocked(contactId, true) }
     }
 

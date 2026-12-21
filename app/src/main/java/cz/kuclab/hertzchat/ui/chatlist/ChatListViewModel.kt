@@ -19,13 +19,14 @@ import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class ChatListItemKind { CONTACT, GROUP }
+enum class ChatListItemKind { CONTACT, GROUP, GERIN }
 
 data class ChatListItem(
     val contactId: String,
@@ -78,12 +79,32 @@ class ChatListViewModel @Inject constructor(
         p2pChatService.respondFriendRequest(request, accept)
     }
 
+    // The permanent Gerin row has no database row of its own, so its manual
+    // pin/move state lives in private SharedPreferences and is mirrored into a
+    // state flow to take part in the same sorted items flow as real threads.
+    private val gerinPrefs = context.getSharedPreferences(GERIN_PREFS_NAME, Context.MODE_PRIVATE)
+    private val gerinPinState = MutableStateFlow(readGerinPinState())
+
+    private fun readGerinPinState() = GerinPinState(
+        pinned = gerinPrefs.getBoolean(GERIN_PREF_PINNED, false),
+        pinOrder = gerinPrefs.getInt(GERIN_PREF_PIN_ORDER, 0),
+    )
+
+    private fun persistGerinPinState(state: GerinPinState) {
+        gerinPrefs.edit()
+            .putBoolean(GERIN_PREF_PINNED, state.pinned)
+            .putInt(GERIN_PREF_PIN_ORDER, state.pinOrder)
+            .apply()
+        gerinPinState.value = state
+    }
+
     val items = combine(
         contactDao.observeContacts(),
         groupDao.observeGroups(),
         messageDao.observeRecent(),
         readStateDao.observeAll(),
-    ) { contacts, groups, recent, readStates ->
+        gerinPinState,
+    ) { contacts, groups, recent, readStates, gerinPin ->
         val labels = currentPreviewLabels()
         val seenByThread = readStates.associate { it.threadId to it.lastSeenAt }
         val unreadByThread = recent
@@ -130,11 +151,21 @@ class ChatListViewModel @Inject constructor(
             )
         }
 
+        // The permanent Gerin row joins the same sorted flow. It carries no
+        // message timestamp, so unpinned it sorts with the idle threads - placed
+        // first in the input so the stable sort keeps it above other equally idle
+        // rows, while any thread with actual activity still floats above it.
+        // The floating Gerin button above "Nový chat" stays unchanged.
+        val gerinItem = gerinChatListItem(
+            nickname = context.getString(R.string.settings_section_assistant),
+            subtitle = context.getString(R.string.gerin_contact_subtitle),
+            pinState = gerinPin,
+        )
+
         // Pinned first (in hand-set order), then most-recently-active (incoming or
         // outgoing alike) - a new message always floats its thread to the top,
         // just under pinned rows.
-        // (Gerin lives in its own button above "Nový chat", not as a row.)
-        sortChatListItems(contactItems + groupItems)
+        sortChatListItems(listOf(gerinItem) + contactItems + groupItems)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
@@ -163,19 +194,18 @@ class ChatListViewModel @Inject constructor(
             when (item.kind) {
                 ChatListItemKind.GROUP -> groupDao.setPinned(item.contactId, !item.pinned)
                 ChatListItemKind.CONTACT -> contactDao.setPinned(item.contactId, !item.pinned)
+                ChatListItemKind.GERIN -> persistGerinPinState(gerinPinState.value.copy(pinned = !item.pinned))
             }
         }
     }
 
-    /** Swaps a pinned row with the pinned neighbour above/below it; no-op at the section edges. */
+    /** Moves a pinned row and normalizes the whole section to unique consecutive orders. */
     fun movePinned(item: ChatListItem, up: Boolean) {
         viewModelScope.launch {
-            val pinned = items.value.filter { it.pinned }
-            val index = pinned.indexOfFirst { it.contactId == item.contactId && it.kind == item.kind }
-            val neighbour = pinned.getOrNull(if (up) index - 1 else index + 1) ?: return@launch
-            if (index == -1) return@launch
-            setPinOrder(item, neighbour.pinOrder)
-            setPinOrder(neighbour, item.pinOrder)
+            val reordered = reorderPinnedItems(items.value, item, up) ?: return@launch
+            reordered.forEachIndexed { order, pinnedItem ->
+                if (pinnedItem.pinOrder != order) setPinOrder(pinnedItem, order)
+            }
         }
     }
 
@@ -183,10 +213,13 @@ class ChatListViewModel @Inject constructor(
         when (item.kind) {
             ChatListItemKind.GROUP -> groupDao.setPinOrder(item.contactId, order)
             ChatListItemKind.CONTACT -> contactDao.setPinOrder(item.contactId, order)
+            ChatListItemKind.GERIN -> persistGerinPinState(gerinPinState.value.copy(pinOrder = order))
         }
     }
 
     fun block(contactId: String) {
+        // The permanent Gerin contact is not a real thread and can never be blocked.
+        if (isGerinContactId(contactId)) return
         viewModelScope.launch { contactDao.setBlocked(contactId, true) }
     }
 }
@@ -257,6 +290,26 @@ internal fun chatListRowKey(item: ChatListItem): String = "${item.kind.name}:${i
 internal fun sortChatListItems(items: List<ChatListItem>): List<ChatListItem> =
     items.sortedWith(
         compareByDescending<ChatListItem> { it.pinned }
-            .thenBy { it.pinOrder }
+            // pinOrder belongs only to the pinned partition. Stale orders on
+            // unpinned rows must never override message recency.
+            .thenBy { if (it.pinned) it.pinOrder else 0 }
             .thenByDescending { it.lastMessageAt ?: 0L },
     )
+
+/** Returns the pinned section after one move, or null at an edge/missing row. */
+internal fun reorderPinnedItems(
+    items: List<ChatListItem>,
+    target: ChatListItem,
+    up: Boolean,
+): List<ChatListItem>? {
+    val pinned = items.filter { it.pinned }
+    val index = pinned.indexOfFirst {
+        it.contactId == target.contactId && it.kind == target.kind
+    }
+    if (index == -1) return null
+    val destination = if (up) index - 1 else index + 1
+    if (destination !in pinned.indices) return null
+    return pinned.toMutableList().apply {
+        add(destination, removeAt(index))
+    }
+}

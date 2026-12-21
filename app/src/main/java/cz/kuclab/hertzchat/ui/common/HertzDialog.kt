@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -131,6 +132,7 @@ fun HertzModalBottomSheet(
             shape = HertzShapes.Dialog,
             containerColor = HertzGlass.dialogFill(),
             contentColor = HertzGlass.contentOnGlass(),
+            scrimColor = Color.Transparent,
             dragHandle = {
                 Box(
                     modifier = Modifier

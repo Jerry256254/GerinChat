@@ -23,7 +23,13 @@ object HertzShapes {
 
     /** Anchored menus and the grown composer island. */
     val Menu = RoundedCornerShape(24.dp)
-    val InputSheet = RoundedCornerShape(28.dp)
+
+    /** Buttons, fields and other controls nested inside cards/dialogs. */
+    val Control = RoundedCornerShape(16.dp)
+    val InputSheet = Control
+
+    /** Direct child of a 16 dp message bubble with an 8 dp inset: 16 - 8 = 8 dp. */
+    val CardInner = RoundedCornerShape(8.dp)
 
     /**
      * Message bubbles use one fixed 16 dp radius at every text length. Short
@@ -113,6 +119,8 @@ object HertzDimensions {
 
     val MenuMinWidth = 208.dp
     val MenuMaxWidth = 320.dp
+    val MenuMaxHeight = 360.dp
+    const val MenuMaxScreenFraction = 0.6f
     val MenuItemMinHeight = 48.dp
     val MenuHorizontalPadding = 16.dp
 
@@ -133,6 +141,9 @@ object HertzDimensions {
     val ComposerFallbackMaxHeight = 156.dp
     val VoiceCompactHeight = 32.dp
     val VoiceWaveHeight = 24.dp
+    val VoiceBarWidth = 3.dp
+    val VoiceBarGap = 3.dp
+    val VoiceBarMinHeight = 4.dp
 }
 
 /** Rounded defaults for any remaining Material container; custom controls use HertzShapes directly. */

@@ -20,8 +20,8 @@ android {
         applicationId = "cz.kuclab.gerinchat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 52
-        versionName = "0.45.0"
+        versionCode = 53
+        versionName = "0.46.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -129,20 +129,10 @@ android {
     }
 }
 
-// AGP can leave unreferenced local ZIP entries in an existing APK when native
-// inputs shrink (notably after llvm-strip). Those stale bytes are still downloaded
-// even though they are absent from the central directory. Every actual package
-// run therefore starts from a fresh generated APK; sources and signing keys are
-// never touched.
-tasks.matching { it.name == "packageDebug" || it.name == "packageRelease" }.configureEach {
-    val variant = name.removePrefix("package").lowercase()
-    val previousApk = layout.buildDirectory.file("outputs/apk/$variant/app-$variant.apk").get().asFile
-    doFirst {
-        check(!previousApk.exists() || previousApk.delete()) {
-            "Could not remove stale generated APK: ${previousApk.absolutePath}"
-        }
-    }
-}
+// Keep AGP's package tasks and their incremental state intact. Deleting the
+// previous APK in doFirst made incremental packaging emit only changed DEX files
+// and omit the manifest/resources. Publication builds use `clean` instead, then
+// verify the actual ZIP entries and signature before anything is uploaded.
 
 dependencies {
     // Core / Compose

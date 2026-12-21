@@ -4,6 +4,8 @@ import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.MessageType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeliveryPrivacyTest {
@@ -37,5 +39,15 @@ class DeliveryPrivacyTest {
             listOf(message("1", DeliveryState.SENT), message("2", DeliveryState.SENDING)),
         )
         assertEquals(DeliveryState.PENDING, state)
+    }
+
+    @Test
+    fun `only active work has a visible delivery indicator`() {
+        assertTrue(deliveryIndicatorVisible(DeliveryState.PENDING))
+        assertTrue(deliveryIndicatorVisible(DeliveryState.SENDING))
+        assertFalse(deliveryIndicatorVisible(DeliveryState.SENT))
+        assertFalse(deliveryIndicatorVisible(DeliveryState.DELIVERED))
+        assertFalse(deliveryIndicatorVisible(DeliveryState.READ))
+        assertFalse(deliveryIndicatorVisible(DeliveryState.FAILED))
     }
 }

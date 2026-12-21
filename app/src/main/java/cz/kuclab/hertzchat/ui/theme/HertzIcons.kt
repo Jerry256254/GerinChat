@@ -186,6 +186,13 @@ object HertzIcons {
     val ErrorOutline: ImageVector by lazy {
         strokeIcon("HertzErrorOutline", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7v6M12 16v0.01")
     }
+    val Block: ImageVector by lazy {
+        strokeIcon(
+            "HertzBlock",
+            "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18",
+            "M5.64 5.64l12.72 12.72",
+        )
+    }
     val ScrollUp: ImageVector by lazy { strokeIcon("HertzScrollUp", "M18 15l-6-6-6 6") }
     val ChevronLeft: ImageVector by lazy {
         strokeIcon("HertzChevronLeft", "M15 18l-6-6 6-6", autoMirror = true)

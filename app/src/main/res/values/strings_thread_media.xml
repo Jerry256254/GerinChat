@@ -14,6 +14,7 @@
     <string name="chat_copy_gerin_id">Zkopírovat Gerin ID</string>
     <string name="chat_qr_code_description">QR kód kontaktu</string>
     <string name="chat_qr_scan_hint">Naskenuj pro přidání kontaktu</string>
+    <string name="qr_unavailable">QR kód není dostupný</string>
     <string name="chat_block_contact">Blokovat kontakt</string>
     <string name="chat_message_queued">Zpráva se odešle po připojení k I2P</string>
     <string name="chat_show_full_message">Zobrazit celou zprávu</string>

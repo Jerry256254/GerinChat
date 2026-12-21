@@ -91,6 +91,7 @@
     <string name="common_scroll_down">Desplazarse hacia abajo</string>
     <string name="profile_title">Perfil</string>
     <string name="message_sent">Enviado</string>
+    <string name="message_sending">Enviando…</string>
     <string name="message_send_failed">Error al enviar</string>
     <string name="chat_search_close">Cerrar búsqueda</string>
     <string name="chat_search_placeholder">Buscar en la conversación…</string>

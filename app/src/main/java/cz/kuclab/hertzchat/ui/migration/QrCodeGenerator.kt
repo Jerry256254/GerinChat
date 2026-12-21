@@ -37,17 +37,30 @@ fun generateQrBitmap(content: String, sizePx: Int = 800): Bitmap {
     }
 }
 
-/** Generates a QR off main and returns null while loading, for null input, or on invalid payloads. */
+data class QrBitmapResult(
+    val bitmap: Bitmap?,
+    val loading: Boolean,
+)
+
+/** Generates off main and distinguishes actual work from a steady unavailable result. */
 @Composable
-fun rememberQrBitmap(content: String?, sizePx: Int = 800): Bitmap? {
-    val state = produceState<Bitmap?>(null, content, sizePx) {
-        value = if (content == null) {
+fun rememberQrBitmapState(content: String?, sizePx: Int = 800): QrBitmapResult {
+    val state = produceState(QrBitmapResult(null, content != null), content, sizePx) {
+        // A new payload must not keep showing the previous QR or an old failure.
+        value = QrBitmapResult(null, content != null)
+        val bitmap = if (content == null) {
             null
         } else {
             withContext(Dispatchers.IO) {
                 runCatching { generateQrBitmap(content, sizePx) }.getOrNull()
             }
         }
+        value = QrBitmapResult(bitmap, false)
     }
     return state.value
 }
+
+/** Compatibility slot for callers that only need the bitmap, if one is ready. */
+@Composable
+fun rememberQrBitmap(content: String?, sizePx: Int = 800): Bitmap? =
+    rememberQrBitmapState(content, sizePx).bitmap

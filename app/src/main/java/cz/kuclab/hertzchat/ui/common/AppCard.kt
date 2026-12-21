@@ -14,7 +14,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzShapes
 fun AppCard(
     modifier: Modifier = Modifier,
     containerColor: Color = HertzGlass.fill(),
-    shadowElevation: Dp = HertzDimensions.NoSpace,
+    shadowElevation: Dp = HertzDimensions.NoElevation,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,

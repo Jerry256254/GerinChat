@@ -62,9 +62,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.ui.chatlist.GERIN_CONTACT_ID
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
+import cz.kuclab.hertzchat.ui.common.GerinContactAvatar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
@@ -91,6 +93,7 @@ import kotlinx.coroutines.delay
 fun ContactsScreen(
     onBack: () -> Unit,
     onOpenChat: (String) -> Unit,
+    onOpenGerin: () -> Unit,
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
     val addError by viewModel.addError.collectAsState()
@@ -107,6 +110,13 @@ fun ContactsScreen(
     val visibleContacts = remember(contacts, contactSearch) {
         if (contactSearch.isBlank()) contacts
         else contacts.filter { it.nickname.contains(contactSearch, ignoreCase = true) }
+    }
+    // The permanent Gerin assistant contact is a UI-only row: it is deliberately
+    // NOT part of ContactsViewModel.contacts, so CreateGroupDialog can never pick
+    // it as a group member. It filters by the same search field as real contacts.
+    val gerinName = stringResource(R.string.settings_section_assistant)
+    val gerinVisible = remember(gerinName, contactSearch) {
+        contactSearch.isBlank() || gerinName.contains(contactSearch, ignoreCase = true)
     }
 
     LaunchedEffect(addSuccess) {
@@ -153,6 +163,7 @@ fun ContactsScreen(
                             value = pastedId,
                             onValueChange = { pastedId = it },
                             label = { Text(stringResource(R.string.contacts_paste_id_label)) },
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
                         )
                         GlassPillButton(
@@ -224,6 +235,42 @@ fun ContactsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
                             )
+                        }
+                    }
+                }
+            }
+
+            // The permanent Gerin row leads the contact list; it opens the Gerin
+            // WebView route, not a chat thread.
+            if (gerinVisible) {
+                item(key = GERIN_CONTACT_ID) {
+                    AppCard(onClick = onOpenGerin) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GerinContactAvatar(
+                                size = HertzDimensions.AvatarSize,
+                                contentDescription = gerinName,
+                            )
+                            Column(modifier = Modifier.padding(start = HertzDimensions.GridLarge).weight(1f)) {
+                                Text(
+                                    gerinName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    stringResource(R.string.gerin_contact_subtitle),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

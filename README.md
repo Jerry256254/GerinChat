@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.45.0**, versionCode **52**.
+Current release metadata: versionName **0.46.0**, versionCode **53**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -56,7 +56,8 @@ QR migration.
   devices, the network, and I2P.
 - **No read receipts** — opening a conversation never notifies the other party.
   Legacy delivered/read database values remain only for wire compatibility and
-  render as the same single check; unread watermarks and badges stay local.
+  are not shown. Only active pending/sending work displays a progress spinner;
+  unread watermarks and badges stay local.
 - **Media gallery** — all photos and videos from a conversation in one place,
   with swipe browsing, pinch/double-tap zoom, video thumbnails and a player, and
   a one-tap download for every attachment.
@@ -120,22 +121,20 @@ QR migration.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
 
-## Version 0.45.0 highlights
+## Version 0.46.0 highlights
 
-- One shared 4 dp spacing grid, 48 dp bar/control geometry and fixed shape
-  tokens across home, chats, profiles, menus, dialogs and sheets.
-- Translucent glass fills with Haze in layouts and Android window blur for
-  popup windows; readable scrim fallbacks remain where external camera, player
-  or WebView surfaces cannot be blurred by Compose.
-- Complete Czech, English, German, Spanish, French, Russian and Ukrainian
-  resources, including legal documents, with reliable Activity recreation after
-  a language change.
-- Voice recording keeps its source file alive until the encrypted send completes
-  and uses the correct M4A mapping. The photo editor has an active crop rectangle,
-  bounded scrolling controls and EXIF-orientation handling.
-- Gerin recreates a lost renderer, rechecks the complete permission set, routes
-  popup windows back to the visible WebView and measures its floating chrome
-  instead of reserving a fixed gap.
+- Neutral transparent glass across menus, dialogs and sheets without dimming the
+  content behind them, plus shared spacing, concentric radii and bounded,
+  scrolling menu layouts.
+- A permanent Gerin contact with the supplied mascot, manual pin/move support,
+  block guards and a Close action that cannot be confused with WebView history.
+- Space-efficient profile and contact-detail rows, generic ID copying and QR
+  states that distinguish actual loading from a static unavailable result.
+- Message status UI is limited to an active sending spinner. Voice messages use
+  bounded discrete waveform bars, and batch media keeps concentric corners.
+- Gerin invalidates stale asynchronous callbacks on disposal and newer
+  navigation. APK packaging no longer deletes files behind AGP's incremental
+  state; publication uses a clean build and verifies the actual artifact.
 
 ## Design
 
@@ -150,15 +149,19 @@ Android versions without real-time blur are retained.
 
 You need JDK 17, Android SDK platform 34 and build-tools 34.0.0, plus the
 side-by-side NDK `26.1.10909125` for `llvm-strip`. The Gradle wrapper is
-included in the repository. Release packaging strips native debug sections and
-starts each actual package run from a fresh APK so stale ZIP entries cannot
-inflate downloads.
+included in the repository. Release packaging strips native debug sections.
+Publication builds start from `clean`, then verify the APK's ZIP entries and
+signature; package tasks never delete the previous APK behind AGP's incremental
+state.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
 The resulting package is in `app/build/outputs/apk/debug/`.
+
+For a signed release candidate, run `./gradlew clean testDebugUnitTest
+assembleRelease`, then verify the APK content and signature before publishing.
 
 For release signing, the keystore password is no longer stored in the
 repository. Set `HERTZ_KEYSTORE_PASSWORD` as an environment variable or Gradle

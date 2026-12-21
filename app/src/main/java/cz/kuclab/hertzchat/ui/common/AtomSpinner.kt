@@ -23,8 +23,8 @@ private const val DEFAULT_ATOM_DURATION_MS = 1400
 
 /**
  * The "atom" pending spinner: three elliptical rings tumbling inside a thin
- * circle around a nucleus dot. It spins exactly while the message state says
- * PENDING or SENT. Reduced motion keeps the same readable static mark.
+ * circle around a nucleus dot. It is shown only for PENDING or SENDING work.
+ * Reduced motion keeps the same readable static mark.
  */
 @Composable
 fun AtomSpinner(

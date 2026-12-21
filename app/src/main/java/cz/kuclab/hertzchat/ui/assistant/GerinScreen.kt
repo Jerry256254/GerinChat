@@ -109,12 +109,14 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            controller.invalidatePendingCallbacks()
             controller.cancelPendingRequests()
             controller.pause()
         }
     }
 
     val navigateBack = {
+        controller.invalidatePendingCallbacks()
         if (webView.canGoBack()) webView.goBack() else onBack()
     }
     BackHandler(onBack = navigateBack)
@@ -175,7 +177,9 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
             }
             ExternalChromeBar(
                 title = "Gerin",
-                onBack = navigateBack,
+                onBack = onBack,
+                backContentDescription = stringResource(R.string.common_close),
+                backIcon = HertzIcons.Close,
                 actions = {
                     Box {
                         GlassCircleButton(
