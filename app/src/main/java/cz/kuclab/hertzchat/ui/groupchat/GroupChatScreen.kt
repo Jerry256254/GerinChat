@@ -126,6 +126,10 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     val density = LocalDensity.current
     val dialogListMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.3f).dp
     val voiceRecorder = remember { VoiceRecorder(context) }
+    DisposableEffect(viewModel, groupId) {
+        viewModel.setThreadVisible(true)
+        onDispose { viewModel.setThreadVisible(false) }
+    }
     DisposableEffect(voiceRecorder) {
         onDispose {
             voiceRecorder.cancel()

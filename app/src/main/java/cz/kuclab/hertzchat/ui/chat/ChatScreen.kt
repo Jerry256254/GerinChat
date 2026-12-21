@@ -121,6 +121,10 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     var recordLevel by remember { mutableFloatStateOf(0f) }
     var pendingVoice by remember { mutableStateOf<Pair<File, Long>?>(null) }
     val voiceRecorder = remember { VoiceRecorder(context) }
+    DisposableEffect(viewModel, contactId) {
+        viewModel.setThreadVisible(true)
+        onDispose { viewModel.setThreadVisible(false) }
+    }
     DisposableEffect(voiceRecorder) {
         onDispose {
             voiceRecorder.cancel()
@@ -562,7 +566,10 @@ private fun ContactDetailsSheet(
                 GlassCircleButton(
                     icon = HertzIcons.Copy,
                     contentDescription = stringResource(R.string.profile_copy_id),
-                    onClick = { clipboard.setText(AnnotatedString(hertzId)) },
+                    onClick = {
+                        qrText?.let { clipboard.setText(AnnotatedString(it)) }
+                    },
+                    enabled = qrText != null,
                     visualSize = HertzDimensions.ControlVisualSize,
                     iconSize = HertzDimensions.ControlIconSize,
                 )

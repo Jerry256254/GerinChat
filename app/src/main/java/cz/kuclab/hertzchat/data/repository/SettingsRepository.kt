@@ -11,6 +11,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.settingsDataStore by preferencesDataStore(name = "hertzchat_settings")
 
@@ -40,6 +42,8 @@ data class AppSettings(
 @Singleton
 class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
 
+    private val pushTopicMutex = Mutex()
+
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
             discoverable = prefs[KEY_DISCOVERABLE] ?: true,
@@ -60,11 +64,11 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setPushWakeEnabled(value: Boolean) = context.settingsDataStore.edit { it[KEY_PUSH_WAKE_ENABLED] = value }
 
     /** Random inbound ntfy topic, generated once and shared with contacts over P2P. */
-    suspend fun pushTopic(): String {
-        context.settingsDataStore.data.map { it[KEY_PUSH_TOPIC] }.firstOrNull()?.let { return it }
+    suspend fun pushTopic(): String = pushTopicMutex.withLock {
+        context.settingsDataStore.data.map { it[KEY_PUSH_TOPIC] }.firstOrNull()?.let { return@withLock it }
         val fresh = cz.kuclab.hertzchat.p2p.NtfyPing.newTopic()
         context.settingsDataStore.edit { it[KEY_PUSH_TOPIC] = fresh }
-        return context.settingsDataStore.data.map { it[KEY_PUSH_TOPIC] }.firstOrNull() ?: fresh
+        context.settingsDataStore.data.map { it[KEY_PUSH_TOPIC] }.firstOrNull() ?: fresh
     }
 
     suspend fun pushLastSeenId(): String? = context.settingsDataStore.data.map { it[KEY_PUSH_LAST_SEEN_ID] }.firstOrNull()

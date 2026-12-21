@@ -9,6 +9,7 @@ import cz.kuclab.hertzchat.crypto.IdentityStatus
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.locale.LANGUAGE_SYSTEM
 import cz.kuclab.hertzchat.locale.LocalePrefs
+import cz.kuclab.hertzchat.p2p.P2pServiceStarter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -31,6 +32,7 @@ data class OnboardingState(
 class OnboardingViewModel @Inject constructor(
     private val identityKeyManager: IdentityKeyManager,
     private val settingsRepository: SettingsRepository,
+    private val p2pServiceStarter: P2pServiceStarter,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -68,6 +70,9 @@ class OnboardingViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     identityKeyManager.createIdentityAndPreKeys(_state.value.nickname)
                 }
+                // Fresh onboarding happens after MainActivity's first onResume.
+                // Start now instead of waiting for the user to background/reopen the app.
+                p2pServiceStarter.startIfReady()
                 _state.value = _state.value.copy(creating = false, identityStatus = IdentityStatus.READY)
             } catch (error: Exception) {
                 val status = withContext(Dispatchers.IO) { identityKeyManager.identityStatus() }

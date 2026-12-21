@@ -67,9 +67,6 @@ class ChatViewModel @Inject constructor(
     private val draftSaver = DebouncedDraftSaver(draftStore, contactId, viewModelScope)
 
     init {
-        // Suppresses the notification MessageNotifier would otherwise fire for a message
-        // arriving in the exact thread already open on screen.
-        activeChatTracker.activeThreadId.value = contactId
         // The peer dials while the user reads/types - the first send then finds
         // a live connection instead of paying the multi-second I2P dial.
         p2pChatService.warmConnection(contactId)
@@ -83,8 +80,13 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** Composition owns visibility so forward navigation cannot leave a hidden thread marked open. */
+    fun setThreadVisible(visible: Boolean) {
+        if (visible) activeChatTracker.setActiveThread(contactId)
+        else activeChatTracker.clearActiveThread(contactId)
+    }
+
     override fun onCleared() {
-        if (activeChatTracker.activeThreadId.value == contactId) activeChatTracker.activeThreadId.value = null
         draftSaver.flush(_draft.value)
         super.onCleared()
     }

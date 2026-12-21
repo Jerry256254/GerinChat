@@ -2,9 +2,9 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.44.0"
-version_code: 51
-last_updated: 2026-12-20
+version_name: "0.46.5"
+version_code: 58
+last_updated: 2026-12-21
 license: MIT
 category: Communication
 short_description: >-
@@ -44,6 +44,12 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.5"
+    date: 2026-12-21
+    notes:
+      - "Starts P2P immediately after fresh onboarding and shares an exception-safe identity/reachability gate across app, boot, and retry startup paths."
+      - "Copies the complete Gerin ID JSON, keeps unavailable copy actions disabled, and prevents null or stale profile QR payloads."
+      - "Moves nickname persistence off the main thread, serializes push-topic creation, and tracks visible chats from Compose instead of ViewModel lifetime."
   - version: "0.44.0"
     date: 2026-12-20
     notes:
@@ -336,7 +342,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.44.0** (versionCode **51**)
+- Version: **0.46.5** (versionCode **58**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

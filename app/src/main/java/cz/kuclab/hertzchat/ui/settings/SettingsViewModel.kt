@@ -1,18 +1,15 @@
 package cz.kuclab.hertzchat.ui.settings
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.BuildConfig
 import cz.kuclab.hertzchat.R
-import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.AppSettings
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.locale.LocalePrefs
 import cz.kuclab.hertzchat.media.MediaStorage
-import cz.kuclab.hertzchat.p2p.P2pForegroundService
+import cz.kuclab.hertzchat.p2p.P2pServiceStarter
 import cz.kuclab.hertzchat.update.UpdateChecker
 import cz.kuclab.hertzchat.update.UpdateInstaller
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,8 +36,8 @@ sealed interface UpdateCheckState {
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val identityKeyManager: IdentityKeyManager,
     private val settingsRepository: SettingsRepository,
+    private val p2pServiceStarter: P2pServiceStarter,
     private val mediaStorage: MediaStorage,
     private val updateChecker: UpdateChecker,
     @ApplicationContext private val context: Context,
@@ -64,18 +61,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setDiscoverable(value: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (value && !identityKeyManager.hasIdentity) return@launch
             // Persist first: starting the service before DataStore emits the new value
             // lets its settings collector read the old value and immediately stop it.
             settingsRepository.setDiscoverable(value)
-            if (value) {
-                val intent = Intent(context, P2pForegroundService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
-            }
+            if (value) p2pServiceStarter.startIfReady()
         }
     }
 

@@ -82,7 +82,6 @@ class GroupChatViewModel @Inject constructor(
     val pending: StateFlow<List<PendingAttachment>> = _pending
 
     init {
-        activeChatTracker.activeThreadId.value = groupId
         // Members dial while the user reads/types - the first send fans out over
         // live connections instead of paying a dial per member.
         p2pChatService.warmGroup(groupId)
@@ -95,8 +94,13 @@ class GroupChatViewModel @Inject constructor(
         }
     }
 
+    /** Composition owns visibility so forward navigation cannot leave a hidden thread marked open. */
+    fun setThreadVisible(visible: Boolean) {
+        if (visible) activeChatTracker.setActiveThread(groupId)
+        else activeChatTracker.clearActiveThread(groupId)
+    }
+
     override fun onCleared() {
-        if (activeChatTracker.activeThreadId.value == groupId) activeChatTracker.activeThreadId.value = null
         draftSaver.flush(_draft.value)
         super.onCleared()
     }

@@ -21,4 +21,13 @@ class ActiveChatTracker @Inject constructor() {
     val appInForeground = MutableStateFlow(false)
 
     fun isThreadVisible(threadId: String): Boolean = appInForeground.value && activeThreadId.value == threadId
+
+    fun setActiveThread(threadId: String) {
+        activeThreadId.value = threadId
+    }
+
+    /** A late dispose of an old screen must not clear a newer thread. */
+    fun clearActiveThread(threadId: String) {
+        if (activeThreadId.value == threadId) activeThreadId.value = null
+    }
 }

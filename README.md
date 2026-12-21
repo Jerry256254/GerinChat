@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.4**, versionCode **57**.
+Current release metadata: versionName **0.46.5**, versionCode **58**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,17 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.5 highlights
+
+- Fresh onboarding starts the P2P service immediately, and every startup path
+  shares the same identity/reachability gate with exception-safe service starts.
+- Copy ID now places the complete Gerin ID JSON on the clipboard; unavailable
+  IDs stay disabled instead of copying a partial or literal `null` payload.
+- Profile QR payloads refresh after a committed nickname change, nickname writes
+  run off the main thread, and push-topic creation is serialized.
+- Open-thread notification tracking follows Compose visibility, so navigating
+  to a file or another screen cannot leave the previous thread marked visible.
 
 ## Version 0.46.4 highlights
 

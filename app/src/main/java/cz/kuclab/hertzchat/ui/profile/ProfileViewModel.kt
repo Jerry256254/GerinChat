@@ -1,22 +1,31 @@
 package cz.kuclab.hertzchat.ui.profile
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.media.MediaStorage
+import cz.kuclab.hertzchat.network.p2p.HertzId
 import cz.kuclab.hertzchat.network.p2p.I2pState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+
+private val profileQrJson = Json { ignoreUnknownKeys = true }
+
+internal fun encodeProfileQrText(destination: String?, hertzId: HertzId?): String? {
+    if (destination.isNullOrBlank() || hertzId == null) return null
+    return profileQrJson.encodeToString(HertzId.serializer(), hertzId)
+}
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
@@ -42,16 +51,18 @@ class ProfileViewModel @Inject constructor(
     private val _committedNickname = MutableStateFlow(identityKeyManager.nickname)
     val committedNickname: StateFlow<String> = _committedNickname
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     val i2pError = p2pChatService.i2pError.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun retryI2p() = p2pChatService.retryI2p()
 
     /** Null until I2P has opened our destination - the QR/ID isn't shareable before that. */
-    val myHertzIdQrText: StateFlow<String?> = p2pChatService.i2pDestination
-        .map { it?.let { json.encodeToString(p2pChatService.myHertzId()) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val myHertzIdQrText: StateFlow<String?> = combine(
+        p2pChatService.i2pDestination,
+        _committedNickname,
+    ) { destination, _ ->
+        // Re-read after a committed nickname change; never serialize a null ID as "null".
+        encodeProfileQrText(destination, p2pChatService.myHertzId())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** True only while the router can still produce the first destination. */
     val myHertzIdQrLoading: StateFlow<Boolean> = combine(
@@ -67,13 +78,32 @@ class ProfileViewModel @Inject constructor(
         _nickname.value = value
     }
 
+    private var nicknameSaveInFlight = false
+
     /** Commits the draft locally and pushes it to every contact in one sync. */
     fun saveNickname() {
         val value = _nickname.value.trim()
-        if (value.isEmpty() || value == _committedNickname.value) return
-        p2pChatService.updateMyNickname(value)
-        _nickname.value = value
-        _committedNickname.value = value
+        if (value.isEmpty() || value == _committedNickname.value || nicknameSaveInFlight) return
+        nicknameSaveInFlight = true
+        viewModelScope.launch {
+            try {
+                p2pChatService.updateMyNickname(value)
+                _committedNickname.value = value
+                // Do not overwrite a newer draft typed while the IO write was running.
+                if (_nickname.value.trim() == value) _nickname.value = value
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Keep the draft so the user can retry instead of losing their input.
+                Log.w(TAG, "Nickname save failed", error)
+            } finally {
+                nicknameSaveInFlight = false
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "ProfileViewModel"
     }
 
     fun onAvatarPicked(jpegBytes: ByteArray) {

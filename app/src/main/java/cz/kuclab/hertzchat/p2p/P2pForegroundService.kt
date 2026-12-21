@@ -45,6 +45,11 @@ class P2pForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // startForegroundService() requires this call even when the identity gate
+        // rejects the start. Calling stopSelf() first can otherwise crash the app
+        // with RemoteServiceException instead of cleanly ignoring a stale start.
+        createChannelIfNeeded()
+        startForeground(NOTIFICATION_ID, buildNotification())
         // Providers are intentional: field-injecting the service/notifier directly would
         // open the DB and protocol store before this identity gate could run.
         if (!identityKeyManager.hasIdentity) {
@@ -53,8 +58,6 @@ class P2pForegroundService : Service() {
         }
         val p2p = p2pChatServiceProvider.get().also { p2pChatService = it }
         val notifier = messageNotifierProvider.get()
-        createChannelIfNeeded()
-        startForeground(NOTIFICATION_ID, buildNotification())
         notifier.start(scope, p2p)
         // React to the reachability toggle live; turning it off also stops I2P.
         scope.launch {

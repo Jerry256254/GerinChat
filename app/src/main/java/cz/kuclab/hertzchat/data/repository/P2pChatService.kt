@@ -1426,14 +1426,12 @@ class P2pChatService @Inject constructor(
     }
 
     /** Commits a new own nickname locally, fixes the self row (which the self chat and list read), and pushes it to every contact. */
-    fun updateMyNickname(value: String) {
+    suspend fun updateMyNickname(value: String): Unit = withContext(Dispatchers.IO) {
         val trimmed = value.trim()
-        if (trimmed.isEmpty() || trimmed == identityKeyManager.nickname) return
+        if (trimmed.isEmpty() || trimmed == identityKeyManager.nickname) return@withContext
         identityKeyManager.nickname = trimmed
-        scope.launch {
-            val myId = identityKeyManager.contactId()
-            contactDao.find(myId)?.let { contactDao.update(it.copy(nickname = trimmed)) }
-        }
+        val myId = identityKeyManager.contactId()
+        contactDao.find(myId)?.let { contactDao.update(it.copy(nickname = trimmed)) }
         broadcastProfile(force = true)
     }
 

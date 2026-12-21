@@ -139,7 +139,8 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                         }
                     }
 
-                    // Row 2: the public contact ID and exactly one copy action.
+                    // Row 2: short public label, but copy shares the full HertzId
+                    // payload with the QR so copy -> paste can actually add the peer.
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
@@ -168,13 +169,16 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                             GlassCircleButton(
                                 icon = HertzIcons.Copy,
                                 contentDescription = stringResource(R.string.profile_copy_id),
-                                onClick = { clipboard.setText(AnnotatedString(viewModel.contactId)) },
+                                onClick = {
+                                    myQrText?.let { clipboard.setText(AnnotatedString(it)) }
+                                },
+                                enabled = myQrText != null,
                                 iconSize = HertzDimensions.IconSize,
                             )
                         }
                     }
 
-                    // Row 3: QR only. It never copies the full JSON HertzId payload.
+                    // Row 3: the same full JSON HertzId payload that Copy ID shares.
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier
