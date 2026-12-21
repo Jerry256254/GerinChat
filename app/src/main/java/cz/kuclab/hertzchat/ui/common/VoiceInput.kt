@@ -55,7 +55,7 @@ fun HoldToRecordButton(
     // clickable lets the inner clickable swallow the press, so holding the mic
     // silently did nothing. The single pointerInput here is the only consumer.
     // The held state is color-only - the button is never scaled or deformed.
-    // The outer box and visible disc share the same 48dp target as attach/send.
+    // The outer 48dp target matches attach/send; the visible disc is 40dp.
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -83,7 +83,7 @@ fun HoldToRecordButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(HertzDimensions.TouchTarget)
+                .size(HertzDimensions.ComposerControlVisualSize)
                 .clip(HertzShapes.Pill)
                 .background(fill)
                 .glassEdge(HertzShapes.Pill),
@@ -94,7 +94,7 @@ fun HoldToRecordButton(
                 HertzIcons.Mic,
                 contentDescription = stringResource(R.string.voice_hold_to_record),
                 tint = iconTint,
-                modifier = Modifier.size(HertzDimensions.IconSize),
+                modifier = Modifier.size(HertzDimensions.ComposerIconSize),
             )
         }
     }
@@ -238,6 +238,9 @@ fun VoicePreviewContent(
                 onDelete()
             },
             contentColor = MaterialTheme.colorScheme.error,
+            visualSize = HertzDimensions.ComposerControlVisualSize,
+            iconSize = HertzDimensions.ComposerIconSize,
+            showFocusRing = false,
         )
         GlassCircleButton(
             icon = if (isPlaying) HertzIcons.Pause else HertzIcons.Play,
@@ -246,6 +249,9 @@ fun VoicePreviewContent(
             ),
             onClick = { toggle() },
             contentColor = MaterialTheme.colorScheme.primary,
+            visualSize = HertzDimensions.ComposerControlVisualSize,
+            iconSize = HertzDimensions.ComposerIconSize,
+            showFocusRing = false,
         )
         GlassSlider(
             value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),

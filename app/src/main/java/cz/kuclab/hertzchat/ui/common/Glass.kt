@@ -284,6 +284,10 @@ fun GlassCircleButton(
     iconSize: Dp = HertzDimensions.IconSize,
     contentColor: Color? = null,
     enabled: Boolean = true,
+    /** Smaller visual disc inside the unchanged [size] touch target; null draws a full-size disc. */
+    visualSize: Dp? = null,
+    /** False keeps a static hairline for controls whose focus must not recolor the surface. */
+    showFocusRing: Boolean = true,
 ) {
     val blurred = hazeState != null && !accent && !danger && !onScrim
     val fill = when {
@@ -311,20 +315,32 @@ fun GlassCircleButton(
     val scrim = MaterialTheme.colorScheme.scrim
     val pressColor = HertzGlass.contentOnGlass()
     val effectiveIconTint = if (enabled) iconTint else iconTint.copy(alpha = 0.38f)
+    val discSize = visualSize ?: size
+    val edge = if (showFocusRing) {
+        Modifier.glassEdge(HertzShapes.Pill, interactionSource)
+    } else {
+        Modifier.border(HertzDimensions.Hairline, HertzGlass.stroke(), HertzShapes.Pill)
+    }
     Box(
         modifier = modifier
             .size(size)
-            .shadow(shadowElevation, HertzShapes.Pill, clip = false, ambientColor = scrim.copy(alpha = 0.30f), spotColor = scrim.copy(alpha = 0.40f))
-            .clip(HertzShapes.Pill)
-            .background(underlay)
-            .then(hazeMod)
-            .glassClickable(interactionSource, onClick, enabled = enabled)
-            .glassEdge(HertzShapes.Pill, interactionSource),
+            .glassClickable(interactionSource, onClick, enabled = enabled),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = effectiveIconTint, modifier = Modifier.size(iconSize))
-        if (press > 0f) {
-            Box(Modifier.matchParentSize().background(pressColor.copy(alpha = 0.10f * press), HertzShapes.Pill))
+        Box(
+            modifier = Modifier
+                .size(discSize)
+                .shadow(shadowElevation, HertzShapes.Pill, clip = false, ambientColor = scrim.copy(alpha = 0.30f), spotColor = scrim.copy(alpha = 0.40f))
+                .clip(HertzShapes.Pill)
+                .background(underlay)
+                .then(hazeMod)
+                .then(edge),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = contentDescription, tint = effectiveIconTint, modifier = Modifier.size(iconSize))
+            if (press > 0f) {
+                Box(Modifier.matchParentSize().background(pressColor.copy(alpha = 0.10f * press), HertzShapes.Pill))
+            }
         }
     }
 }

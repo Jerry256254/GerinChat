@@ -139,6 +139,9 @@ object HertzDimensions {
     val ComposerFallbackHeight = 72.dp
     val ComposerAttachmentsFallback = 84.dp
     val ComposerFallbackMaxHeight = 156.dp
+    val ComposerBarHeight = 56.dp
+    val ComposerControlVisualSize = 40.dp
+    val ComposerIconSize = 20.dp
     val VoiceCompactHeight = 32.dp
     val VoiceWaveHeight = 24.dp
     val VoiceBarWidth = 3.dp

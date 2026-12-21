@@ -317,6 +317,9 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                             contentDescription = stringResource(R.string.chat_attach),
                             onClick = { attachMenuOpen = true },
                             size = HertzDimensions.TouchTarget,
+                            visualSize = HertzDimensions.ComposerControlVisualSize,
+                            iconSize = HertzDimensions.ComposerIconSize,
+                            showFocusRing = false,
                         )
                         AttachmentMenu(
                             expanded = attachMenuOpen,

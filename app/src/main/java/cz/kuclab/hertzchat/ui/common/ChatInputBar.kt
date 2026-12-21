@@ -9,8 +9,8 @@ import cz.kuclab.hertzchat.ui.theme.HertzIcons
 
 /**
  * The circular send button inside the input pill: the same frosted glass as
- * the mic and attach circles (not a blue dot), with the rocket glyph. Same
- * 48dp touch target everywhere, so the three controls line up exactly.
+ * the mic and attach circles (not a blue dot), with the rocket glyph. The same
+ * 48dp touch target and 40dp visual disc keep all three composer controls aligned.
  */
 @Composable
 fun ChatInputSendButton(
@@ -23,6 +23,9 @@ fun ChatInputSendButton(
         contentDescription = contentDescription ?: stringResource(R.string.common_send),
         onClick = onClick,
         size = HertzDimensions.TouchTarget,
+        visualSize = HertzDimensions.ComposerControlVisualSize,
+        iconSize = HertzDimensions.ComposerIconSize,
+        showFocusRing = false,
         modifier = modifier,
     )
 }

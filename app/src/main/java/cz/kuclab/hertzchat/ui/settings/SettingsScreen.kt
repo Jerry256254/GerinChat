@@ -7,16 +7,20 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
@@ -160,7 +164,7 @@ fun SettingsScreen(
             item {
                 SettingsCard {
                     MediaQualityRow(current = settings.mediaQuality, onChange = viewModel::setMediaQuality)
-                    GlassDivider()
+                    GlassDivider(modifier = Modifier.padding(vertical = HertzDimensions.GridMedium))
                     StorageRow(bytes = mediaBytes, onClear = viewModel::clearMediaCache)
                 }
             }
@@ -333,21 +337,29 @@ private fun MediaQualityRow(current: String, onChange: (String) -> Unit) {
         "HIGH" to stringResource(R.string.settings_media_quality_high),
         "BALANCED" to stringResource(R.string.settings_media_quality_balanced),
     )
+    val currentLabel = options.firstOrNull { it.first == current }?.second ?: current
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = HertzDimensions.GridLarge),
-        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            Icons.Filled.Image,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(HertzDimensions.IconSize),
+        )
         Text(
             stringResource(R.string.settings_media_quality_label),
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        Box(modifier = Modifier.weight(1f)) {
+        Box(contentAlignment = Alignment.CenterEnd) {
             GlassTextButton(
-                text = options.firstOrNull { it.first == current }?.second ?: current,
+                text = currentLabel,
                 onClick = { expanded = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.wrapContentWidth(),
             )
             AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { (value, label) ->
@@ -358,6 +370,7 @@ private fun MediaQualityRow(current: String, onChange: (String) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpdateCheckRow(
     currentVersion: String,
@@ -367,11 +380,24 @@ private fun UpdateCheckRow(
     onDownload: (apkUrl: String, version: String) -> Unit,
     onOpenInstallSettings: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = HertzDimensions.GridLarge)) {
-        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.padding(end = HertzDimensions.GridLarge))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.SystemUpdate,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(HertzDimensions.IconSize),
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.settings_installed_version))
-            Text(currentVersion, style = MaterialTheme.typography.labelSmall)
+            Text(
+                currentVersion,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (state is UpdateCheckState.Checking) {
             AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.IconSize)
@@ -384,44 +410,81 @@ private fun UpdateCheckRow(
         }
     }
     when (state) {
-        is UpdateCheckState.UpToDate -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = HertzDimensions.GridLarge)) {
-            Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
-            Text("  " + stringResource(R.string.settings_up_to_date), color = MaterialTheme.colorScheme.secondary)
+        is UpdateCheckState.UpToDate -> Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = HertzDimensions.GridMedium),
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                HertzIcons.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(HertzDimensions.IconSize),
+            )
+            Text(
+                stringResource(R.string.settings_up_to_date),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.weight(1f),
+            )
         }
-        is UpdateCheckState.Available -> Column(modifier = Modifier.padding(bottom = HertzDimensions.GridLarge)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.NewReleases, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
-                Text("  " + stringResource(R.string.settings_update_available, state.version), color = HertzGlass.accentText())
+        is UpdateCheckState.Available -> Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = HertzDimensions.GridMedium),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.NewReleases,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(HertzDimensions.IconSize),
+                )
+                Text(
+                    stringResource(R.string.settings_update_available, state.version),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HertzGlass.accentText(),
+                    modifier = Modifier.weight(1f),
+                )
             }
-            if (state.apkUrl != null) {
-                GlassPillButton(
-                    text = stringResource(R.string.settings_download_install),
-                    onClick = { onDownload(state.apkUrl, state.version) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = HertzDimensions.GridMedium),
-                )
-                GlassTextButton(
-                    text = stringResource(R.string.settings_open_release),
-                    onClick = { onOpenRelease(state.url) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = HertzDimensions.GridMedium),
-                )
-            } else {
-                GlassPillButton(
-                    text = stringResource(R.string.settings_open_release),
-                    onClick = { onOpenRelease(state.url) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = HertzDimensions.GridMedium),
-                )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = HertzDimensions.GridMedium),
+                maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            ) {
+                val apkUrl = state.apkUrl
+                if (apkUrl != null) {
+                    GlassTextButton(
+                        text = stringResource(R.string.settings_open_release),
+                        onClick = { onOpenRelease(state.url) },
+                    )
+                    GlassPillButton(
+                        text = stringResource(R.string.settings_download_install),
+                        onClick = { onDownload(apkUrl, state.version) },
+                    )
+                } else {
+                    GlassPillButton(
+                        text = stringResource(R.string.settings_open_release),
+                        onClick = { onOpenRelease(state.url) },
+                    )
+                }
             }
         }
-        is UpdateCheckState.Downloading -> Column(modifier = Modifier.padding(bottom = HertzDimensions.GridLarge)) {
+        is UpdateCheckState.Downloading -> Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = HertzDimensions.GridMedium),
+        ) {
             if (state.progress < 0f) {
                 // Size unknown yet - an indeterminate mark, not a bar stuck at 0 %.
-                AtomSpinner(color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = HertzDimensions.Grid))
+                AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.IconSize)
             } else {
                 HertzLinearProgressIndicator(progress = state.progress, modifier = Modifier.fillMaxWidth())
             }
@@ -432,25 +495,32 @@ private fun UpdateCheckRow(
                 modifier = Modifier.padding(top = HertzDimensions.Grid),
             )
         }
-        is UpdateCheckState.InstallBlocked -> Column(modifier = Modifier.padding(bottom = HertzDimensions.GridLarge)) {
+        is UpdateCheckState.InstallBlocked -> Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = HertzDimensions.GridMedium),
+        ) {
             Text(
                 stringResource(R.string.settings_install_blocked),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Column(modifier = Modifier.padding(top = HertzDimensions.GridMedium)) {
-                GlassPillButton(
-                    text = stringResource(R.string.settings_open_install_settings),
-                    onClick = onOpenInstallSettings,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = HertzDimensions.GridMedium),
+                maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            ) {
                 GlassPillButton(
                     text = stringResource(R.string.settings_download_install),
                     onClick = { onDownload(state.apkUrl, state.version) },
                     filled = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = HertzDimensions.GridMedium),
+                )
+                GlassPillButton(
+                    text = stringResource(R.string.settings_open_install_settings),
+                    onClick = onOpenInstallSettings,
                 )
             }
         }
@@ -458,7 +528,9 @@ private fun UpdateCheckRow(
             state.message,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(bottom = HertzDimensions.GridLarge),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = HertzDimensions.GridMedium),
         )
         UpdateCheckState.Idle, UpdateCheckState.Checking -> Unit
     }
@@ -467,17 +539,32 @@ private fun UpdateCheckRow(
 @Composable
 private fun StorageRow(bytes: Long, onClear: () -> Unit) {
     val mb = bytes / (1024.0 * 1024.0)
-    Column(modifier = Modifier.padding(vertical = HertzDimensions.GridLarge)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Storage, contentDescription = null, modifier = Modifier.padding(end = HertzDimensions.GridLarge))
-            Text(stringResource(R.string.settings_media_storage_label, mb))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Storage,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(HertzDimensions.IconSize),
+            )
+            Text(
+                stringResource(R.string.settings_media_storage_label, mb),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
         }
         GlassPillButton(
             text = stringResource(R.string.settings_media_clear),
             onClick = onClear,
             filled = false,
             icon = HertzIcons.Delete,
-            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+            modifier = Modifier
+                .align(Alignment.End)
+                .padding(top = HertzDimensions.GridMedium),
         )
     }
 }

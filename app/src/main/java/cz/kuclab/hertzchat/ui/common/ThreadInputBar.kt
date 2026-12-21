@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -39,9 +39,9 @@ import java.io.File
  * island (same frosted material as the top bar) with messages scrolling
  * behind it. The row is fully symmetric - a 48dp touch target on each end
  * (attach left, send/mic right) around a smaller visual circle, with the text
- * in the middle - and the whole island stands exactly as tall as the top bar
- * (48dp pill plus the 8dp margin). Only the center swaps between the text field, the
- * recording indicator and the voice preview; the action slot is the same
+ * in the middle. The island is 56dp tall: 48dp touch targets stay fixed around
+ * 40dp visual discs, with an 8dp breathing inset from the outer pill. Only the
+ * center swaps between the text field, the recording indicator and the voice preview; the action slot is the same
  * composition in every mode, so a press-and-hold recording survives the
  * center swapping underneath the finger instead of being disposed mid-press.
  *
@@ -72,8 +72,9 @@ fun ThreadInputBar(
     val canSend = pendingVoice != null || draft.isNotBlank() || attachments.isNotEmpty()
     val textMode = pendingVoice == null && !isRecording
     val voiceMode = !textMode
-    // Share the field's focus with the island edge, matching HertzTextField's
-    // instant 2dp primary focus ring without adding a second interaction source.
+    // The field keeps its own interaction source for text semantics and the cursor.
+    // The island deliberately does not consume it: touching to type must not recolor
+    // or thicken the composer's resting hairline.
     val fieldInteractionSource = remember { MutableInteractionSource() }
     // A lone line is a pill; a paragraph becomes a rounded sheet instead of a
     // stretched broken sausage - the radius stays fixed while the island grows.
@@ -137,14 +138,16 @@ fun ThreadInputBar(
                 .padding(horizontal = HertzDimensions.BarHorizontalPadding)
                 .padding(bottom = HertzDimensions.BarVerticalPadding),
             hazeState = hazeState,
-            interactionSource = fieldInteractionSource,
         ) {
             Row(
-                // The 48dp targets fill the island's minimum height; the smaller
-                // visual discs are centered inside them, preserving the old pixels.
+                // The 48dp targets and 4dp vertical inset fill the 56dp island;
+                // smaller visual discs stay centered without moving the hit areas.
                 modifier = Modifier
-                    .heightIn(min = HertzDimensions.ControlHeight)
-                    .padding(horizontal = HertzDimensions.Grid),
+                    .heightIn(min = HertzDimensions.ComposerBarHeight)
+                    .padding(
+                        horizontal = HertzDimensions.GridMedium,
+                        vertical = HertzDimensions.Grid,
+                    ),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 if (!voiceMode) {
@@ -178,20 +181,29 @@ fun ThreadInputBar(
                             .fillMaxWidth()
                             .padding(vertical = HertzDimensions.Grid)
                             .alpha(if (textMode) 1f else 0f),
-                        textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = HertzGlass.contentOnGlass(),
+                        ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         maxLines = 5,
                         interactionSource = fieldInteractionSource,
                         decorationBox = { innerTextField ->
-                            if (draft.isEmpty()) {
-                                Text(
-                                    placeholder,
-                                    color = HertzGlass.contentOnGlass().copy(alpha = 0.55f),
-                                    maxLines = 1,
-                                    textAlign = TextAlign.Start,
-                                )
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        placeholder,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = HertzGlass.contentOnGlass().copy(alpha = 0.55f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Start,
+                                    )
+                                }
+                                innerTextField()
                             }
-                            innerTextField()
                         },
                     )
                     when {
@@ -205,7 +217,7 @@ fun ThreadInputBar(
                 }
                 Box(
                     modifier = Modifier
-                        .padding(start = HertzDimensions.Grid)
+                        .padding(start = HertzDimensions.GridMedium)
                         .size(HertzDimensions.TouchTarget),
                     contentAlignment = Alignment.Center,
                 ) {

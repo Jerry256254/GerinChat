@@ -369,6 +369,9 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                                 contentDescription = stringResource(R.string.group_attach),
                                 onClick = { attachMenuOpen = true },
                                 size = HertzDimensions.TouchTarget,
+                                visualSize = HertzDimensions.ComposerControlVisualSize,
+                                iconSize = HertzDimensions.ComposerIconSize,
+                                showFocusRing = false,
                             )
                             AttachmentMenu(
                                 expanded = attachMenuOpen,
