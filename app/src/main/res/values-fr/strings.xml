@@ -8,6 +8,7 @@
     <string name="onboarding_nickname_label">Pseudo (facultatif)</string>
     <string name="onboarding_nickname_hint">Si tu laisses ce champ vide, un pseudo anonyme sera généré. Aucune inscription par numéro de téléphone ou e-mail n’est nécessaire - ton identité est stockée sur cet appareil. Une nouvelle identité est créée uniquement lors de la configuration initiale ; la lecture d’une identité existante ne génère jamais de remplacement.</string>
     <string name="onboarding_language_label">Langue de l\'appli</string>
+    <string name="language_system">Par défaut du système</string>
     <string name="onboarding_accept_terms">J\'accepte les Conditions d\'utilisation et la Politique de confidentialité</string>
     <string name="onboarding_show_terms">Voir les conditions</string>
     <string name="onboarding_show_privacy">Voir la confidentialité</string>

@@ -22,7 +22,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.locale.AppLanguage
+import cz.kuclab.hertzchat.locale.LANGUAGE_SYSTEM
 import cz.kuclab.hertzchat.locale.SUPPORTED_LANGUAGES
+
+@Composable
+private fun AppLanguage.displayName(): String =
+    if (code == LANGUAGE_SYSTEM) stringResource(R.string.language_system) else nativeName.orEmpty()
 
 /** Compose may wrap the Activity in a ContextThemeWrapper; unwrap it before recreating. */
 private fun Context.findActivity(): Activity? = when (this) {
@@ -40,7 +48,7 @@ private fun Context.findActivity(): Activity? = when (this) {
 fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val currentLabel = SUPPORTED_LANGUAGES.firstOrNull { it.code == currentCode }?.nativeName ?: currentCode
+    val currentLabel = SUPPORTED_LANGUAGES.firstOrNull { it.code == currentCode }?.displayName() ?: currentCode
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -65,7 +73,7 @@ fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> 
             AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 SUPPORTED_LANGUAGES.forEach { language ->
                     GlassMenuItem(
-                        text = language.nativeName,
+                        text = language.displayName(),
                         onClick = {
                             expanded = false
                             if (language.code != currentCode) {

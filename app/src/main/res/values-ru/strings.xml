@@ -8,6 +8,7 @@
     <string name="onboarding_nickname_label">Псевдоним (необязательно)</string>
     <string name="onboarding_nickname_hint">Если оставишь поле пустым, будет сгенерирован анонимный псевдоним. Регистрация по номеру телефона или e-mail не требуется - твоя личность хранится на этом устройстве. Новая личность создаётся только при первой настройке; чтение существующей личности никогда не создаёт замену.</string>
     <string name="onboarding_language_label">Язык приложения</string>
+    <string name="language_system">По умолчанию системы</string>
     <string name="onboarding_accept_terms">Я согласен с Условиями использования и Политикой конфиденциальности</string>
     <string name="onboarding_show_terms">Посмотреть условия</string>
     <string name="onboarding_show_privacy">Посмотреть конфиденциальность</string>

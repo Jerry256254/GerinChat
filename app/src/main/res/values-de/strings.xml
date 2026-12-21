@@ -8,6 +8,7 @@
     <string name="onboarding_nickname_label">Spitzname (optional)</string>
     <string name="onboarding_nickname_hint">Lässt du das Feld leer, bekommst du einen anonymen Spitznamen. Eine Registrierung per Telefonnummer oder E-Mail ist nicht nötig – deine Identität ist auf diesem Gerät gespeichert. Eine neue Identität wird nur bei der Ersteinrichtung erstellt; das Lesen einer vorhandenen Identität erzeugt niemals einen Ersatz.</string>
     <string name="onboarding_language_label">App-Sprache</string>
+    <string name="language_system">Systemstandard</string>
     <string name="onboarding_accept_terms">Ich stimme den Nutzungsbedingungen und der Datenschutzerklärung zu</string>
     <string name="onboarding_show_terms">Bedingungen anzeigen</string>
     <string name="onboarding_show_privacy">Datenschutz anzeigen</string>

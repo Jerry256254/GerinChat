@@ -8,6 +8,7 @@
     <string name="onboarding_nickname_label">Apodo (opcional)</string>
     <string name="onboarding_nickname_hint">Si dejas este campo vacío, se generará un apodo anónimo. No hace falta registrarse con número de teléfono ni correo electrónico: tu identidad se guarda en este dispositivo. Una identidad nueva se crea solo durante la configuración inicial; leer una identidad existente nunca genera un reemplazo.</string>
     <string name="onboarding_language_label">Idioma de la app</string>
+    <string name="language_system">Predeterminado del sistema</string>
     <string name="onboarding_accept_terms">Acepto las Condiciones de uso y la Política de privacidad</string>
     <string name="onboarding_show_terms">Ver condiciones</string>
     <string name="onboarding_show_privacy">Ver privacidad</string>

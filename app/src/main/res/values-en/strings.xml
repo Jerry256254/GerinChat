@@ -8,6 +8,7 @@
     <string name="onboarding_nickname_label">Nickname (optional)</string>
     <string name="onboarding_nickname_hint">Leave this blank and you\'ll get an anonymous nickname. No phone number or e-mail registration is needed – your identity is stored on this device. A new identity is created only during fresh onboarding; reading an existing identity never generates a replacement.</string>
     <string name="onboarding_language_label">App language</string>
+    <string name="language_system">System default</string>
     <string name="onboarding_accept_terms">I agree to the Terms of Use and Privacy Policy</string>
     <string name="onboarding_show_terms">View terms</string>
     <string name="onboarding_show_privacy">View privacy policy</string>

@@ -9,6 +9,7 @@
     <string name="onboarding_nickname_label">Přezdívka (nepovinné)</string>
     <string name="onboarding_nickname_hint">Necháš-li pole prázdné, vygeneruje se ti anonymní přezdívka. Registrace přes telefonní číslo ani e-mail není potřeba – tvoje identita je uložená na tomto zařízení. Nová identita se vytváří pouze při prvním nastavení; čtení uložené identity nikdy nevytvoří náhradu.</string>
     <string name="onboarding_language_label">Jazyk appky</string>
+    <string name="language_system">Podle systému</string>
     <string name="onboarding_accept_terms">Souhlasím s Podmínkami užití a Zásadami ochrany soukromí</string>
     <string name="onboarding_show_terms">Zobrazit podmínky</string>
     <string name="onboarding_show_privacy">Zobrazit soukromí</string>
