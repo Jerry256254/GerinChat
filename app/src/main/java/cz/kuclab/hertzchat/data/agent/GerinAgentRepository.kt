@@ -1,6 +1,9 @@
 package cz.kuclab.hertzchat.data.agent
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
@@ -11,6 +14,7 @@ import cz.kuclab.hertzchat.data.db.AgentLinkEntity
 import cz.kuclab.hertzchat.data.db.AgentMessageEntity
 import cz.kuclab.hertzchat.data.db.AgentOutboxEntity
 import cz.kuclab.hertzchat.data.db.AgentSyncStateEntity
+import cz.kuclab.hertzchat.network.agent.AGENT_RECEIPT_REVISION
 import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentBootstrap
@@ -28,9 +32,13 @@ import cz.kuclab.hertzchat.network.agent.AgentProgress
 import cz.kuclab.hertzchat.network.agent.AgentProgressEvent
 import cz.kuclab.hertzchat.network.agent.AgentSendReceipt
 import cz.kuclab.hertzchat.network.agent.AgentSession
+import cz.kuclab.hertzchat.network.agent.AgentStopErrorAction
+import cz.kuclab.hertzchat.network.agent.AgentStoppedEvent
 import cz.kuclab.hertzchat.network.agent.AgentUnknownEvent
 import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
 import cz.kuclab.hertzchat.network.agent.agentCursorBelowRetention
+import cz.kuclab.hertzchat.network.agent.agentEchoNeedsReceipt
+import cz.kuclab.hertzchat.network.agent.agentStopErrorAction
 import cz.kuclab.hertzchat.network.agent.agentMessageOriginAllowed
 import cz.kuclab.hertzchat.network.agent.agentRetentionFloor
 import cz.kuclab.hertzchat.network.agent.agentSyncRequestAfter
@@ -67,6 +75,7 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeOutgoing
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeOutgoing
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.mergeReceiptAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toEntity
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
 
@@ -89,6 +98,9 @@ data class GerinAgentState(
     val accountLabel: String? = null,
     val deviceName: String? = null,
     val progress: AgentProgress? = null,
+    val activeJobs: List<ActiveAgentJob> = emptyList(),
+    val stopInProgress: Boolean = false,
+    val networkOnline: Boolean = false,
     val errorCode: String? = null,
     val limits: AgentLimits = AgentLimits(),
     val notifyEnabled: Boolean = false,
@@ -115,6 +127,7 @@ class GerinAgentRepository @Inject constructor(
     private val operationLock = Mutex()
     private val sessionLock = Mutex()
     private val restored = AtomicBoolean(false)
+    private val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
 
     private val _state = MutableStateFlow(GerinAgentState())
     val state: StateFlow<GerinAgentState> = _state.asStateFlow()
@@ -125,12 +138,47 @@ class GerinAgentRepository @Inject constructor(
     private val _notices = MutableSharedFlow<GerinAgentNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<GerinAgentNotice> = _notices.asSharedFlow()
 
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = refreshNetworkState()
+        override fun onLost(network: Network) = refreshNetworkState()
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+            refreshNetworkState()
+    }
+
+    init {
+        refreshNetworkState()
+        runCatching { connectivityManager?.registerDefaultNetworkCallback(networkCallback) }
+    }
+
     @Volatile private var currentSession: AgentSession? = null
     @Volatile private var currentLink: AgentLinkEntity? = null
     @Volatile private var currentLimits: AgentLimits = AgentLimits()
     @Volatile private var foreground: Boolean = false
     private var streamJob: Job? = null
     private var pollJob: Job? = null
+    private var jobReconcileCursor: Int = 0
+
+    private fun queryNetworkOnline(): Boolean = runCatching {
+        val manager = connectivityManager ?: return@runCatching false
+        val network = manager.activeNetwork ?: return@runCatching false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return@runCatching false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
+
+    private fun refreshNetworkState() {
+        val online = queryNetworkOnline()
+        _state.update {
+            it.copy(
+                networkOnline = online,
+                status = if (!online && it.status == GerinAgentStatus.CONNECTED) {
+                    GerinAgentStatus.OFFLINE
+                } else {
+                    it.status
+                },
+            )
+        }
+    }
 
     fun restore() {
         if (!restored.compareAndSet(false, true)) return
@@ -138,7 +186,7 @@ class GerinAgentRepository @Inject constructor(
             try {
                 val session = oauthStore.loadSession()
                 if (session == null) {
-                    _state.value = GerinAgentState()
+                    _state.value = GerinAgentState(networkOnline = queryNetworkOnline())
                     return@launch
                 }
                 currentSession = session
@@ -146,12 +194,14 @@ class GerinAgentRepository @Inject constructor(
                 val link = ensureLink(session)
                 currentLink = link
                 loadMessages(link.linkId)
+                val activeJobs = oauthStore.loadActiveJobs(link.linkId)
                 _state.update {
                     it.copy(
                         status = GerinAgentStatus.OFFLINE,
                         accountLabel = link.accountLabel,
                         deviceName = link.deviceName,
                         notifyEnabled = link.notifyEnabled,
+                        activeJobs = activeJobs,
                         busy = true,
                     )
                 }
@@ -290,6 +340,7 @@ class GerinAgentRepository @Inject constructor(
                 operationLock.withLock {
                     // Persist the credential first. NonCancellable keeps Room and
                     // token storage from being split by navigation-driven cancellation.
+                    oauthStore.clearActiveJobs()
                     oauthStore.saveSession(session)
                     currentSession = session
                     // A new pairing starts with an empty agent conversation, never
@@ -335,6 +386,8 @@ class GerinAgentRepository @Inject constructor(
                             accountLabel = bootstrap.accountLabel,
                             deviceName = bootstrap.deviceName,
                             progress = bootstrap.currentProgress,
+                            activeJobs = emptyList(),
+                            stopInProgress = false,
                             errorCode = null,
                             limits = bootstrap.limits,
                             notifyEnabled = false,
@@ -449,6 +502,7 @@ class GerinAgentRepository @Inject constructor(
         scope.launch {
             try {
                 syncNowInternal()
+                retryOutboxInternal(echoedOnly = true)
                 ensureStreamStarted()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
@@ -461,6 +515,104 @@ class GerinAgentRepository @Inject constructor(
         scope.launch {
             try {
                 retryOutboxInternal()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    /** Stops only the rendered job. No offline stop is queued and no queue-wide cancel is implied. */
+    fun stopWork(jobId: String) {
+        scope.launch {
+            try {
+                val online = queryNetworkOnline()
+                _state.update { it.copy(networkOnline = online) }
+                if (!online) {
+                    _state.update { it.copy(status = GerinAgentStatus.OFFLINE, busy = false) }
+                    return@launch
+                }
+                val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
+                    ?: throw NotPairedException()
+                val link = ensureLink(session)
+                var attempted = false
+                operationLock.withLock {
+                    // A click carries the rendered id. If a newer job became current while
+                    // this coroutine waited, this stale click must not stop that newer job.
+                    val active = oauthStore.loadActiveJobs(link.linkId)
+                        .stopJobForClick(jobId) ?: return@withLock
+                    if (_state.value.stopInProgress) return@withLock
+                    val wasCurrent = oauthStore.loadActiveJobs(link.linkId).currentStopJob()?.jobId == active.jobId
+                    attempted = true
+                    _state.update {
+                        it.copy(
+                            stopInProgress = true,
+                            errorCode = if (wasCurrent) null else it.errorCode,
+                        )
+                    }
+                    try {
+                        val snapshot = authorized { api.stopJob(it.accessToken, active.jobId) }
+                        if (snapshot.jobId != active.jobId ||
+                            snapshot.conversationId != link.conversationId ||
+                            snapshot.messageId != active.messageId
+                        ) {
+                            throw AgentContractException("Stop response job identity mismatch")
+                        }
+                        removeActiveJobLocked(link.linkId, active.jobId)
+                        _state.update {
+                            it.copy(
+                                status = GerinAgentStatus.CONNECTED,
+                                busy = false,
+                                errorCode = if (wasCurrent) null else it.errorCode,
+                            )
+                        }
+                        val notice = when {
+                            snapshot.alreadyTerminal && snapshot.stopped -> "STOP_ALREADY_STOPPED"
+                            snapshot.alreadyTerminal -> "STOP_ALREADY_TERMINAL"
+                            snapshot.stopped -> "STOP_CONFIRMED"
+                            else -> "STOP_ALREADY_TERMINAL"
+                        }
+                        _notices.tryEmit(GerinAgentNotice(notice))
+                    } catch (error: AgentApiException) {
+                        when (agentStopErrorAction(error)) {
+                            AgentStopErrorAction.RETRY_UNCONFIRMED -> {
+                                // The job is durably chyba/E_ZRUSENO, but remote worker
+                                // cancellation is unconfirmed. Keep an explicit retry.
+                                upsertActiveJobLocked(
+                                    active.copy(
+                                        state = "chyba",
+                                        code = "E_ZRUSENO",
+                                        stopUnconfirmed = true,
+                                    ),
+                                )
+                                _state.update {
+                                    it.copy(
+                                        status = GerinAgentStatus.CONNECTED,
+                                        busy = false,
+                                        progress = if (wasCurrent) null else it.progress,
+                                        errorCode = if (wasCurrent) error.code else it.errorCode,
+                                    )
+                                }
+                                _notices.tryEmit(GerinAgentNotice("STOP_UNCONFIRMED"))
+                            }
+                            AgentStopErrorAction.JOB_NOT_FOUND -> {
+                                removeActiveJobLocked(link.linkId, active.jobId)
+                                _state.update {
+                                    it.copy(
+                                        status = GerinAgentStatus.CONNECTED,
+                                        busy = false,
+                                        errorCode = if (wasCurrent) null else it.errorCode,
+                                    )
+                                }
+                                _notices.tryEmit(GerinAgentNotice("STOP_NOT_FOUND"))
+                            }
+                            AgentStopErrorAction.FAIL -> throw error
+                        }
+                    } finally {
+                        _state.update { it.copy(stopInProgress = false) }
+                    }
+                }
+                if (attempted) syncNowInternal()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleFailure(error, notify = true)
@@ -675,6 +827,8 @@ class GerinAgentRepository @Inject constructor(
                             status = GerinAgentStatus.REVOKED,
                             busy = false,
                             progress = null,
+                            activeJobs = emptyList(),
+                            stopInProgress = false,
                             errorCode = null,
                             notifyEnabled = false,
                         )
@@ -744,10 +898,16 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
-    private suspend fun retryOutboxInternal() = operationLock.withLock {
+    private suspend fun retryOutboxInternal(echoedOnly: Boolean = false) = operationLock.withLock {
         val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: return@withLock
         val link = ensureLink(session)
         dao.retryableOutbox(link.linkId).forEach { row ->
+            if (echoedOnly) {
+                val echoed = dao.findByClientMessageId(link.linkId, row.clientMessageId)
+                if (!agentEchoNeedsReceipt(row.clientMessageId, echoed?.messageId, echoed?.seq)) {
+                    return@forEach
+                }
+            }
             try {
                 sendOutboxRowLocked(row.clientMessageId)
             } catch (error: Throwable) {
@@ -804,25 +964,59 @@ class GerinAgentRepository @Inject constructor(
         outgoing: List<AgentOutgoingAttachment>,
         receipt: AgentSendReceipt,
     ) {
+        if (receipt.clientMessageId != row.clientMessageId) {
+            throw AgentContractException("Receipt clientMessageId does not belong to this outbox row")
+        }
+        val localAttachments = outgoing.map {
+            AgentAttachment(
+                attachmentId = it.attachmentId ?: it.clientUploadId,
+                fileName = it.fileName,
+                mimeType = it.mimeType,
+                sizeBytes = it.sizeBytes,
+                localPath = it.path,
+            )
+        }
+        // Validate the complete canonical receipt before changing Room or deleting retry state.
+        val canonicalAttachments = mergeReceiptAttachments(receipt.attachments, localAttachments)
+        canonicalAttachments.forEach { remote ->
+            if (remote.mimeType !in currentLimits.allowedMimeTypes ||
+                remote.sizeBytes < 0L || remote.sizeBytes > currentLimits.maxFileBytes
+            ) {
+                throw AgentContractException("Receipt attachment metadata is not allowed")
+            }
+        }
         val optimistic = dao.findByClientMessageId(row.linkId, row.clientMessageId)
         val remote = dao.findMessage(row.linkId, receipt.messageId)
         if (remote != null) {
-            dao.upsertMessage(
-                remote.copy(
-                    clientMessageId = row.clientMessageId,
-                    deliveryState = AgentDeliveryState.SENT.name,
-                    archived = false,
-                ),
+            val current = remote.toModel()
+            val localForMerge = if (current.attachments.size == receipt.attachments.size) {
+                current.attachments
+            } else {
+                localAttachments
+            }
+            val updated = current.copy(
+                clientMessageId = row.clientMessageId,
+                createdAtEpochMs = if (current.createdAtEpochMs > 0L) {
+                    current.createdAtEpochMs
+                } else {
+                    receipt.createdAtEpochMs
+                },
+                deliveryState = AgentDeliveryState.SENT,
+                attachments = mergeReceiptAttachments(receipt.attachments, localForMerge),
             )
+            dao.upsertMessage(updated.toEntity())
             dao.deleteOtherMessagesByClientMessageId(row.linkId, row.clientMessageId, receipt.messageId)
         } else if (optimistic != null) {
-            dao.updateOptimisticReceipt(
-                row.linkId,
-                row.clientMessageId,
-                receipt.messageId,
-                receipt.seq,
-                AgentDeliveryState.SENT.name,
+            val updated = optimistic.toModel().copy(
+                messageId = receipt.messageId,
+                seq = receipt.seq,
+                createdAtEpochMs = receipt.createdAtEpochMs,
+                revision = AGENT_RECEIPT_REVISION,
+                deliveryState = AgentDeliveryState.SENT,
+                attachments = canonicalAttachments,
             )
+            dao.upsertMessage(updated.toEntity())
+            dao.deleteOtherMessagesByClientMessageId(row.linkId, row.clientMessageId, receipt.messageId)
         } else {
             dao.upsertMessage(
                 AgentMessage(
@@ -833,23 +1027,129 @@ class GerinAgentRepository @Inject constructor(
                     fromMe = true,
                     text = row.text,
                     createdAtEpochMs = receipt.createdAtEpochMs,
+                    revision = AGENT_RECEIPT_REVISION,
                     deliveryState = AgentDeliveryState.SENT,
-                    attachments = outgoing.map {
-                        AgentAttachment(
-                            attachmentId = it.attachmentId ?: it.clientUploadId,
-                            fileName = it.fileName,
-                            mimeType = it.mimeType,
-                            sizeBytes = it.sizeBytes,
-                            localPath = it.path,
-                        )
-                    },
+                    attachments = canonicalAttachments,
                 ).toEntity(),
             )
         }
-        // A receipt is terminal. Keeping a SENT row would make every restore
-        // retry historical sends; the server echo remains the local record.
+        val existingJobs = oauthStore.loadActiveJobs(row.linkId)
+        val preservedRetry = existingJobs.firstOrNull { it.jobId == receipt.jobId }?.stopUnconfirmed == true
+        val wasCurrent = existingJobs.currentStopJob()?.jobId == receipt.jobId
+        val receiptJob = ActiveAgentJob(
+            linkId = row.linkId,
+            jobId = receipt.jobId,
+            messageId = receipt.messageId,
+            messageSeq = receipt.seq,
+            state = receipt.state,
+        )
+        setActiveJobsLocked(row.linkId, existingJobs.applyReceiptJob(receiptJob))
+        if (!preservedRetry) {
+            if (receipt.state in GerinAgentContract.ACTIVE_JOB_STATES) {
+                if (oauthStore.loadActiveJobs(row.linkId).currentStopJob()?.jobId == receipt.jobId) {
+                    _state.update {
+                        it.copy(progress = it.progress ?: AgentProgress("thinking"), errorCode = null)
+                    }
+                }
+            } else if (wasCurrent) {
+                _state.update { it.copy(progress = null) }
+            }
+        }
+        // A complete receipt is terminal for the outbox. Malformed receipts never reach this line.
         dao.deleteOutbox(row.clientMessageId)
         loadMessages(row.linkId)
+    }
+
+    private fun setActiveJobsLocked(linkId: String, jobs: List<ActiveAgentJob>) {
+        val ordered = jobs.filter { it.linkId == linkId }
+            .sortedWith(compareBy<ActiveAgentJob> { it.messageSeq }.thenBy { it.jobId })
+        oauthStore.saveActiveJobs(linkId, ordered)
+        if (currentSession?.linkId == linkId) {
+            _state.update { it.copy(activeJobs = ordered) }
+        }
+    }
+
+    private fun upsertActiveJobLocked(job: ActiveAgentJob) {
+        val jobs = oauthStore.loadActiveJobs(job.linkId).filterNot { it.jobId == job.jobId } + job
+        setActiveJobsLocked(job.linkId, jobs)
+    }
+
+    /** Removes exactly one job and returns whether it was the currently displayed Stop job. */
+    private fun removeActiveJobLocked(linkId: String, jobId: String): Boolean {
+        val jobs = oauthStore.loadActiveJobs(linkId)
+        if (jobs.none { it.jobId == jobId }) return false
+        val wasCurrent = jobs.currentStopJob()?.jobId == jobId
+        setActiveJobsLocked(linkId, jobs.filterNot { it.jobId == jobId })
+        if (wasCurrent) _state.update { it.copy(progress = null) }
+        return wasCurrent
+    }
+
+    /** Reconciles every retained job; progress done itself is never treated as terminal. */
+    private suspend fun refreshActiveJobsLocked(linkId: String) {
+        val (targets, nextCursor) = oauthStore.loadActiveJobs(linkId)
+            .reconciliationTargets(jobReconcileCursor)
+        jobReconcileCursor = nextCursor
+        var firstContractFailure: AgentContractException? = null
+        jobLoop@ for (previous in targets) {
+            val active = oauthStore.loadActiveJobs(linkId).firstOrNull { it.jobId == previous.jobId }
+                ?: continue
+            val snapshot = try {
+                authorized { api.job(it.accessToken, active.jobId) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: AgentApiException) {
+                if (_state.value.status in setOf(
+                        GerinAgentStatus.REVOKED,
+                        GerinAgentStatus.CURSOR_EXPIRED,
+                    )
+                ) {
+                    throw error
+                }
+                if (error.httpStatus == 404 && error.code == "E_JOB_NOT_FOUND") {
+                    removeActiveJobLocked(linkId, active.jobId)
+                    _state.update {
+                        it.copy(status = GerinAgentStatus.CONNECTED, busy = false, errorCode = null)
+                    }
+                }
+                // Isolate transport failures so the rotating peer is still attempted.
+                continue@jobLoop
+            } catch (error: AgentContractException) {
+                if (firstContractFailure == null) firstContractFailure = error
+                continue@jobLoop
+            } catch (error: Exception) {
+                continue@jobLoop
+            }
+            if (snapshot.jobId != active.jobId ||
+                snapshot.conversationId != currentLink?.conversationId ||
+                snapshot.messageId != active.messageId
+            ) {
+                if (firstContractFailure == null) {
+                    firstContractFailure = AgentContractException("Job snapshot identity mismatch")
+                }
+                continue@jobLoop
+            }
+            val latest = oauthStore.loadActiveJobs(linkId).firstOrNull { it.jobId == active.jobId }
+                ?: continue
+            if (latest.stopUnconfirmed) {
+                // Durry: GET already reports chyba/E_ZRUSENO after 503, while remote
+                // worker cancellation remains unconfirmed. Only a successful stop POST
+                // clears this explicit retry; polling must not manufacture confirmation.
+                if (snapshot.state == "chyba" && snapshot.code == "E_ZRUSENO") {
+                    upsertActiveJobLocked(latest.copy(state = snapshot.state, code = snapshot.code))
+                }
+                if (oauthStore.loadActiveJobs(linkId).currentStopJob()?.jobId == latest.jobId) {
+                    _state.update { it.copy(progress = null, errorCode = null) }
+                }
+                continue
+            }
+            if (snapshot.active) {
+                upsertActiveJobLocked(latest.copy(state = snapshot.state, code = snapshot.code))
+            } else {
+                val wasCurrent = removeActiveJobLocked(linkId, latest.jobId)
+                if (wasCurrent) _state.update { it.copy(errorCode = null) }
+            }
+        }
+        firstContractFailure?.let { throw it }
     }
 
     private suspend fun markOutboxFailed(clientMessageId: String, error: Throwable) {
@@ -910,6 +1210,7 @@ class GerinAgentRepository @Inject constructor(
         }
         dao.updateLinkStatus(activeLink.linkId, "CONNECTED", System.currentTimeMillis())
         currentLink = dao.findLink(activeLink.linkId)
+        refreshActiveJobsLocked(activeLink.linkId)
         _state.update {
             it.copy(
                 status = GerinAgentStatus.CONNECTED,
@@ -998,7 +1299,35 @@ class GerinAgentRepository @Inject constructor(
         if (currentLink?.linkId != linkId) throw AgentContractException("Event belongs to an inactive link")
         when (event) {
             is AgentMessageEvent -> applyMessageEvent(event, linkId)
-            is AgentProgressEvent -> _state.update { it.copy(progress = event.progress, errorCode = null) }
+            is AgentProgressEvent -> {
+                val jobs = oauthStore.loadActiveJobs(linkId)
+                val current = jobs.currentStopJob()
+                if (event.jobId == null || event.jobId == current?.jobId) {
+                    _state.update { it.copy(progress = event.progress, errorCode = null) }
+                }
+            }
+            is AgentStoppedEvent -> {
+                if (event.conversationId != currentLink?.conversationId) {
+                    throw AgentContractException("Stopped event belongs to a different conversation")
+                }
+                val jobs = oauthStore.loadActiveJobs(linkId)
+                val active = jobs.firstOrNull { it.jobId == event.jobId }
+                when {
+                    active == null -> Unit // Unknown and stale job ids never alter global UI.
+                    active.stopUnconfirmed -> {
+                        if (jobs.currentStopJob()?.jobId == active.jobId) {
+                            _state.update { it.copy(progress = null) }
+                        }
+                    }
+                    else -> {
+                        val wasCurrent = removeActiveJobLocked(linkId, active.jobId)
+                        if (wasCurrent) {
+                            _state.update { it.copy(errorCode = null) }
+                            _notices.tryEmit(GerinAgentNotice("STOP_CONFIRMED"))
+                        }
+                    }
+                }
+            }
             is AgentDeletedEvent -> {
                 if (event.origin !in setOf("agent", "app")) {
                     throw AgentContractException("Deletion origin is not visible to this link")
@@ -1024,7 +1353,25 @@ class GerinAgentRepository @Inject constructor(
                     ).toEntity(),
                 )
             }
-            is AgentErrorEvent -> _state.update { it.copy(errorCode = event.code, progress = null) }
+            is AgentErrorEvent -> {
+                val jobs = oauthStore.loadActiveJobs(linkId)
+                val active = event.jobId?.let { id -> jobs.firstOrNull { it.jobId == id } }
+                when {
+                    event.jobId != null && active == null -> Unit
+                    active != null && active.stopUnconfirmed -> {
+                        if (jobs.currentStopJob()?.jobId == active.jobId) {
+                            _state.update { it.copy(errorCode = event.code, progress = null) }
+                        }
+                    }
+                    active != null -> {
+                        val wasCurrent = removeActiveJobLocked(linkId, active.jobId)
+                        if (wasCurrent) {
+                            _state.update { it.copy(errorCode = event.code, progress = null) }
+                        }
+                    }
+                    else -> _state.update { it.copy(errorCode = event.code, progress = null) }
+                }
+            }
             is AgentInputRequiredEvent -> {
                 _state.update { it.copy(progress = AgentProgress("waiting_for_user")) }
                 _notices.tryEmit(GerinAgentNotice("INPUT_REQUIRED_UNSUPPORTED"))
@@ -1038,9 +1385,12 @@ class GerinAgentRepository @Inject constructor(
 
     private suspend fun applyMessageEvent(event: AgentMessageEvent, linkId: String) {
         val message = event.message
-        val matchingLocalClientMessage = message.fromMe &&
-            !message.clientMessageId.isNullOrBlank() &&
-            dao.findByClientMessageId(linkId, message.clientMessageId) != null
+        val localEcho = if (message.fromMe && !message.clientMessageId.isNullOrBlank()) {
+            dao.findByClientMessageId(linkId, message.clientMessageId)
+        } else {
+            null
+        }
+        val matchingLocalClientMessage = message.fromMe && localEcho != null
         if (!agentMessageOriginAllowed(event, matchingLocalClientMessage)) {
             throw AgentContractException("Message origin is not visible to this link")
         }
@@ -1062,12 +1412,31 @@ class GerinAgentRepository @Inject constructor(
                 throw AgentContractException("Attachment metadata is not allowed")
             }
         }
+        if (!message.fromMe && event.final) {
+            val jobs = oauthStore.loadActiveJobs(linkId)
+            if (event.jobId == null) {
+                // Real channel payloads omit jobId here; GET reconciliation follows.
+                _state.update { it.copy(progress = null) }
+            } else {
+                val active = jobs.firstOrNull { it.jobId == event.jobId }
+                when {
+                    active == null -> Unit // Unknown and stale answers never alter global UI.
+                    active.stopUnconfirmed -> {
+                        if (jobs.currentStopJob()?.jobId == active.jobId) {
+                            _state.update { it.copy(progress = null) }
+                        }
+                    }
+                    else -> {
+                        val wasCurrent = removeActiveJobLocked(linkId, active.jobId)
+                        if (wasCurrent) _state.update { it.copy(errorCode = null) }
+                    }
+                }
+            }
+        }
         if (message.fromMe && message.clientMessageId != null) {
-            // Reconcile by clientMessageId, not by an unordered LIMIT 1 read.
-            // Do this before revision early-returns so deleted/duplicate echoes
-            // cannot leave an optimistic row or a retryable outbox entry behind.
+            // An echo has no jobId in the real payload. Never delete the only retry
+            // before applySendReceipt has durably stored the receipt and its job.
             dao.deleteOtherMessagesByClientMessageId(linkId, message.clientMessageId, message.messageId)
-            dao.deleteOutbox(message.clientMessageId)
         }
         val existing = dao.findMessage(linkId, message.messageId)
         if (!shouldApplyAgentMessageRevision(
@@ -1082,15 +1451,25 @@ class GerinAgentRepository @Inject constructor(
         ) {
             return
         }
+        val localAttachments = existing?.let { decodeAttachments(it.attachmentsJson) }
+            ?: localEcho?.let { decodeAttachments(it.attachmentsJson) }
+        val canonicalMessage = if (localAttachments != null &&
+            localAttachments.size == message.attachments.size
+        ) {
+            // Ambiguous local association must never open the wrong file; canonical
+            // metadata still wins and the message remains deliverable.
+            val merged = runCatching { mergeReceiptAttachments(message.attachments, localAttachments) }
+                .getOrDefault(message.attachments)
+            message.copy(attachments = merged)
+        } else {
+            message
+        }
         dao.upsertMessage(
-            message.copy(
+            canonicalMessage.copy(
                 isFinal = message.fromMe || event.final,
                 deliveryState = AgentDeliveryState.SENT,
             ).toEntity(),
         )
-        if (!message.fromMe && event.final) {
-            _state.update { it.copy(progress = null) }
-        }
     }
 
     private suspend fun updateCursor(
@@ -1254,6 +1633,8 @@ class GerinAgentRepository @Inject constructor(
                         status = GerinAgentStatus.REVOKED,
                         busy = false,
                         progress = null,
+                        activeJobs = emptyList(),
+                        stopInProgress = false,
                         errorCode = error.code,
                         notifyEnabled = false,
                     )
@@ -1302,6 +1683,7 @@ class GerinAgentRepository @Inject constructor(
             if (!foreground || currentSession == null) break
             try {
                 syncNowInternal(checkBootstrap = false)
+                retryOutboxInternal(echoedOnly = true)
                 delayMs = 2_000L
             } catch (error: CancellationException) {
                 break
@@ -1330,6 +1712,7 @@ class GerinAgentRepository @Inject constructor(
         while (foreground && currentSession != null) {
             try {
                 syncNowInternal()
+                retryOutboxInternal(echoedOnly = true)
                 val session = validSession()
                 val link = ensureLink(session)
                 val sync = dao.findSyncState(link.linkId)
@@ -1347,6 +1730,13 @@ class GerinAgentRepository @Inject constructor(
                         }
                         if (event.seq >= currentCursor) {
                             applyEventLocked(event, link.linkId)
+                            val reconcileJob = when (event) {
+                                is AgentStoppedEvent, is AgentErrorEvent -> true
+                                is AgentMessageEvent -> event.final && !event.message.fromMe
+                                is AgentProgressEvent -> event.progress.phase == "done"
+                                else -> false
+                            }
+                            if (reconcileJob) refreshActiveJobsLocked(link.linkId)
                             updateCursor(
                                 link.linkId,
                                 maxOf(currentCursor, event.seq),

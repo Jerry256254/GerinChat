@@ -4,6 +4,7 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeOutgoing
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeOutgoing
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.mergeReceiptAttachments
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
@@ -26,6 +27,84 @@ class AgentLocalCodecTest {
             AgentOutgoingAttachment("upload-1", "/private/upload", "a.txt", "text/plain", 10L, "attachment-1"),
         )
         assertEquals(original, decodeOutgoing(encodeOutgoing(original)))
+    }
+
+    @Test
+    fun `canonical receipt metadata replaces placeholders but keeps local files`() {
+        val local = listOf(
+            AgentAttachment("upload-local", "old.png", "image/png", 123L, "/private/photo"),
+            AgentAttachment("a2", "old.pdf", "application/pdf", 456L, "/private/document"),
+        )
+        val receipt = listOf(
+            AgentAttachment("a1", "canonical.png", "image/png", 123L),
+            AgentAttachment("a2", "canonical.pdf", "application/pdf", 456L),
+        )
+        val merged = mergeReceiptAttachments(receipt, local)
+        assertEquals("canonical.png", merged[0].fileName)
+        assertEquals("/private/photo", merged[0].localPath)
+        assertEquals("canonical.pdf", merged[1].fileName)
+        assertEquals("/private/document", merged[1].localPath)
+    }
+
+    @Test
+    fun `receipt attachment count mismatch fails before local state changes`() {
+        try {
+            mergeReceiptAttachments(
+                listOf(AgentAttachment("a1", "a.txt", "text/plain", 1L)),
+                emptyList(),
+            )
+            throw AssertionError("accepted attachment count mismatch")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun `reordered attachments keep the correct local pair`() {
+        val local = listOf(
+            AgentAttachment("a1", "one.txt", "text/plain", 1L, "/private/one"),
+            AgentAttachment("a2", "two.txt", "text/plain", 2L, "/private/two"),
+        )
+        val receipt = listOf(
+            AgentAttachment("a2", "two-canonical.txt", "text/plain", 2L),
+            AgentAttachment("a1", "one-canonical.txt", "text/plain", 1L),
+        )
+        val merged = mergeReceiptAttachments(receipt, local)
+        assertEquals("/private/two", merged[0].localPath)
+        assertEquals("/private/one", merged[1].localPath)
+    }
+
+    @Test
+    fun `duplicate or ambiguous attachment mappings are rejected`() {
+        val local = listOf(
+            AgentAttachment("local-1", "one.txt", "text/plain", 1L, "/private/one"),
+            AgentAttachment("local-2", "two.txt", "text/plain", 1L, "/private/two"),
+        )
+        val ambiguous = listOf(
+            AgentAttachment("remote-1", "one.txt", "text/plain", 1L),
+            AgentAttachment("remote-2", "two.txt", "text/plain", 1L),
+        )
+        try {
+            mergeReceiptAttachments(ambiguous, local)
+            throw AssertionError("accepted ambiguous equal-size mapping")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+        try {
+            mergeReceiptAttachments(listOf(ambiguous[0], ambiguous[0]), local)
+            throw AssertionError("accepted duplicate remote ids")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+        try {
+            mergeReceiptAttachments(
+                listOf(AgentAttachment("local-1", "one.txt", "text/plain", 2L)),
+                listOf(local[0]),
+            )
+            throw AssertionError("accepted exact-id size mismatch")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
     }
 
     @Test

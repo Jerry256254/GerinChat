@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Менеджер паролей</string>
     <string name="gerin_agent_logout">Выйти из аккаунта Gerin</string>
+    <string name="gerin_agent_stop_work">Остановить работу</string>
+    <string name="gerin_agent_notice_stop_confirmed">Работа остановлена.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">Остановка не подтверждена. Попробуй ещё раз.</string>
+    <string name="gerin_agent_notice_stop_terminal">Работа уже завершена.</string>
+    <string name="gerin_agent_stop_retry">Повторить остановку</string>
+    <string name="gerin_agent_stop_unconfirmed_label">Остановка не подтверждена.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">Работа уже была остановлена.</string>
+    <string name="gerin_agent_notice_stop_not_found">Эта задача больше недоступна.</string>
 </resources>

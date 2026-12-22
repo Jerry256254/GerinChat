@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Менеджер паролів</string>
     <string name="gerin_agent_logout">Вийти з облікового запису Gerin</string>
+    <string name="gerin_agent_stop_work">Зупинити роботу</string>
+    <string name="gerin_agent_notice_stop_confirmed">Роботу зупинено.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">Зупинку не підтверджено. Спробуй ще раз.</string>
+    <string name="gerin_agent_notice_stop_terminal">Роботу вже завершено.</string>
+    <string name="gerin_agent_stop_retry">Повторити зупинку</string>
+    <string name="gerin_agent_stop_unconfirmed_label">Зупинку не підтверджено.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">Роботу вже зупинено.</string>
+    <string name="gerin_agent_notice_stop_not_found">Ця задача вже недоступна.</string>
 </resources>

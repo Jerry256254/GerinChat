@@ -64,6 +64,8 @@ fun ThreadInputBar(
     onDeleteVoice: () -> Unit,
     onSend: () -> Unit,
     micButton: @Composable () -> Unit,
+    /** Optional host-specific action (Gerin Stop); null preserves the shared send/mic behavior. */
+    trailingAction: (@Composable () -> Unit)? = null,
     /** Agent channels are text/file only; existing P2P threads keep the microphone default. */
     showMicrophone: Boolean = true,
     hazeState: HazeState? = null,
@@ -223,14 +225,14 @@ fun ThreadInputBar(
                         .size(HertzDimensions.TouchTarget),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (canSend || !showMicrophone) {
-                        ChatInputSendButton(
+                    when {
+                        trailingAction != null -> trailingAction()
+                        canSend || !showMicrophone -> ChatInputSendButton(
                             onClick = onSend,
                             contentDescription = stringResource(R.string.common_send),
                             enabled = canSend,
                         )
-                    } else {
-                        micButton()
+                        else -> micButton()
                     }
                 }
             }

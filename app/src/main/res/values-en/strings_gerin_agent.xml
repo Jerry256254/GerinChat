@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Password manager</string>
     <string name="gerin_agent_logout">Log out of Gerin</string>
+    <string name="gerin_agent_stop_work">Stop work</string>
+    <string name="gerin_agent_notice_stop_confirmed">Work stopped.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">Stopping wasn’t confirmed. Try again.</string>
+    <string name="gerin_agent_notice_stop_terminal">The work had already finished.</string>
+    <string name="gerin_agent_stop_retry">Retry stopping</string>
+    <string name="gerin_agent_stop_unconfirmed_label">Stopping wasn’t confirmed.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">Work had already been stopped.</string>
+    <string name="gerin_agent_notice_stop_not_found">This job is no longer available.</string>
 </resources>

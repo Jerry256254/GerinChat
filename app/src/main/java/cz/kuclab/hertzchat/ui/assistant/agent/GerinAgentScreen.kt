@@ -72,11 +72,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.agent.GerinAgentState
 import cz.kuclab.hertzchat.data.agent.GerinAgentStatus
+import cz.kuclab.hertzchat.data.agent.currentStopJob
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import cz.kuclab.hertzchat.network.agent.AgentProgress
+import cz.kuclab.hertzchat.network.agent.agentStopButtonEnabled
+import cz.kuclab.hertzchat.network.agent.agentStopButtonVisible
 import cz.kuclab.hertzchat.ui.chat.LogicalMessageBubble
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
@@ -102,6 +105,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import java.io.File
+import kotlinx.coroutines.delay
 
 @Composable
 fun GerinAgentScreen(
@@ -120,13 +124,29 @@ fun GerinAgentScreen(
     val authorizationUrl by viewModel.authorizationUrl.collectAsState()
     val rows = remember(messages) { gerinAgentMessageRows(messages) }
     val currentProgress = state.progress
-    val showTyping = state.hasLink && currentProgress?.phase in setOf("thinking", "using_tools")
-    val mascotState = if (showTyping) GerinMascotState.TYPING else GerinMascotState.IDLE
+    val showTyping = state.hasLink && state.networkOnline &&
+        state.status == GerinAgentStatus.CONNECTED &&
+        currentProgress?.phase in setOf("thinking", "using_tools")
+    var doneMascotVisible by remember { mutableStateOf(false) }
+    var donePhaseVisible by remember { mutableStateOf(false) }
+    val mascotState = gerinMascotState(
+        connected = state.networkOnline && state.status == GerinAgentStatus.CONNECTED,
+        hasLink = state.hasLink,
+        phase = currentProgress?.phase,
+        errorCode = state.errorCode,
+        stopped = state.activeJobs.currentStopJob()?.stopUnconfirmed == true,
+        doneMessageVisible = doneMascotVisible,
+        donePhaseVisible = donePhaseVisible,
+    )
+    val latestMessageId = rows.lastOrNull()?.message?.messageId
+    var previousMessageId by remember { mutableStateOf(latestMessageId) }
+    var hasRowsSnapshot by remember { mutableStateOf(rows.isNotEmpty()) }
     val snackbar = remember { SnackbarHostState() }
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
     val sharedPendingAngle = rememberSharedAtomAngle(
-        enabled = showTyping || currentProgress?.phase == "waiting_for_user",
+        enabled = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
+            (showTyping || currentProgress?.phase == "waiting_for_user"),
     )
     var chromeHeightPx by remember { mutableIntStateOf(0) }
     var composerHeightPx by remember { mutableIntStateOf(0) }
@@ -180,7 +200,40 @@ fun GerinAgentScreen(
             }
         }
     }
-    LaunchedEffect(rows.lastOrNull()?.message?.messageId, showTyping) {
+    LaunchedEffect(currentProgress?.phase, state.hasLink) {
+        if (state.hasLink && currentProgress?.phase == "done") {
+            donePhaseVisible = true
+            try {
+                delay(1_200L)
+            } finally {
+                donePhaseVisible = false
+            }
+        } else {
+            donePhaseVisible = false
+        }
+    }
+    LaunchedEffect(latestMessageId) {
+        val previous = previousMessageId
+        if (!hasRowsSnapshot) {
+            if (latestMessageId == null) return@LaunchedEffect
+            hasRowsSnapshot = true
+            previousMessageId = latestMessageId
+            return@LaunchedEffect
+        }
+        previousMessageId = latestMessageId
+        val latest = rows.lastOrNull()?.message
+        if (latest != null && latest.messageId != previous && !latest.fromMe &&
+            latest.isFinal && !latest.deleted
+        ) {
+            doneMascotVisible = true
+            try {
+                delay(1_200L)
+            } finally {
+                doneMascotVisible = false
+            }
+        }
+    }
+    LaunchedEffect(latestMessageId, showTyping) {
         val layout = listState.layoutInfo
         val lastIndex = layout.totalItemsCount - 1
         val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index
@@ -325,6 +378,7 @@ fun GerinAgentScreen(
                     },
                     onPickFiles = { mimeTypes -> filePicker.launch(mimeTypes) },
                     onSend = viewModel::send,
+                    onStopWork = viewModel::stopWork,
                     modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { composerHeightPx = it.height },
                 )
             }
@@ -498,8 +552,22 @@ private fun AgentComposer(
     onRemoveAttachment: (PendingAttachment) -> Unit,
     onPickFiles: (Array<String>) -> Unit,
     onSend: () -> Unit,
+    onStopWork: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val stopJob = state.activeJobs.currentStopJob()
+    val unconfirmedJob = state.activeJobs.lastOrNull { it.stopUnconfirmed }
+    val stopVisible = agentStopButtonVisible(
+        jobId = stopJob?.jobId,
+        jobState = stopJob?.state,
+        stopUnconfirmed = stopJob?.stopUnconfirmed == true,
+        composerEmpty = draft.isBlank() && pending.isEmpty(),
+    )
+    val stopEnabled = agentStopButtonEnabled(
+        networkOnline = state.networkOnline,
+        connected = state.status == GerinAgentStatus.CONNECTED,
+        stopInProgress = state.stopInProgress,
+    )
     val pendingUi = pending.map { attachment ->
         PendingAttachment(
             file = File(attachment.path),
@@ -508,60 +576,109 @@ private fun AgentComposer(
             fileName = attachment.fileName,
         )
     }
-    ThreadInputBar(
-        draft = draft,
-        onDraftChange = onDraftChange,
-        placeholder = stringResource(R.string.gerin_agent_message_placeholder),
-        leading = {
-            Box {
-                GlassCircleButton(
-                    icon = HertzIcons.Attach,
-                    contentDescription = stringResource(R.string.chat_attach),
-                    onClick = { onAttachMenuChange(true) },
-                    size = HertzDimensions.TouchTarget,
-                    visualSize = HertzDimensions.ComposerControlVisualSize,
-                    iconSize = HertzDimensions.ComposerIconSize,
-                    showFocusRing = false,
-                    hazeState = hazeState,
-                )
-                GlassMenu(
-                    expanded = attachMenuOpen,
-                    onDismissRequest = { onAttachMenuChange(false) },
-                    placement = GlassMenuPlacement(
-                        horizontal = GlassMenuHorizontal.Start,
-                        vertical = GlassMenuVertical.Above,
+    Column(modifier = modifier) {
+        if (unconfirmedJob != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = HertzDimensions.BarHorizontalPadding,
+                        vertical = HertzDimensions.Grid,
                     ),
-                ) {
-                    GlassMenuItem(
-                        text = stringResource(R.string.common_image),
-                        onClick = {
-                            onAttachMenuChange(false)
-                            onPickFiles(arrayOf("image/jpeg", "image/png", "image/webp", "image/gif"))
-                        },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            ) {
+                Text(
+                    text = stringResource(R.string.gerin_agent_stop_unconfirmed_label),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassTextButton(
+                    text = stringResource(R.string.gerin_agent_stop_retry),
+                    onClick = { onStopWork(unconfirmedJob.jobId) },
+                    enabled = stopEnabled,
+                    destructive = true,
+                )
+            }
+        }
+        ThreadInputBar(
+            draft = draft,
+            onDraftChange = onDraftChange,
+            placeholder = stringResource(R.string.gerin_agent_message_placeholder),
+            leading = {
+                Box {
+                    GlassCircleButton(
+                        icon = HertzIcons.Attach,
+                        contentDescription = stringResource(R.string.chat_attach),
+                        onClick = { onAttachMenuChange(true) },
+                        size = HertzDimensions.TouchTarget,
+                        visualSize = HertzDimensions.ComposerControlVisualSize,
+                        iconSize = HertzDimensions.ComposerIconSize,
+                        showFocusRing = false,
+                        hazeState = hazeState,
                     )
-                    GlassMenuItem(
-                        text = stringResource(R.string.common_file),
-                        onClick = {
-                            onAttachMenuChange(false)
-                            onPickFiles(state.limits.allowedMimeTypes.toTypedArray())
-                        },
+                    GlassMenu(
+                        expanded = attachMenuOpen,
+                        onDismissRequest = { onAttachMenuChange(false) },
+                        placement = GlassMenuPlacement(
+                            horizontal = GlassMenuHorizontal.Start,
+                            vertical = GlassMenuVertical.Above,
+                        ),
+                    ) {
+                        GlassMenuItem(
+                            text = stringResource(R.string.common_image),
+                            onClick = {
+                                onAttachMenuChange(false)
+                                onPickFiles(arrayOf("image/jpeg", "image/png", "image/webp", "image/gif"))
+                            },
+                        )
+                        GlassMenuItem(
+                            text = stringResource(R.string.common_file),
+                            onClick = {
+                                onAttachMenuChange(false)
+                                onPickFiles(state.limits.allowedMimeTypes.toTypedArray())
+                            },
+                        )
+                    }
+                }
+            },
+            attachments = pendingUi,
+            onRemoveAttachment = onRemoveAttachment,
+            isRecording = false,
+            recordElapsedMs = 0L,
+            recordLevel = 0f,
+            pendingVoice = null,
+            onDeleteVoice = {},
+            onSend = onSend,
+            micButton = {},
+            trailingAction = if (stopVisible && stopJob != null) {
+                {
+                    GlassCircleButton(
+                        icon = HertzIcons.Stop,
+                        contentDescription = stringResource(
+                            if (stopJob.stopUnconfirmed) {
+                                R.string.gerin_agent_stop_retry
+                            } else {
+                                R.string.gerin_agent_stop_work
+                            },
+                        ),
+                        onClick = { onStopWork(stopJob.jobId) },
+                        enabled = stopEnabled,
+                        danger = true,
+                        size = HertzDimensions.TouchTarget,
+                        visualSize = HertzDimensions.ComposerControlVisualSize,
+                        iconSize = HertzDimensions.ComposerIconSize,
+                        showFocusRing = false,
                     )
                 }
-            }
-        },
-        attachments = pendingUi,
-        onRemoveAttachment = onRemoveAttachment,
-        isRecording = false,
-        recordElapsedMs = 0L,
-        recordLevel = 0f,
-        pendingVoice = null,
-        onDeleteVoice = {},
-        onSend = onSend,
-        micButton = {},
-        showMicrophone = false,
-        hazeState = hazeState,
-        modifier = modifier,
-    )
+            } else {
+                null
+            },
+            showMicrophone = false,
+            hazeState = hazeState,
+        )
+    }
 }
 
 @Composable
@@ -866,6 +983,11 @@ fun agentNoticeText(context: Context, code: String): String = context.getString(
         "NOTIFY_SETUP_FAILED" -> R.string.gerin_agent_notice_notify_failed
         "INPUT_REQUIRED_UNSUPPORTED" -> R.string.gerin_agent_notice_input_required
         "REVOKE_SERVER_FAILED" -> R.string.gerin_agent_notice_revoke_server_failed
+        "STOP_CONFIRMED" -> R.string.gerin_agent_notice_stop_confirmed
+        "STOP_UNCONFIRMED", "E_AGENT_STOP_FAILED" -> R.string.gerin_agent_notice_stop_unconfirmed
+        "STOP_ALREADY_STOPPED" -> R.string.gerin_agent_notice_stop_already_stopped
+        "STOP_ALREADY_TERMINAL" -> R.string.gerin_agent_notice_stop_terminal
+        "STOP_NOT_FOUND", "E_JOB_NOT_FOUND" -> R.string.gerin_agent_notice_stop_not_found
         "E_LINK_REVOKED", "invalid_grant" -> R.string.gerin_agent_notice_revoked
         "CURSOR_EXPIRED" -> R.string.gerin_agent_notice_cursor
         else -> R.string.gerin_agent_notice_generic

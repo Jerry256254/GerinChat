@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Passwort-Manager</string>
     <string name="gerin_agent_logout">Gerin-Konto abmelden</string>
+    <string name="gerin_agent_stop_work">Arbeit stoppen</string>
+    <string name="gerin_agent_notice_stop_confirmed">Arbeit gestoppt.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">Stoppen wurde nicht bestätigt. Versuch es erneut.</string>
+    <string name="gerin_agent_notice_stop_terminal">Die Arbeit war bereits beendet.</string>
+    <string name="gerin_agent_stop_retry">Stoppen wiederholen</string>
+    <string name="gerin_agent_stop_unconfirmed_label">Stoppen wurde nicht bestätigt.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">Die Arbeit wurde bereits gestoppt.</string>
+    <string name="gerin_agent_notice_stop_not_found">Diese Aufgabe ist nicht mehr verfügbar.</string>
 </resources>

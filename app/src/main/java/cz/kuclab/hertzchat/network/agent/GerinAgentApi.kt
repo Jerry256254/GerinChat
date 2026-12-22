@@ -127,8 +127,29 @@ class GerinAgentApi internal constructor(
                 "attachmentIds" to JsonArray(attachmentIds.map(::JsonPrimitive)),
             ),
         ).toString()
-        return GerinAgentJson.parseSendReceipt(
-            executeJson(authorized(GerinAgentContract.CHANNEL_BASE_PATH + "/messages", accessToken, jsonPost(body))).body,
+        val response = executeJson(
+            authorized(GerinAgentContract.CHANNEL_BASE_PATH + "/messages", accessToken, jsonPost(body)),
+        )
+        if (response.code != 202) throw AgentContractException("Send message expected HTTP 202")
+        val receipt = GerinAgentJson.parseSendReceipt(response.body)
+        if (receipt.clientMessageId != clientMessageId) {
+            throw AgentContractException("Send receipt clientMessageId mismatch")
+        }
+        return receipt
+    }
+
+    suspend fun job(accessToken: String, jobId: String): AgentJobSnapshot {
+        val path = GerinAgentContract.CHANNEL_BASE_PATH + "/jobs/${encodedJobId(jobId)}"
+        return GerinAgentJson.parseJobSnapshot(executeJson(authorized(path, accessToken)).body)
+    }
+
+    suspend fun stopJob(accessToken: String, jobId: String): AgentJobSnapshot {
+        val path = GerinAgentContract.CHANNEL_BASE_PATH + "/jobs/${encodedJobId(jobId)}/stop"
+        // Durry's contract requires an empty POST body, not a JSON {} document.
+        val empty = "".toRequestBody("application/json; charset=utf-8".toMediaType())
+        return GerinAgentJson.parseJobSnapshot(
+            executeJson(authorized(path, accessToken, empty)).body,
+            requireStopResponse = true,
         )
     }
 
@@ -265,6 +286,11 @@ class GerinAgentApi internal constructor(
         request(path, body).newBuilder().header("Authorization", "Bearer $token").build()
 
     private fun jsonPost(body: String) = body.toRequestBody("application/json; charset=utf-8".toMediaType())
+
+    private fun encodedJobId(jobId: String): String {
+        require(isValidAgentJobId(jobId)) { "Invalid job id" }
+        return URLEncoder.encode(jobId, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    }
 
     private fun formPost(body: FormBody) = body
 

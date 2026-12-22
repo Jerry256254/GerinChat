@@ -54,6 +54,39 @@ class AgentRevisionPolicyTest {
     }
 
     @Test
+    fun `receipt placeholder accepts canonical echo once but not a later duplicate`() {
+        assertTrue(
+            shouldApplyAgentMessageRevision(
+                existingSeq = 57L,
+                existingRevision = AGENT_RECEIPT_REVISION,
+                existingIsFinal = true,
+                incomingSeq = 57L,
+                incomingRevision = 0L,
+                incomingFinal = true,
+            ),
+        )
+        assertFalse(
+            shouldApplyAgentMessageRevision(
+                existingSeq = 57L,
+                existingRevision = AGENT_RECEIPT_REVISION,
+                existingIsFinal = true,
+                incomingSeq = 57L,
+                incomingRevision = 0L,
+                incomingFinal = false,
+            ),
+        )
+        assertFalse(shouldApplyAgentMessageRevision(57L, 0L, true, 57L, 0L, true))
+    }
+
+    @Test
+    fun `only a canonical echo triggers idempotent receipt recovery`() {
+        assertFalse(agentEchoNeedsReceipt("client-1", null, null))
+        assertFalse(agentEchoNeedsReceipt("client-1", "client-1", 0L))
+        assertTrue(agentEchoNeedsReceipt("client-1", "server-message-1", 57L))
+        assertTrue(agentEchoNeedsReceipt("client-1", "client-1", 57L))
+    }
+
+    @Test
     fun `exclusive cursor never re reads the delivered seq`() {
         assertEquals(0L, agentSyncRequestAfter(0L))
         assertEquals(1L, agentSyncRequestAfter(1L))

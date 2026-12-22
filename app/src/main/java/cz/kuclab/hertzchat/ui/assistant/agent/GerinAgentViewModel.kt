@@ -124,6 +124,8 @@ class GerinAgentViewModel @Inject constructor(
 
     fun retrySync() = repository.syncNow()
 
+    fun stopWork(jobId: String) = repository.stopWork(jobId)
+
     fun retryOutbox() = repository.retryOutbox()
 
     fun startForeground() = repository.startForeground()

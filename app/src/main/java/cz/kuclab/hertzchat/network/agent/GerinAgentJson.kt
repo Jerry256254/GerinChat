@@ -135,7 +135,27 @@ object GerinAgentJson {
         val type = source.string("type") ?: return AgentUnknownEvent(seq, "")
         return when (type) {
             "agent.message", "user.message" -> parseMessageEvent(source, linkId, type, seq)
-            "agent.progress" -> AgentProgressEvent(seq, parseProgress(source))
+            "agent.progress" -> AgentProgressEvent(
+                seq = seq,
+                progress = parseProgress(source),
+                jobId = source.optionalJobId(),
+                messageId = source.string("messageId", "message_id"),
+            )
+            "agent.stopped" -> {
+                val conversationId = source.string("conversationId", "conversation_id")
+                    ?: throw AgentContractException("Stopped conversation id is missing")
+                val createdAt = source.string("createdAt", "created_at")?.let(::parseTimestamp)
+                    ?: source.long("createdAtEpochMs", "created_at_epoch_ms")
+                    ?: throw AgentContractException("Stopped timestamp is missing")
+                if (createdAt < 0L) throw AgentContractException("Invalid stopped timestamp")
+                AgentStoppedEvent(
+                    seq = seq,
+                    jobId = source.optionalJobId() ?: throw AgentContractException("Stopped job id is missing"),
+                    conversationId = conversationId,
+                    createdAtEpochMs = createdAt,
+                    messageId = source.string("messageId", "message_id"),
+                )
+            }
             "message.deleted" -> {
                 val messageId = source.string("messageId", "message_id")
                     ?: throw AgentContractException("Deleted message id is missing")
@@ -149,7 +169,12 @@ object GerinAgentJson {
                     sourceLinkId = source.string("appLinkId", "app_link_id"),
                 )
             }
-            "agent.error" -> AgentErrorEvent(seq, source.string("code", "errorCode", "error_code") ?: "AGENT_ERROR")
+            "agent.error" -> AgentErrorEvent(
+                seq = seq,
+                code = source.string("code", "errorCode", "error_code") ?: "AGENT_ERROR",
+                jobId = source.optionalJobId(),
+                messageId = source.string("messageId", "message_id"),
+            )
             "agent.input_required", "input_required" -> AgentInputRequiredEvent(seq)
             else -> AgentUnknownEvent(
                 seq = seq,
@@ -168,9 +193,71 @@ object GerinAgentJson {
         val messageId = root.string("messageId", "message_id")
             ?: throw AgentContractException("messageId is missing")
         val seq = root.long("seq") ?: throw AgentContractException("seq is missing")
+        if (seq < 0L) throw AgentContractException("Invalid send receipt seq")
         val created = root.string("createdAt", "created_at")?.let(::parseTimestamp)
-            ?: root.long("createdAtEpochMs", "created_at_epoch_ms") ?: System.currentTimeMillis()
-        return AgentSendReceipt(messageId, seq, created, root.bool("idempotent") ?: false)
+            ?: root.long("createdAtEpochMs", "created_at_epoch_ms")
+            ?: throw AgentContractException("Send receipt createdAt is missing")
+        if (created < 0L) throw AgentContractException("Invalid send receipt timestamp")
+        val jobId = root.optionalJobId() ?: throw AgentContractException("Send receipt jobId is missing")
+        val state = root.string("state") ?: throw AgentContractException("Send receipt state is missing")
+        if (state !in GerinAgentContract.JOB_STATES) {
+            throw AgentContractException("Invalid send receipt job state")
+        }
+        val clientMessageId = root.string("clientMessageId", "client_message_id")
+            ?: throw AgentContractException("Send receipt clientMessageId is missing")
+        return AgentSendReceipt(
+            messageId = messageId,
+            seq = seq,
+            createdAtEpochMs = created,
+            attachments = parseAttachments(root, required = true),
+            clientMessageId = clientMessageId,
+            jobId = jobId,
+            state = state,
+            idempotent = root.bool("idempotent") ?: false,
+        )
+    }
+
+    fun parseJobSnapshot(body: String, requireStopResponse: Boolean = false): AgentJobSnapshot {
+        val root = objectBody(body).let { it.obj("data") ?: it }
+        val jobId = root.optionalJobId() ?: throw AgentContractException("jobId is missing")
+        val conversationId = root.string("conversationId", "conversation_id")
+            ?: throw AgentContractException("conversationId is missing")
+        val messageId = root.string("messageId", "message_id")
+            ?: throw AgentContractException("messageId is missing")
+        val state = root.string("state") ?: throw AgentContractException("Job state is missing")
+        val terminal = root.bool("terminal") ?: throw AgentContractException("Job terminal flag is missing")
+        val stopped = root.bool("stopped") ?: throw AgentContractException("Job stopped flag is missing")
+        val alreadyTerminal = root.bool("alreadyTerminal", "already_terminal")
+            ?: if (requireStopResponse) {
+                throw AgentContractException("Stop alreadyTerminal flag is missing")
+            } else {
+                false
+            }
+        val code = root.string("code")
+        if (state !in GerinAgentContract.JOB_STATES ||
+            terminal != (state in GerinAgentContract.TERMINAL_JOB_STATES) ||
+            (alreadyTerminal && !terminal) ||
+            (stopped && (!terminal || state != "chyba" || code != "E_ZRUSENO")) ||
+            (code == "E_ZRUSENO" && !stopped) ||
+            (requireStopResponse && (!terminal || (!alreadyTerminal && !stopped)))
+        ) {
+            throw AgentContractException("Invalid job snapshot")
+        }
+        return AgentJobSnapshot(
+            jobId = jobId,
+            conversationId = conversationId,
+            messageId = messageId,
+            state = state,
+            code = code,
+            resultMessageId = root.string("resultMessageId", "result_message_id"),
+            stopped = stopped,
+            terminal = terminal,
+            createdAtEpochMs = root.string("createdAt", "created_at")?.let(::parseTimestamp)
+                ?: root.long("createdAtEpochMs", "created_at_epoch_ms") ?: 0L,
+            updatedAtEpochMs = root.string("updatedAt", "updated_at")?.let(::parseTimestamp)
+                ?: root.long("updatedAtEpochMs", "updated_at_epoch_ms") ?: 0L,
+            alreadyTerminal = alreadyTerminal,
+        )
     }
 
     fun parseUploadReceipt(body: String, fallbackClientUploadId: String): AgentUploadReceipt {
@@ -214,19 +301,7 @@ object GerinAgentJson {
         val created = messageSource.string("createdAt", "created_at")?.let(::parseTimestamp)
             ?: messageSource.long("createdAtEpochMs", "created_at_epoch_ms") ?: 0L
         if (created < 0L) throw AgentContractException("Invalid message timestamp")
-        val attachments = (messageSource["attachments"] as? JsonArray).orEmpty().map { element ->
-            val item = element as? JsonObject ?: throw AgentContractException("Invalid attachment")
-            val id = item.string("attachmentId", "attachment_id", "id")
-                ?: throw AgentContractException("attachmentId is missing")
-            val sizeBytes = item.long("size", "sizeBytes", "size_bytes") ?: 0L
-            if (sizeBytes < 0L) throw AgentContractException("Invalid attachment size")
-            AgentAttachment(
-                attachmentId = id,
-                fileName = item.string("filename", "fileName", "name") ?: "attachment",
-                mimeType = item.string("mime", "mimeType", "contentType") ?: "application/octet-stream",
-                sizeBytes = sizeBytes,
-            )
-        }
+        val attachments = parseAttachments(messageSource)
         val finalValue = messageSource.bool("final")
         if (type == "agent.message" && finalValue == null) {
             throw AgentContractException("Agent message final flag is missing")
@@ -251,7 +326,34 @@ object GerinAgentJson {
             final = finalValue ?: true,
             sourceLinkId = messageSource.string("appLinkId", "app_link_id")
                 ?: source.string("appLinkId", "app_link_id"),
+            jobId = messageSource.optionalJobId() ?: source.optionalJobId(),
         )
+    }
+
+    private fun parseAttachments(source: JsonObject, required: Boolean = false): List<AgentAttachment> {
+        val element = source["attachments"]
+        if (element == null && !required) return emptyList()
+        val array = element as? JsonArray ?: throw AgentContractException("attachments is missing or invalid")
+        return array.map { itemElement ->
+            val item = itemElement as? JsonObject ?: throw AgentContractException("Invalid attachment")
+            val id = item.string("attachmentId", "attachment_id", "id")
+                ?: throw AgentContractException("attachmentId is missing")
+            if (!isValidAgentAttachmentId(id)) throw AgentContractException("Invalid attachment id")
+            val sizeBytes = item.long("size", "sizeBytes", "size_bytes") ?: 0L
+            if (sizeBytes < 0L) throw AgentContractException("Invalid attachment size")
+            AgentAttachment(
+                attachmentId = id,
+                fileName = item.string("filename", "fileName", "name") ?: "attachment",
+                mimeType = item.string("mime", "mimeType", "contentType") ?: "application/octet-stream",
+                sizeBytes = sizeBytes,
+            )
+        }
+    }
+
+    private fun JsonObject.optionalJobId(): String? {
+        val value = string("jobId", "job_id") ?: return null
+        if (!isValidAgentJobId(value)) throw AgentContractException("Invalid job id")
+        return value
     }
 
     private fun parseProgress(source: JsonObject): AgentProgress {
@@ -358,9 +460,10 @@ private fun parseTimestamp(value: String): Long = parseAgentTimestamp(value)
 
 private fun agentEventIdentity(event: AgentChannelEvent): String = when (event) {
     is AgentMessageEvent -> "message:${event.message.messageId}:${event.origin}:${event.message.fromMe}"
-    is AgentProgressEvent -> "progress"
+    is AgentProgressEvent -> "progress:${event.jobId}:${event.progress.phase}"
+    is AgentStoppedEvent -> "stopped:${event.jobId}:${event.conversationId}:${event.messageId}"
     is AgentDeletedEvent -> "deleted:${event.messageId}:${event.origin}"
-    is AgentErrorEvent -> "error"
+    is AgentErrorEvent -> "error:${event.jobId}:${event.code}"
     is AgentInputRequiredEvent -> "input-required"
     is AgentUnknownEvent -> "unknown:${event.type}"
 }
@@ -424,6 +527,7 @@ class AgentSseParser(private val linkId: String) {
     private fun eventType(event: AgentChannelEvent): String = when (event) {
         is AgentMessageEvent -> if (event.message.fromMe) "user.message" else "agent.message"
         is AgentProgressEvent -> "agent.progress"
+        is AgentStoppedEvent -> "agent.stopped"
         is AgentDeletedEvent -> "message.deleted"
         is AgentErrorEvent -> "agent.error"
         is AgentInputRequiredEvent -> "agent.input_required"

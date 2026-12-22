@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Správce hesel</string>
     <string name="gerin_agent_logout">Odhlásit Gerin účet</string>
+    <string name="gerin_agent_stop_work">Stop práce</string>
+    <string name="gerin_agent_notice_stop_confirmed">Práce zastavená.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">Zastavení se nepotvrdilo. Zkus to znovu.</string>
+    <string name="gerin_agent_notice_stop_terminal">Práce už byla ukončená.</string>
+    <string name="gerin_agent_stop_retry">Zopakovat zastavení</string>
+    <string name="gerin_agent_stop_unconfirmed_label">Zastavení se nepotvrdilo.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">Práce už byla zastavená.</string>
+    <string name="gerin_agent_notice_stop_not_found">Úloha už není dostupná.</string>
 </resources>

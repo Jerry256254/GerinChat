@@ -185,6 +185,9 @@ object HertzIcons {
         )
     }
     val Close: ImageVector by lazy { strokeIcon("HertzClose", "M18 6L6 18M6 6l12 12") }
+    val Stop: ImageVector by lazy {
+        fillIcon("HertzStop", "M7 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z")
+    }
     val Check: ImageVector by lazy { strokeIcon("HertzCheck", "M5 12l4 4L19 6") }
     val ErrorOutline: ImageVector by lazy {
         strokeIcon("HertzErrorOutline", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7v6M12 16v0.01")

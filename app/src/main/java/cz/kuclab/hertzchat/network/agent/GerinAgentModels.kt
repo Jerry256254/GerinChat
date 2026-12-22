@@ -31,6 +31,9 @@ object GerinAgentContract {
         "text/csv",
     )
     val PROGRESS_PHASES = setOf("thinking", "using_tools", "waiting_for_user", "done")
+    val JOB_STATES = setOf("ceka", "bezi", "hotovo", "chyba")
+    val ACTIVE_JOB_STATES = setOf("ceka", "bezi")
+    val TERMINAL_JOB_STATES = setOf("hotovo", "chyba")
     // Tools are labels, never free-form model text. Unknown labels are discarded.
     val PROGRESS_TOOLS = setOf("browser", "files", "gallery", "spaces", "search", "code")
 }
@@ -95,6 +98,9 @@ data class AgentAttachment(
 
 enum class AgentDeliveryState { SENDING, SENT, FAILED }
 
+/** Local sentinel: a POST receipt is visible, but its canonical event echo may still replace it. */
+const val AGENT_RECEIPT_REVISION = -1L
+
 data class AgentMessage(
     val linkId: String,
     val messageId: String,
@@ -117,6 +123,7 @@ data class AgentMessageEvent(
     val origin: String,
     val final: Boolean,
     val sourceLinkId: String? = null,
+    val jobId: String? = null,
 ) : AgentChannelEvent
 
 /**
@@ -138,6 +145,10 @@ fun agentMessageOriginAllowed(
         event.sourceLinkId == event.message.linkId
 }
 
+/** True when a canonical echo exists but its POST receipt/job still needs idempotent recovery. */
+fun agentEchoNeedsReceipt(clientMessageId: String, messageId: String?, seq: Long?): Boolean =
+    messageId != null && seq != null && (messageId != clientMessageId || seq > 0L)
+
 /** Returns true when an incoming revision may replace the stored local row. */
 fun shouldApplyAgentMessageRevision(
     existingSeq: Long?,
@@ -151,6 +162,9 @@ fun shouldApplyAgentMessageRevision(
     if (existingDeleted) return false
     if (existingSeq == null) return true
     if (existingIsFinal == true && !incomingFinal) return false
+    if (existingRevision == AGENT_RECEIPT_REVISION && existingSeq == incomingSeq && incomingRevision >= 0L) {
+        return true
+    }
     if (existingSeq > incomingSeq || (existingRevision ?: 0L) > incomingRevision) return false
     if (existingSeq == incomingSeq && (existingRevision ?: 0L) == incomingRevision && existingIsFinal == true) {
         return false
@@ -202,9 +216,22 @@ fun advancedAgentNotificationCursor(
 fun isValidAgentAttachmentId(value: String): Boolean =
     value.matches(Regex("[A-Za-z0-9._-]{1,128}")) && value != "." && value != ".."
 
+fun isValidAgentJobId(value: String): Boolean = isValidAgentAttachmentId(value)
+
 data class AgentProgressEvent(
     override val seq: Long,
     val progress: AgentProgress,
+    val jobId: String? = null,
+    val messageId: String? = null,
+) : AgentChannelEvent
+
+/** A stop confirmation for exactly one job; it never cancels the rest of the queue. */
+data class AgentStoppedEvent(
+    override val seq: Long,
+    val jobId: String,
+    val conversationId: String,
+    val createdAtEpochMs: Long,
+    val messageId: String? = null,
 ) : AgentChannelEvent
 
 data class AgentDeletedEvent(
@@ -218,6 +245,8 @@ data class AgentDeletedEvent(
 data class AgentErrorEvent(
     override val seq: Long,
     val code: String,
+    val jobId: String? = null,
+    val messageId: String? = null,
 ) : AgentChannelEvent
 
 data class AgentInputRequiredEvent(
@@ -249,8 +278,45 @@ data class AgentSendReceipt(
     val messageId: String,
     val seq: Long,
     val createdAtEpochMs: Long,
+    val attachments: List<AgentAttachment>,
+    val clientMessageId: String,
+    val jobId: String,
+    val state: String,
     val idempotent: Boolean = false,
 )
+
+/** Live channel-v1 job snapshot returned by GET /jobs/<jobId> and POST /jobs/<jobId>/stop. */
+data class AgentJobSnapshot(
+    val jobId: String,
+    val conversationId: String,
+    val messageId: String,
+    val state: String,
+    val code: String? = null,
+    val resultMessageId: String? = null,
+    val stopped: Boolean,
+    val terminal: Boolean,
+    val createdAtEpochMs: Long = 0L,
+    val updatedAtEpochMs: Long = 0L,
+    val alreadyTerminal: Boolean = false,
+) {
+    val active: Boolean
+        get() = !terminal && state in GerinAgentContract.ACTIVE_JOB_STATES
+}
+
+/** Web parity: Stop replaces Send only for an active current job and an empty composer. */
+fun agentStopButtonVisible(
+    jobId: String?,
+    jobState: String?,
+    stopUnconfirmed: Boolean,
+    composerEmpty: Boolean,
+): Boolean = composerEmpty && jobId != null &&
+    (stopUnconfirmed || jobState in GerinAgentContract.ACTIVE_JOB_STATES)
+
+fun agentStopButtonEnabled(
+    networkOnline: Boolean,
+    connected: Boolean,
+    stopInProgress: Boolean,
+): Boolean = networkOnline && connected && !stopInProgress
 
 data class AgentUploadReceipt(
     val attachmentId: String,
@@ -279,6 +345,16 @@ class AgentApiException(
     val oldestSeq: Long? = null,
     val latestSeq: Long? = null,
 ) : Exception("Agent API failed with HTTP $httpStatus ($code)")
+
+enum class AgentStopErrorAction { RETRY_UNCONFIRMED, JOB_NOT_FOUND, FAIL }
+
+fun agentStopErrorAction(error: AgentApiException): AgentStopErrorAction = when {
+    error.httpStatus == 503 && error.code == "E_AGENT_STOP_FAILED" && error.retryable ->
+        AgentStopErrorAction.RETRY_UNCONFIRMED
+    error.httpStatus == 404 && error.code == "E_JOB_NOT_FOUND" ->
+        AgentStopErrorAction.JOB_NOT_FOUND
+    else -> AgentStopErrorAction.FAIL
+}
 
 data class AgentErrorDetails(
     val code: String,

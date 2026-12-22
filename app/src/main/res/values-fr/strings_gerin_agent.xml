@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Gestionnaire de mots de passe</string>
     <string name="gerin_agent_logout">Se déconnecter de Gerin</string>
+    <string name="gerin_agent_stop_work">Arrêter le travail</string>
+    <string name="gerin_agent_notice_stop_confirmed">Travail arrêté.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">L’arrêt n’a pas été confirmé. Réessaie.</string>
+    <string name="gerin_agent_notice_stop_terminal">Le travail était déjà terminé.</string>
+    <string name="gerin_agent_stop_retry">Réessayer l’arrêt</string>
+    <string name="gerin_agent_stop_unconfirmed_label">L’arrêt n’a pas été confirmé.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">Le travail était déjà arrêté.</string>
+    <string name="gerin_agent_notice_stop_not_found">Cette tâche n’est plus disponible.</string>
 </resources>

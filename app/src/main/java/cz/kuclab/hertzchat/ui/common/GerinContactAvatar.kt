@@ -13,10 +13,7 @@ import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
-/** Local mascot states. Server-driven per-user avatars need a separate API contract. */
-enum class GerinMascotState { IDLE, TYPING }
-
-/** The shared Gerin profile picture, with the supplied typing mascot while Gerin works. */
+/** Gerin's local profile picture and Durry's official activity mascots; no network lookup is needed. */
 @Composable
 fun GerinContactAvatar(
     modifier: Modifier = Modifier,
@@ -35,10 +32,12 @@ fun GerinContactAvatar(
     ) {
         Image(
             painter = painterResource(
-                if (state == GerinMascotState.TYPING) {
-                    R.drawable.gerin_avatar_typing
-                } else {
-                    R.drawable.gerin_avatar
+                when (state) {
+                    GerinMascotState.IDLE -> R.drawable.gerin_avatar
+                    GerinMascotState.TYPING -> R.drawable.gerin_avatar_typing
+                    GerinMascotState.THINKING -> R.drawable.gerin_mascot_thinking
+                    GerinMascotState.USING_TOOLS -> R.drawable.gerin_mascot_using_tools
+                    GerinMascotState.DONE -> R.drawable.gerin_mascot_done
                 },
             ),
             contentDescription = contentDescription,

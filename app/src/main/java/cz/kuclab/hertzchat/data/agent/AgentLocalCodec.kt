@@ -47,6 +47,47 @@ object AgentLocalCodec {
         }
     }.getOrElse { throw AgentContractException("Invalid local attachment metadata") }
 
+    /** Keep canonical metadata with an unambiguous one-to-one local file mapping. */
+    fun mergeReceiptAttachments(
+        receipt: List<AgentAttachment>,
+        local: List<AgentAttachment>,
+    ): List<AgentAttachment> {
+        if (receipt.size != local.size) throw AgentContractException("Receipt attachment count mismatch")
+        if (receipt.map { it.attachmentId }.distinct().size != receipt.size ||
+            local.map { it.attachmentId }.distinct().size != local.size
+        ) {
+            throw AgentContractException("Duplicate attachment id")
+        }
+        val assignments = arrayOfNulls<Int>(receipt.size)
+        val usedLocal = mutableSetOf<Int>()
+        // Reserve exact id matches first so an earlier fallback cannot steal one.
+        receipt.forEachIndexed { index, remote ->
+            val exact = local.indexOfFirst { it.attachmentId == remote.attachmentId }
+            if (exact >= 0) {
+                assignments[index] = exact
+                usedLocal += exact
+            }
+        }
+        receipt.forEachIndexed { index, remote ->
+            if (assignments[index] != null) return@forEachIndexed
+            val candidates = local.indices.filter { candidate ->
+                candidate !in usedLocal &&
+                    local[candidate].sizeBytes == remote.sizeBytes &&
+                    local[candidate].mimeType == remote.mimeType
+            }
+            if (candidates.size != 1) throw AgentContractException("Ambiguous attachment mapping")
+            assignments[index] = candidates.single()
+            usedLocal += candidates.single()
+        }
+        return receipt.mapIndexed { index, remote ->
+            val localMatch = local[assignments[index]!!]
+            if (localMatch.sizeBytes != remote.sizeBytes) {
+                throw AgentContractException("Receipt attachment size mismatch")
+            }
+            remote.copy(localPath = localMatch.localPath)
+        }
+    }
+
     fun encodeOutgoing(attachments: List<AgentOutgoingAttachment>): String = JsonArray(
         attachments.map { item ->
             JsonObject(

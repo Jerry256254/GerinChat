@@ -43,4 +43,12 @@
     <string name="gerin_agent_spaces">Spaces</string>
     <string name="gerin_agent_password_manager">Administrador de contraseñas</string>
     <string name="gerin_agent_logout">Cerrar sesión de Gerin</string>
+    <string name="gerin_agent_stop_work">Detener trabajo</string>
+    <string name="gerin_agent_notice_stop_confirmed">Trabajo detenido.</string>
+    <string name="gerin_agent_notice_stop_unconfirmed">No se confirmó la detención. Inténtalo de nuevo.</string>
+    <string name="gerin_agent_notice_stop_terminal">El trabajo ya había terminado.</string>
+    <string name="gerin_agent_stop_retry">Reintentar detención</string>
+    <string name="gerin_agent_stop_unconfirmed_label">No se confirmó la detención.</string>
+    <string name="gerin_agent_notice_stop_already_stopped">El trabajo ya se había detenido.</string>
+    <string name="gerin_agent_notice_stop_not_found">Esta tarea ya no está disponible.</string>
 </resources>

@@ -20,6 +20,8 @@ private const val KEY_PENDING_VERIFIER = "pending_verifier"
 private const val KEY_PENDING_STATE = "pending_state"
 private const val KEY_PENDING_INTENT = "pending_pairing_intent"
 private const val KEY_PENDING_CREATED = "pending_created_at_ms"
+private const val KEY_ACTIVE_JOBS_LINK = "active_jobs_link_id"
+private const val KEY_ACTIVE_JOBS_JSON = "active_jobs_json"
 
 data class PendingAgentPairing(
     val verifier: String,
@@ -97,6 +99,8 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             .remove(KEY_CONVERSATION)
             .remove(KEY_BASELINE)
             .remove(KEY_SCOPES)
+            .remove(KEY_ACTIVE_JOBS_LINK)
+            .remove(KEY_ACTIVE_JOBS_JSON)
             .commit()
         check(written) { "Could not clear Gerin agent session" }
     }
@@ -122,6 +126,44 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             throw IllegalStateException("Incomplete Gerin pairing state")
         }
         return PendingAgentPairing(verifier, state, intent, prefs.getLong(KEY_PENDING_CREATED, 0L))
+    }
+
+    /** Opaque per-job metadata only; this avoids a Room migration and survives reconnects. */
+    @Synchronized
+    fun saveActiveJobs(linkId: String, jobs: List<ActiveAgentJob>) {
+        if (jobs.isEmpty()) {
+            clearActiveJobs()
+            return
+        }
+        if (jobs.any { it.linkId != linkId }) throw IllegalArgumentException("Active job link mismatch")
+        val encoded = ActiveAgentJobCodec.encode(jobs)
+        val written = prefs.edit()
+            .putString(KEY_ACTIVE_JOBS_LINK, linkId)
+            .putString(KEY_ACTIVE_JOBS_JSON, encoded)
+            .commit()
+        check(written) { "Could not persist active Gerin jobs" }
+    }
+
+    @Synchronized
+    fun loadActiveJobs(linkId: String): List<ActiveAgentJob> {
+        val storedLink = prefs.getString(KEY_ACTIVE_JOBS_LINK, null) ?: return emptyList()
+        val encoded = prefs.getString(KEY_ACTIVE_JOBS_JSON, null)
+        if (storedLink != linkId || encoded == null) {
+            clearActiveJobs()
+            return emptyList()
+        }
+        // Preserve damaged metadata and surface the error instead of silently
+        // dropping a retry or an active job. Revoking the link clears it explicitly.
+        return ActiveAgentJobCodec.decode(linkId, encoded)
+    }
+
+    @Synchronized
+    fun clearActiveJobs() {
+        val written = prefs.edit()
+            .remove(KEY_ACTIVE_JOBS_LINK)
+            .remove(KEY_ACTIVE_JOBS_JSON)
+            .commit()
+        check(written) { "Could not clear active Gerin jobs" }
     }
 
     @Synchronized
