@@ -48,6 +48,7 @@ fun LogicalMessageBubble(
     onDownload: (MessageEntity) -> Unit = {},
     onOpenFile: (MessageEntity) -> Unit = {},
     animatePending: Boolean = true,
+    pendingAngle: Float? = null,
 ) {
     val items = group.items
     val first = group.first
@@ -118,7 +119,7 @@ fun LogicalMessageBubble(
                 }
             }
         }
-        DeliveryIndicator(items = items, fromMe = fromMe, animatePending = animatePending)
+        DeliveryIndicator(items = items, fromMe = fromMe, animatePending = animatePending, pendingAngle = pendingAngle)
     }
 }
 
@@ -287,7 +288,7 @@ internal fun deliveryIndicatorVisible(state: DeliveryState): Boolean =
     state == DeliveryState.PENDING || state == DeliveryState.SENDING
 
 @Composable
-private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, animatePending: Boolean) {
+private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, animatePending: Boolean, pendingAngle: Float?) {
     if (!fromMe) return
     val state = privateDeliveryState(items)
     // Privacy and visual calm: no sent, delivered, read or failed glyphs.
@@ -301,5 +302,6 @@ private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, anima
             .padding(top = HertzDimensions.Grid, bottom = HertzDimensions.Grid, end = HertzDimensions.GridMedium)
             .semantics { contentDescription = description },
         animated = animatePending,
+        angleOverride = pendingAngle,
     )
 }

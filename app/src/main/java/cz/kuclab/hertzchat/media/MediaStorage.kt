@@ -29,13 +29,21 @@ class MediaStorage @Inject constructor(@ApplicationContext private val context: 
         return file
     }
 
-    fun fileFor(transferId: String, extension: String): File = File(root, "$transferId.$extension")
+    fun fileFor(transferId: String, extension: String): File {
+        val safeId = runCatching { java.util.UUID.fromString(transferId).toString() }.getOrNull()
+            ?: throw IllegalArgumentException("Invalid media transfer id")
+        val safeExtension = extension.replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "bin" }
+        return File(root, "$safeId.$safeExtension")
+    }
 
     private val avatarsRoot: File by lazy { File(context.filesDir, "avatars").apply { mkdirs() } }
 
     fun selfAvatarFile(): File = File(avatarsRoot, "self.jpg")
 
-    fun contactAvatarFile(contactId: String): File = File(avatarsRoot, "$contactId.jpg")
+    private fun safeContactId(contactId: String): String =
+        contactId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "unknown" }
+
+    fun contactAvatarFile(contactId: String): File = File(avatarsRoot, "${safeContactId(contactId)}.jpg")
 
     /**
      * A fresh path for every incoming avatar update: the path changing is what pushes
@@ -43,7 +51,7 @@ class MediaStorage @Inject constructor(@ApplicationContext private val context: 
      * The caller deletes the previous file once the contact row points at the new one.
      */
     fun newContactAvatarFile(contactId: String): File =
-        File(avatarsRoot, "$contactId-${System.currentTimeMillis()}.jpg")
+        File(avatarsRoot, "${safeContactId(contactId)}-${System.currentTimeMillis()}.jpg")
 
     /** Total bytes used by received/sent media (not counting avatars, which are tiny). */
     fun mediaStorageBytes(): Long = root.listFiles()?.sumOf { it.length() } ?: 0L
@@ -55,11 +63,13 @@ class MediaStorage @Inject constructor(@ApplicationContext private val context: 
      * external Downloads dir, which is visible over USB but needs no permission either.
      */
     fun saveToPublic(src: File, mimeType: String?, displayName: String): Result<String> = runCatching {
+        // Peer-supplied names are labels, never paths - especially on API 26–28.
+        val safeName = displayName.replace('\\', '/').substringAfterLast('/').ifBlank { "attachment" }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            saveViaMediaStore(src, mimeType, displayName)
+            saveViaMediaStore(src, mimeType, safeName)
         } else {
             val dir = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "GerinChat").apply { mkdirs() }
-            val dest = File(dir, displayName)
+            val dest = File(dir, safeName)
             src.copyTo(dest, overwrite = true)
             dest.absolutePath
         }

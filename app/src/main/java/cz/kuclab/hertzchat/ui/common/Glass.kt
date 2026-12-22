@@ -335,47 +335,10 @@ fun GlassCircleButton(
     }
 }
 
-/**
- * Static canonical black/red backdrop. The restrained red light fields give
- * the frosted chrome real pixels to refract even on an empty screen; they do
- * not animate and never sit above reading content. List rows scrolling under
- * a bar add further blur detail naturally.
- */
+/** Flat canonical dark backdrop: no gradient, light field or extra render pass. */
 @Composable
 fun GlassAmbientBackground(modifier: Modifier = Modifier) {
-    val background = MaterialTheme.colorScheme.background
-    val primary = MaterialTheme.colorScheme.primary
-    val light = MaterialTheme.colorScheme.onSurface
-    Canvas(modifier = modifier.fillMaxSize().background(background)) {
-        val radius = size.maxDimension * 0.72f
-        val redCenter = Offset(size.width * 0.92f, size.height * 0.08f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0f to primary.copy(alpha = 0.20f),
-                    0.55f to primary.copy(alpha = 0.07f),
-                    1f to Color.Transparent,
-                ),
-                center = redCenter,
-                radius = radius,
-            ),
-            radius = radius,
-            center = redCenter,
-        )
-        val softCenter = Offset(size.width * 0.04f, size.height * 0.88f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0f to light.copy(alpha = 0.055f),
-                    1f to Color.Transparent,
-                ),
-                center = softCenter,
-                radius = radius,
-            ),
-            radius = radius,
-            center = softCenter,
-        )
-    }
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
 }
 
 /** Glass-tinted container for modal content using the same neutral bounded material as menus. */

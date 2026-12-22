@@ -18,6 +18,9 @@ class RetryWakeWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // A live service already owns retries, heartbeats and incoming sockets.
+        // Do not duplicate its network/database work from a periodic worker.
+        if (P2pForegroundService.isRunning) return Result.success()
         // Do not open the protocol store or create a push topic without an identity.
         if (!p2pServiceStarter.isReady()) return Result.success()
         // Someone may have pinged our ntfy topic while we were dead - check

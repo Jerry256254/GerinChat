@@ -43,6 +43,12 @@ class P2pForegroundService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var p2pChatService: P2pChatService? = null
 
+    companion object {
+        /** Process-local liveness used to keep periodic work from duplicating a live router. */
+        @Volatile var isRunning: Boolean = false
+            private set
+    }
+
     override fun onCreate() {
         super.onCreate()
         // startForegroundService() requires this call even when the identity gate
@@ -58,6 +64,7 @@ class P2pForegroundService : Service() {
         }
         val p2p = p2pChatServiceProvider.get().also { p2pChatService = it }
         val notifier = messageNotifierProvider.get()
+        isRunning = true
         notifier.start(scope, p2p)
         // React to the reachability toggle live; turning it off also stops I2P.
         scope.launch {
@@ -84,6 +91,7 @@ class P2pForegroundService : Service() {
         if (p2pChatService == null) START_NOT_STICKY else START_STICKY
 
     override fun onDestroy() {
+        isRunning = false
         p2pChatService?.stop()
         scope.cancel()
         super.onDestroy()

@@ -121,7 +121,6 @@ class ChatViewModel @Inject constructor(
     /** One-shot user-facing notices (cold-start deferred send, ...). */
     private val _userNotice = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val userNotice: SharedFlow<String> = _userNotice
-    private var coldStartNoticeShown = false
 
     /** Attachments staged in the input tray - sent together with the message, never alone. */
     private val _pending = MutableStateFlow<List<PendingAttachment>>(emptyList())
@@ -213,7 +212,6 @@ class ChatViewModel @Inject constructor(
         val text = _draft.value.trim()
         val staged = _pending.value
         if (text.isEmpty() && staged.isEmpty()) return
-        warnIfOffline()
         val hasText = text.isNotEmpty()
         val batch = if ((hasText && staged.isNotEmpty()) || staged.size > 1) {
             MessageBatch(
@@ -227,6 +225,9 @@ class ChatViewModel @Inject constructor(
         }
         if (hasText) p2pChatService.sendText(contactId, text, batch)
         if (staged.isNotEmpty()) {
+            // The composer clears as soon as the batch is handed off. Files stay
+            // alive until the IO sends finish, so early removal cannot truncate them.
+            detachPending(staged)
             viewModelScope.launch(Dispatchers.IO) {
                 // Bounded pool: parallel enough to hide I2P latency, small enough that
                 // a photo burst cannot exhaust sockets, file handles or heap.
@@ -245,7 +246,7 @@ class ChatViewModel @Inject constructor(
                         }
                     }
                 }.awaitAll()
-                clearPending(staged)
+                deletePendingFiles(staged)
             }
         }
         _draft.value = ""
@@ -308,14 +309,17 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { runCatching { attachment.file.delete() } }
     }
 
-    private fun clearPending(sent: List<PendingAttachment>) {
+    private fun detachPending(sent: List<PendingAttachment>) {
         val sentPaths = sent.map { it.file.absolutePath }.toSet()
         _pending.value = _pending.value.filterNot { it.file.absolutePath in sentPaths }
-        viewModelScope.launch(Dispatchers.IO) { sent.forEach { runCatching { it.file.delete() } } }
+    }
+
+    /** Called on IO after every send has finished; never delete a source before then. */
+    private fun deletePendingFiles(sent: List<PendingAttachment>) {
+        sent.forEach { runCatching { it.file.delete() } }
     }
 
     fun sendVoice(file: File, durationMs: Long) {
-        warnIfOffline()
         if (!file.exists() || file.length() <= 0L) {
             runCatching { file.delete() }
             _userNotice.tryEmit(context.getString(R.string.voice_send_failed))
@@ -371,22 +375,6 @@ class ChatViewModel @Inject constructor(
     fun blockContact() {
         if (isGerinContactId(contactId)) return
         viewModelScope.launch { contactDao.setBlocked(contactId, true) }
-    }
-
-    /**
-     * Sending during a cold start (I2P not connected yet) queues the message for later -
-     * correct, but silent. The first such send per screen shows a notice so "nothing
-     * happened" doesn't read as broken.
-     */
-    private fun warnIfOffline() {
-        if (isSelf || p2pChatService.i2pState.value == I2pState.CONNECTED) {
-            coldStartNoticeShown = false
-            return
-        }
-        if (!coldStartNoticeShown) {
-            coldStartNoticeShown = true
-            _userNotice.tryEmit(context.getString(R.string.chat_message_queued))
-        }
     }
 
     /** The user-facing filename behind a content:// uri, so a received file arrives named as it was sent. */

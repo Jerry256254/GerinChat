@@ -62,6 +62,7 @@ import cz.kuclab.hertzchat.media.VoiceRecorder
 import cz.kuclab.hertzchat.ui.chat.LogicalMessageBubble
 import cz.kuclab.hertzchat.ui.chat.PhotoEditorDialog
 import cz.kuclab.hertzchat.ui.chat.PhotoSource
+import cz.kuclab.hertzchat.ui.common.rememberSharedAtomAngle
 import cz.kuclab.hertzchat.ui.common.GlassMenu
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
 import cz.kuclab.hertzchat.ui.common.AttachmentMenu
@@ -185,13 +186,14 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     }
 
     val displayGroups = remember(messages) { groupLogicalMessages(messages).asReversed() }
-    val animatedPendingKey = remember(displayGroups) {
-        displayGroups.firstOrNull { group ->
+    val hasPending = remember(displayGroups) {
+        displayGroups.any { group ->
             group.items.any {
                 it.fromMe && (it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING)
             }
-        }?.key
+        }
     }
+    val sharedPendingAngle = rememberSharedAtomAngle(hasPending)
 
     LaunchedEffect(matchIds, matchPos, displayGroups) {
         val id = matchIds.getOrNull(matchPos) ?: return@LaunchedEffect
@@ -215,6 +217,28 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
             cameraOutputUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
         }
         cameraOutputUri = null
+    }
+    val cameraFailed = {
+        cameraOutputUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+        cameraOutputUri = null
+        scope.launch { snackbar.showSnackbar(context.getString(R.string.camera_permission_denied)) }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val uri = cameraOutputUri
+        if (granted && uri != null) {
+            if (runCatching { takePhoto.launch(uri) }.isFailure) cameraFailed()
+        } else if (!granted) {
+            cameraFailed()
+        }
+    }
+    val launchCameraPhoto = {
+        val uri = cz.kuclab.hertzchat.media.newCameraPhotoUri(context)
+        cameraOutputUri = uri
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            if (runCatching { takePhoto.launch(uri) }.isFailure) cameraFailed()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         when {
@@ -285,7 +309,8 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                             searchQuery = if (searchOpen) searchQuery else "",
                             currentMatchId = if (searchOpen) matchIds.getOrNull(matchPos) else null,
                             threadMedia = threadMedia,
-                            animatePending = group.key == animatedPendingKey,
+                            animatePending = true,
+                            pendingAngle = sharedPendingAngle,
                             onDownload = viewModel::downloadMessage,
                             onOpenFile = { onOpenFile(it.messageId) },
                         )
@@ -383,11 +408,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                                 onPickImage = { pickImage.launch("image/*") },
                                 onPickVideo = { pickVideo.launch("video/*") },
                                 onPickFile = { pickFile.launch("*/*") },
-                                onTakePhoto = {
-                                    val uri = cz.kuclab.hertzchat.media.newCameraPhotoUri(context)
-                                    cameraOutputUri = uri
-                                    takePhoto.launch(uri)
-                                },
+                                onTakePhoto = launchCameraPhoto,
                             )
                         }
                     },

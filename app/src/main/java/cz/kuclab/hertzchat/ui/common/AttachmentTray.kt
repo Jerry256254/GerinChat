@@ -37,10 +37,7 @@ data class PendingAttachment(
     val fileName: String?,
 )
 
-/**
- * The horizontal strip of staged attachments above the input: thumbnails with a
- * remove button each. Sending transmits every staged item plus the typed message.
- */
+/** Horizontal staged attachments with an unclipped, 48 dp remove target. */
 @Composable
 fun PendingAttachmentsTray(
     attachments: List<PendingAttachment>,
@@ -54,47 +51,49 @@ fun PendingAttachmentsTray(
     ) {
         items(attachments.size, key = { attachments[it].file.absolutePath }) { index ->
             val attachment = attachments[index]
-            GlassSurface(
-                modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize),
-                shape = HertzShapes.Media,
-                shadowElevation = HertzDimensions.NoElevation,
-            ) {
-                when (attachment.kind) {
-                    PayloadKind.IMAGE -> AsyncImage(
-                        model = attachment.file,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize).clip(HertzShapes.Media),
-                    )
-                    PayloadKind.VIDEO -> {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
-                            Icon(Icons.Filled.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Box(modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
+                // Only the thumbnail is clipped. The remove control is a sibling,
+                // so the rounded image frame can never cut off its icon or hit box.
+                GlassSurface(
+                    modifier = Modifier.matchParentSize(),
+                    shape = HertzShapes.Media,
+                    shadowElevation = HertzDimensions.NoElevation,
+                ) {
+                    when (attachment.kind) {
+                        PayloadKind.IMAGE -> AsyncImage(
+                            model = attachment.file,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize().clip(HertzShapes.Media),
+                        )
+                        PayloadKind.VIDEO -> {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
+                                Icon(Icons.Filled.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        else -> {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
+                                Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            }
                         }
                     }
-                    else -> {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
-                            Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    if (attachment.kind == PayloadKind.VIDEO) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
+                            Icon(HertzIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
-                }
-                if (attachment.kind == PayloadKind.VIDEO) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
-                        Icon(HertzIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (attachment.kind != PayloadKind.IMAGE) {
+                        Text(
+                            attachment.fileName?.take(10) ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = HertzDimensions.Grid),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                if (attachment.kind != PayloadKind.IMAGE) {
-                    Text(
-                        attachment.fileName?.take(10) ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = HertzDimensions.Grid),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // Semantic 48dp hit box around the small badge: the touch target
-                // grows, the visual stays compact so the thumbnail stays readable.
-                // Glass press tint instead of the gone-app-wide ripple.
+
                 val removeInteraction = remember { MutableInteractionSource() }
                 val removePress = glassPressAlpha(removeInteraction)
                 Box(
@@ -109,6 +108,7 @@ fun PendingAttachmentsTray(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
+                            .padding(HertzDimensions.Grid)
                             .size(HertzDimensions.GridXXLarge)
                             .clip(HertzShapes.Pill)
                             .background(MaterialTheme.colorScheme.error)
@@ -118,7 +118,12 @@ fun PendingAttachmentsTray(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(HertzIcons.Close, contentDescription = stringResource(R.string.attachment_remove), tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
+                        Icon(
+                            HertzIcons.Close,
+                            contentDescription = stringResource(R.string.attachment_remove),
+                            tint = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier.size(HertzDimensions.IconSizeSmall),
+                        )
                     }
                 }
             }

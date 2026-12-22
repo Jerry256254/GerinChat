@@ -75,7 +75,6 @@ class GroupChatViewModel @Inject constructor(
     /** One-shot user-facing notices (cold-start deferred send, ...). */
     private val _userNotice = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val userNotice: SharedFlow<String> = _userNotice
-    private var coldStartNoticeShown = false
 
     /** Attachments staged in the input tray - sent together with the message, never alone. */
     private val _pending = MutableStateFlow<List<PendingAttachment>>(emptyList())
@@ -179,7 +178,6 @@ class GroupChatViewModel @Inject constructor(
         val text = _draft.value.trim()
         val staged = _pending.value
         if (text.isEmpty() && staged.isEmpty()) return
-        warnIfOffline()
         val hasText = text.isNotEmpty()
         val batch = if ((hasText && staged.isNotEmpty()) || staged.size > 1) {
             MessageBatch(
@@ -193,6 +191,9 @@ class GroupChatViewModel @Inject constructor(
         }
         if (hasText) p2pChatService.sendGroupText(groupId, text, batch)
         if (staged.isNotEmpty()) {
+            // The composer clears as soon as the batch is handed off. Files stay
+            // alive until the IO sends finish, so early removal cannot truncate them.
+            detachPending(staged)
             viewModelScope.launch(Dispatchers.IO) {
                 val pool = Semaphore(2)
                 staged.mapIndexed { index, attachment ->
@@ -209,7 +210,7 @@ class GroupChatViewModel @Inject constructor(
                         }
                     }
                 }.awaitAll()
-                clearPending(staged)
+                deletePendingFiles(staged)
             }
         }
         _draft.value = ""
@@ -271,14 +272,17 @@ class GroupChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { runCatching { attachment.file.delete() } }
     }
 
-    private fun clearPending(sent: List<PendingAttachment>) {
+    private fun detachPending(sent: List<PendingAttachment>) {
         val sentPaths = sent.map { it.file.absolutePath }.toSet()
         _pending.value = _pending.value.filterNot { it.file.absolutePath in sentPaths }
-        viewModelScope.launch(Dispatchers.IO) { sent.forEach { runCatching { it.file.delete() } } }
+    }
+
+    /** Called on IO after every send has finished; never delete a source before then. */
+    private fun deletePendingFiles(sent: List<PendingAttachment>) {
+        sent.forEach { runCatching { it.file.delete() } }
     }
 
     fun sendVoice(file: File, durationMs: Long) {
-        warnIfOffline()
         if (!file.exists() || file.length() <= 0L) {
             runCatching { file.delete() }
             _userNotice.tryEmit(context.getString(R.string.voice_send_failed))
@@ -326,17 +330,6 @@ class GroupChatViewModel @Inject constructor(
             mediaStorage.saveToPublic(file, message.mediaMimeType, message.mediaFileName ?: file.name)
                 .onSuccess { location -> _userNotice.emit(context.getString(R.string.media_saved_to, location)) }
                 .onFailure { _userNotice.emit(context.getString(R.string.media_save_failed)) }
-        }
-    }
-
-    private fun warnIfOffline() {
-        if (p2pChatService.i2pState.value == I2pState.CONNECTED) {
-            coldStartNoticeShown = false
-            return
-        }
-        if (!coldStartNoticeShown) {
-            coldStartNoticeShown = true
-            _userNotice.tryEmit(context.getString(R.string.group_message_queued))
         }
     }
 

@@ -1,30 +1,30 @@
 package cz.kuclab.hertzchat.ui.common
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 
-/** One full tumble in ms - faster reads as "working", slower as "stuck". */
+/** One full turn in ms - fast enough to read as working, calm enough not to shout. */
 private const val DEFAULT_ATOM_DURATION_MS = 1400
 
 /**
- * The "atom" pending spinner: three elliptical rings tumbling inside a thin
- * circle around a nucleus dot. It is shown only for PENDING or SENDING work.
- * Reduced motion keeps the same readable static mark.
+ * A small circular sending/loading indicator. [angleOverride] lets a screen share
+ * one animation clock across all visible rows instead of creating one infinite
+ * transition per message. Reduced motion keeps a readable static ring.
  */
 @Composable
 fun AtomSpinner(
@@ -32,40 +32,60 @@ fun AtomSpinner(
     modifier: Modifier = Modifier,
     size: Dp = HertzDimensions.IconSizeSmall,
     durationMs: Int = DEFAULT_ATOM_DURATION_MS,
-    /** False keeps the same static atom mark without starting an infinite transition. */
+    /** False keeps the same static mark without starting an infinite transition. */
     animated: Boolean = true,
+    angleOverride: Float? = null,
 ) {
-    val angle = rememberAtomAngle(HertzMotion.reduced || !animated, durationMs)
+    val localAngle = rememberAtomAngle(HertzMotion.reduced || !animated || angleOverride != null, durationMs)
+    val angle = angleOverride ?: localAngle
     Canvas(modifier = Modifier.size(size).then(modifier)) {
         val d = size.toPx().coerceAtMost(this.size.minDimension)
         val r = d / 2f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val ring = Stroke(width = (d * 0.075f).coerceAtLeast(1.5f))
-        drawCircle(color = color.copy(alpha = 0.35f), radius = r, center = center, style = ring)
-        for (i in 0..2) {
-            rotate(angle + i * 120f, center) {
-                val w = r * 2f
-                val h = r * 2f * 0.42f
-                drawOval(
-                    color = color,
-                    topLeft = Offset(center.x - w / 2f, center.y - h / 2f),
-                    size = androidx.compose.ui.geometry.Size(w, h),
-                    style = ring,
-                )
+        drawCircle(color = color.copy(alpha = 0.25f), radius = r, center = center, style = ring)
+        drawArc(
+            color = color,
+            startAngle = angle,
+            sweepAngle = 270f,
+            useCenter = false,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+            style = ring,
+        )
+    }
+}
+
+/** One frame clock for all pending indicators on a screen; idle screens do no work. */
+@Composable
+fun rememberSharedAtomAngle(enabled: Boolean): Float {
+    var angle by remember { mutableFloatStateOf(0f) }
+    val reduced = HertzMotion.reduced
+    LaunchedEffect(enabled, reduced) {
+        if (!enabled || reduced) {
+            angle = 0f
+            return@LaunchedEffect
+        }
+        val startedAt = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                angle = (((now - startedAt) / (DEFAULT_ATOM_DURATION_MS * 1_000_000f)) * 360f) % 360f
             }
         }
-        drawCircle(color = color, radius = r * 0.16f, center = center)
     }
+    return angle
 }
 
 @Composable
 private fun rememberAtomAngle(reducedMotion: Boolean, durationMs: Int): Float {
     if (reducedMotion) return 0f
-    val transition = rememberInfiniteTransition(label = "atom")
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "atom")
     val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(durationMs, easing = LinearEasing)),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(durationMs, easing = androidx.compose.animation.core.LinearEasing),
+        ),
         label = "atom-tumble",
     )
     return angle

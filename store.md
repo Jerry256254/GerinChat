@@ -2,8 +2,8 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.5"
-version_code: 58
+version_name: "0.46.6"
+version_code: 59
 last_updated: 2026-12-21
 license: MIT
 category: Communication
@@ -44,6 +44,13 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.6"
+    date: 2026-12-21
+    notes:
+      - "Uses a flat dark background, removes offline queued-message warnings, and adds shared circular pending indicators."
+      - "Handles camera permission denial safely, unclips attachment remove controls, clears staged attachments on handoff, and polishes contact-detail grids."
+      - "Reduces idle background work while preserving stale-transfer cleanup and event-driven delivery."
+      - "Hardens friend-response validation, group authorization, media paths, and incoming-transfer bounds after security review."
   - version: "0.46.5"
     date: 2026-12-21
     notes:
@@ -342,7 +349,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.5** (versionCode **58**)
+- Version: **0.46.6** (versionCode **59**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

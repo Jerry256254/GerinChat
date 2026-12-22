@@ -2,6 +2,7 @@
 <resources>
     <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
     <string name="chat_mic_permission">Los mensajes de voz necesitan permiso de micrófono.</string>
+    <string name="camera_permission_denied">No se pudo abrir la cámara. Revisa el permiso de cámara.</string>
     <string name="chat_recording_failed">Error al grabar.</string>
     <string name="chat_self_name_format">%1$s (Tú)</string>
     <string name="chat_message_placeholder">Mensaje</string>

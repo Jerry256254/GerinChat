@@ -2,6 +2,7 @@
 <resources>
     <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
     <string name="chat_mic_permission">Для голосових повідомлень потрібен дозвіл на мікрофон.</string>
+    <string name="camera_permission_denied">Не вдалося відкрити камеру. Перевірте дозвіл на використання камери.</string>
     <string name="chat_recording_failed">Не вдалося розпочати запис.</string>
     <string name="chat_self_name_format">%1$s (Ви)</string>
     <string name="chat_message_placeholder">Повідомлення</string>

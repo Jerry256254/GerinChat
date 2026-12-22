@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.5**, versionCode **58**.
+Current release metadata: versionName **0.46.6**, versionCode **59**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,20 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.6 highlights
+
+- Replaces the ambient gradient with a flat dark background and removes the
+  offline queued-message snackbar; pending messages use a shared circular
+  sending indicator instead.
+- Camera permission denial is handled without crashing, attachment remove
+  controls are no longer clipped, and staged attachments leave the composer as
+  soon as their batch is handed off while source files remain alive until IO
+  completes.
+- Contact details use shared grid-based ID/action and QR cards. Idle retry work
+  backs off without skipping stale-transfer cleanup or event-driven flushes.
+- Hardens friend-response validation, group authorization, media path handling
+  and bounded incoming transfers following security review.
 
 ## Version 0.46.5 highlights
 

@@ -63,6 +63,7 @@ import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.media.VoiceRecorder
 import cz.kuclab.hertzchat.ui.chatlist.isGerinContactId
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
+import cz.kuclab.hertzchat.ui.common.rememberSharedAtomAngle
 import cz.kuclab.hertzchat.ui.migration.rememberQrBitmapState
 import cz.kuclab.hertzchat.ui.common.GlassMenu
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
@@ -183,13 +184,14 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     }
 
     val displayGroups = remember(state.messages) { groupLogicalMessages(state.messages).asReversed() }
-    val animatedPendingKey = remember(displayGroups) {
-        displayGroups.firstOrNull { group ->
+    val hasPending = remember(displayGroups) {
+        displayGroups.any { group ->
             group.items.any {
                 it.fromMe && (it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING)
             }
-        }?.key
+        }
     }
+    val sharedPendingAngle = rememberSharedAtomAngle(hasPending)
 
     LaunchedEffect(matchIds, matchPos, displayGroups) {
         val id = matchIds.getOrNull(matchPos) ?: return@LaunchedEffect
@@ -213,6 +215,28 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
             cameraOutputUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
         }
         cameraOutputUri = null
+    }
+    val cameraFailed = {
+        cameraOutputUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+        cameraOutputUri = null
+        scope.launch { snackbar.showSnackbar(context.getString(R.string.camera_permission_denied)) }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val uri = cameraOutputUri
+        if (granted && uri != null) {
+            if (runCatching { takePhoto.launch(uri) }.isFailure) cameraFailed()
+        } else if (!granted) {
+            cameraFailed()
+        }
+    }
+    val launchCameraPhoto = {
+        val uri = cz.kuclab.hertzchat.media.newCameraPhotoUri(context)
+        cameraOutputUri = uri
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            if (runCatching { takePhoto.launch(uri) }.isFailure) cameraFailed()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         when {
@@ -276,7 +300,8 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                             searchQuery = if (searchOpen) searchQuery else "",
                             currentMatchId = if (searchOpen) matchIds.getOrNull(matchPos) else null,
                             threadMedia = threadMedia,
-                            animatePending = group.key == animatedPendingKey,
+                            animatePending = true,
+                            pendingAngle = sharedPendingAngle,
                             onDownload = viewModel::downloadMessage,
                             onOpenFile = { onOpenFile(it.messageId) },
                         )
@@ -333,11 +358,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                             onPickImage = { pickImage.launch("image/*") },
                             onPickVideo = { pickVideo.launch("video/*") },
                             onPickFile = { pickFile.launch("*/*") },
-                            onTakePhoto = {
-                                val uri = cz.kuclab.hertzchat.media.newCameraPhotoUri(context)
-                                cameraOutputUri = uri
-                                takePhoto.launch(uri)
-                            },
+                            onTakePhoto = launchCameraPhoto,
                         )
                     }
                 },
@@ -519,9 +540,9 @@ private fun ContactDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HertzDimensions.GridXXLarge, vertical = HertzDimensions.GridMedium)
+                .padding(horizontal = HertzDimensions.ScreenPadding, vertical = HertzDimensions.GridLarge)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -549,86 +570,108 @@ private fun ContactDetailsSheet(
                     iconSize = HertzDimensions.ControlIconSize,
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = HertzDimensions.AvatarSizeLarge + HertzDimensions.GridLarge),
-                verticalAlignment = Alignment.CenterVertically,
+
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = HertzShapes.Card,
+                shadowElevation = HertzDimensions.NoElevation,
             ) {
-                Text(
-                    hertzId,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                GlassCircleButton(
-                    icon = HertzIcons.Copy,
-                    contentDescription = stringResource(R.string.profile_copy_id),
-                    onClick = {
-                        qrText?.let { clipboard.setText(AnnotatedString(it)) }
-                    },
-                    enabled = qrText != null,
-                    visualSize = HertzDimensions.ControlVisualSize,
-                    iconSize = HertzDimensions.ControlIconSize,
-                )
-                if (!isSelf && !isGerinContactId(hertzId)) {
-                    Spacer(modifier = Modifier.width(HertzDimensions.GridMedium))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(HertzDimensions.CardPadding),
+                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        hertzId,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     GlassCircleButton(
-                        icon = HertzIcons.Block,
-                        contentDescription = stringResource(R.string.chat_block_contact),
-                        onClick = onBlock,
-                        contentColor = MaterialTheme.colorScheme.error,
+                        icon = HertzIcons.Copy,
+                        contentDescription = stringResource(R.string.profile_copy_id),
+                        onClick = { qrText?.let { clipboard.setText(AnnotatedString(it)) } },
+                        enabled = qrText != null,
                         visualSize = HertzDimensions.ControlVisualSize,
                         iconSize = HertzDimensions.ControlIconSize,
                     )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = HertzDimensions.GridMedium),
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val qrState = rememberQrBitmapState(qrText)
-                val showSpinner = qrLoading || qrState.loading
-                val bitmap = qrState.bitmap
-                val message = when {
-                    showSpinner -> R.string.migration_qr_preparing
-                    bitmap != null -> R.string.chat_qr_scan_hint
-                    else -> R.string.qr_unavailable
-                }
-                Box(
-                    modifier = Modifier.size(HertzDimensions.QrCodeSizeCompact),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        showSpinner -> AtomSpinner(
-                            color = MaterialTheme.colorScheme.primary,
-                            size = HertzDimensions.SpinnerSizeMedium,
-                        )
-                        bitmap != null -> Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = stringResource(R.string.chat_qr_code_description),
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        else -> Icon(
-                            HertzIcons.ErrorOutline,
-                            contentDescription = stringResource(R.string.qr_unavailable),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(HertzDimensions.IconSizeLarge),
+                    if (!isSelf && !isGerinContactId(hertzId)) {
+                        GlassCircleButton(
+                            icon = HertzIcons.Block,
+                            contentDescription = stringResource(R.string.chat_block_contact),
+                            onClick = onBlock,
+                            contentColor = MaterialTheme.colorScheme.error,
+                            visualSize = HertzDimensions.ControlVisualSize,
+                            iconSize = HertzDimensions.ControlIconSize,
                         )
                     }
                 }
-                Text(
-                    stringResource(message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
+            }
+
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = HertzShapes.Card,
+                shadowElevation = HertzDimensions.NoElevation,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(HertzDimensions.CardPadding),
+                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val qrState = rememberQrBitmapState(qrText)
+                    val showSpinner = qrLoading || qrState.loading
+                    val bitmap = qrState.bitmap
+                    val message = when {
+                        showSpinner -> R.string.migration_qr_preparing
+                        bitmap != null -> R.string.chat_qr_scan_hint
+                        else -> R.string.qr_unavailable
+                    }
+                    Box(
+                        modifier = Modifier.size(HertzDimensions.QrCodeSizeCompact),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            showSpinner -> AtomSpinner(
+                                color = MaterialTheme.colorScheme.primary,
+                                size = HertzDimensions.SpinnerSizeMedium,
+                            )
+                            bitmap != null -> Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = stringResource(R.string.chat_qr_code_description),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            else -> Icon(
+                                HertzIcons.ErrorOutline,
+                                contentDescription = stringResource(R.string.qr_unavailable),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(HertzDimensions.IconSizeLarge),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                    ) {
+                        Text(
+                            stringResource(R.string.chat_qr_code_description),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            stringResource(message),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

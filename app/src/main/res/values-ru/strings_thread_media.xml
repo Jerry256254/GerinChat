@@ -2,6 +2,7 @@
 <resources>
     <!-- 1:1 chat thread: ChatScreen, ChatViewModel, CollapsibleText -->
     <string name="chat_mic_permission">Для голосовых сообщений нужно разрешение на микрофон.</string>
+    <string name="camera_permission_denied">Не удалось открыть камеру. Проверьте разрешение на использование камеры.</string>
     <string name="chat_recording_failed">Не удалось начать запись.</string>
     <string name="chat_self_name_format">%1$s (Вы)</string>
     <string name="chat_message_placeholder">Сообщение</string>
