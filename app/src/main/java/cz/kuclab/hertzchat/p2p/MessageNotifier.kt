@@ -19,6 +19,8 @@ import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.repository.ChatServiceEvent
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
+import cz.kuclab.hertzchat.ui.navigation.NotificationTarget
+import cz.kuclab.hertzchat.ui.navigation.putNotificationTarget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +29,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val MESSAGE_CHANNEL_ID = "hertzchat_messages"
+private const val FRIEND_REQUEST_TAG = "friend_requests"
+private const val ACTION_OPEN_MESSAGE = "cz.kuclab.gerinchat.action.OPEN_MESSAGE"
+private const val ACTION_OPEN_REQUEST = "cz.kuclab.gerinchat.action.OPEN_REQUEST"
 
 /** Turns incoming messages / friend requests into an actual heads-up notification - the foreground service alone is deliberately silent. */
 @Singleton
@@ -74,28 +79,55 @@ class MessageNotifier @Inject constructor(
             group != null -> "$senderLabel · ${group.name}"
             else -> senderLabel
         }
-        val notificationId = message.batchId?.let { "batch:$it".hashCode() }
-            ?: (threadId.hashCode() xor message.messageId.hashCode())
         // All items in a batch update one notification instead of stacking N alerts.
-        show(notificationId, title, preview)
+        // The thread is part of both tag and id, so equal batch/message hashes in two
+        // conversations can never cancel or overwrite each other.
+        show(
+            id = notificationId(threadId, message),
+            tag = threadId,
+            title = title,
+            text = preview,
+            target = NotificationTarget(threadId, group != null, message.messageId),
+        )
+    }
+
+    /** Cancels exactly the logical messages that became visible; newer unread alerts stay posted. */
+    fun dismissMessages(threadId: String, messages: List<MessageEntity>) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        messages.asSequence()
+            .filter { !it.fromMe }
+            .map { notificationId(threadId, it) }
+            .distinct()
+            .forEach { id -> manager.cancel(threadId, id) }
+    }
+
+    private fun notificationId(threadId: String, message: MessageEntity): Int {
+        val logicalId = message.batchId?.let { "batch:$it" } ?: message.messageId
+        return 31 * threadId.hashCode() + logicalId.hashCode()
     }
 
     private fun notifyFriendRequest(nickname: String) {
         show(
-            ("friend_request_$nickname").hashCode(),
-            context.getString(R.string.service_friend_request_title),
-            context.getString(R.string.service_friend_request_text, nickname),
+            id = "friend_request_$nickname".hashCode(),
+            tag = FRIEND_REQUEST_TAG,
+            title = context.getString(R.string.service_friend_request_title),
+            text = context.getString(R.string.service_friend_request_text, nickname),
+            target = null,
         )
     }
 
-    private fun show(id: Int, title: String, text: String) {
+    private fun show(id: Int, tag: String, title: String, text: String, target: NotificationTarget?) {
         if (ActivityCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ) {
             return
         }
         val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            action = if (target == null) ACTION_OPEN_REQUEST else ACTION_OPEN_MESSAGE
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (target != null) putNotificationTarget(target)
         }
         val pendingIntent = PendingIntent.getActivity(
             context, id, openIntent,
@@ -110,7 +142,7 @@ class MessageNotifier @Inject constructor(
             .setContentIntent(pendingIntent)
             .build()
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.notify(id, notification)
+        manager.notify(tag, id, notification)
     }
 
     private fun createChannelIfNeeded() {

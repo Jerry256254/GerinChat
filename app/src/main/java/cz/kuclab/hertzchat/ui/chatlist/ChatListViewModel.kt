@@ -11,7 +11,6 @@ import cz.kuclab.hertzchat.data.db.MessageDao
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
-import cz.kuclab.hertzchat.data.db.ThreadReadStateDao
 import cz.kuclab.hertzchat.data.db.groupLogicalMessages
 import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
 import cz.kuclab.hertzchat.data.repository.P2pChatService
@@ -49,7 +48,6 @@ class ChatListViewModel @Inject constructor(
     private val contactDao: ContactDao,
     private val messageDao: MessageDao,
     private val groupDao: GroupDao,
-    private val readStateDao: ThreadReadStateDao,
     private val p2pChatService: P2pChatService,
     private val identityKeyManager: IdentityKeyManager,
     private val mediaStorage: MediaStorage,
@@ -102,15 +100,11 @@ class ChatListViewModel @Inject constructor(
         contactDao.observeContacts(),
         groupDao.observeGroups(),
         messageDao.observeRecent(),
-        readStateDao.observeAll(),
+        messageDao.observeUnreadCounts(),
         gerinPinState,
-    ) { contacts, groups, recent, readStates, gerinPin ->
+    ) { contacts, groups, recent, unreadCounts, gerinPin ->
         val labels = currentPreviewLabels()
-        val seenByThread = readStates.associate { it.threadId to it.lastSeenAt }
-        val unreadByThread = recent
-            .filter { !it.fromMe && (seenByThread[it.contactId] ?: 0L) < it.timestamp }
-            .groupBy { it.contactId }
-            .mapValues { (_, messages) -> messages.map { it.batchId ?: it.messageId }.distinct().size }
+        val unreadByThread = unreadCounts.associate { it.threadId to it.unreadCount }
         // Newest logical message per thread. Batch items share one preview and one
         // position in the list instead of pushing each other through the row.
         val lastByThread = recent.groupBy { it.contactId }

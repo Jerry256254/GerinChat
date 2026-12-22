@@ -6,6 +6,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,11 @@ import cz.kuclab.hertzchat.ui.update.UpdateAvailableDialog
 import cz.kuclab.hertzchat.ui.settings.SettingsScreen
 
 @Composable
-fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
+fun HertzNavHost(
+    viewModel: RootViewModel = hiltViewModel(),
+    notificationTarget: NotificationTarget? = null,
+    onNotificationTargetHandled: () -> Unit = {},
+) {
     val startDestination by viewModel.startDestination.collectAsState()
     val destination = startDestination ?: return
 
@@ -95,22 +100,32 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
         }
         composable(
             route = Routes.CHAT,
-            arguments = listOf(navArgument("contactId") { type = NavType.StringType }),
+            arguments = listOf(
+                navArgument("contactId") { type = NavType.StringType },
+                navArgument("messageId") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
         ) { backStackEntry ->
             val contactId = backStackEntry.arguments?.getString("contactId").orEmpty()
+            val targetMessageId = backStackEntry.arguments?.getString("messageId")
             ChatScreen(
                 contactId = contactId,
+                targetMessageId = targetMessageId,
                 onBack = { navController.popBackStack() },
                 onOpenFile = { messageId -> navController.navigate(Routes.fileViewer(messageId)) },
             )
         }
         composable(
             route = Routes.GROUP_CHAT,
-            arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
+            arguments = listOf(
+                navArgument("groupId") { type = NavType.StringType },
+                navArgument("messageId") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
         ) { backStackEntry ->
             val groupId = backStackEntry.arguments?.getString("groupId").orEmpty()
+            val targetMessageId = backStackEntry.arguments?.getString("messageId")
             GroupChatScreen(
                 groupId = groupId,
+                targetMessageId = targetMessageId,
                 onBack = { navController.popBackStack() },
                 onLeft = { navController.popBackStack() },
                 onOpenFile = { messageId -> navController.navigate(Routes.fileViewer(messageId)) },
@@ -154,6 +169,27 @@ fun HertzNavHost(viewModel: RootViewModel = hiltViewModel()) {
     val startupUpdate by viewModel.startupUpdate.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Notification intents are handled only after NavHost has installed its graph.
+    // Clearing intermediate screens makes Back return to the chat list, not to an
+    // unrelated conversation that happened to be open when the notification arrived.
+    LaunchedEffect(currentRoute, notificationTarget) {
+        val target = notificationTarget ?: return@LaunchedEffect
+        if (currentRoute == null || currentRoute == Routes.ONBOARDING || currentRoute == Routes.QR_IMPORT) {
+            return@LaunchedEffect
+        }
+        val route = if (target.isGroup) {
+            Routes.groupChat(target.threadId, target.messageId)
+        } else {
+            Routes.chat(target.threadId, target.messageId)
+        }
+        navController.navigate(route) {
+            popUpTo(Routes.CHAT_LIST) { saveState = false }
+            launchSingleTop = true
+        }
+        onNotificationTargetHandled()
+    }
+
     var updateDismissed by remember { mutableStateOf(false) }
     if (startupUpdate != null && !updateDismissed && currentRoute == Routes.CHAT_LIST) {
         val settingsVm: SettingsViewModel = hiltViewModel()

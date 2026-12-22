@@ -22,6 +22,7 @@ import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.media.MediaStorage
 import cz.kuclab.hertzchat.network.p2p.I2pState
 import cz.kuclab.hertzchat.p2p.ActiveChatTracker
+import cz.kuclab.hertzchat.p2p.MessageNotifier
 import cz.kuclab.hertzchat.ui.chatlist.isGerinContactId
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +38,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -59,25 +61,46 @@ class ChatViewModel @Inject constructor(
     identityKeyManager: IdentityKeyManager,
     private val mediaStorage: MediaStorage,
     private val activeChatTracker: ActiveChatTracker,
+    private val messageNotifier: MessageNotifier,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     val contactId: String = checkNotNull(savedStateHandle["contactId"])
     val isSelf: Boolean = contactId == identityKeyManager.contactId()
     private val draftSaver = DebouncedDraftSaver(draftStore, contactId, viewModelScope)
+    private val visibleIncomingMessages = MutableStateFlow<List<MessageEntity>>(emptyList())
 
     init {
         // The peer dials while the user reads/types - the first send then finds
         // a live connection instead of paying the multi-second I2P dial.
         p2pChatService.warmConnection(contactId)
-        // Local-only unread watermark. Opening a thread never notifies the peer;
-        // read receipts are deliberately not part of Gerin Chat's privacy model.
+        // Local-only unread watermark, driven by rows actually visible in the
+        // LazyColumn while this activity is foregrounded. Merely creating a
+        // ViewModel, opening a chat off-screen, or backgrounding the app never
+        // marks anything read and no read receipt is sent to the peer.
         viewModelScope.launch {
-            messageDao.observeNewestTimestamp(contactId).collect { newest ->
-                if (newest == null) return@collect
-                readStateDao.upsert(ThreadReadStateEntity(contactId, newest))
-            }
+            combine(
+                visibleIncomingMessages,
+                activeChatTracker.activeThreadId,
+                activeChatTracker.appInForeground,
+            ) { visible, activeThread, foreground -> Triple(visible, activeThread, foreground) }
+                .distinctUntilChanged()
+                .collect { (visible, activeThread, foreground) ->
+                    if (!foreground || activeThread != contactId || visible.isEmpty()) return@collect
+                    val newestVisible = visible.maxOf { it.timestamp }
+                    val previous = readStateDao.lastSeenAt(contactId) ?: 0L
+                    if (newestVisible > previous) {
+                        readStateDao.upsert(ThreadReadStateEntity(contactId, newestVisible))
+                    }
+                    // Cancel only alerts for rows on screen. Newer messages that the
+                    // user has not reached keep both their badge and notification.
+                    messageNotifier.dismissMessages(contactId, visible)
+                }
         }
+    }
+
+    fun setVisibleIncomingMessages(messages: List<MessageEntity>) {
+        visibleIncomingMessages.value = messages
     }
 
     /** Composition owns visibility so forward navigation cannot leave a hidden thread marked open. */

@@ -220,6 +220,24 @@ interface MessageDao {
     @Query("SELECT * FROM messages ORDER BY timestamp DESC, seq DESC LIMIT 500")
     fun observeRecent(): Flow<List<MessageEntity>>
 
+    /**
+     * Exact unread badges across the whole history, independent of the capped
+     * preview flow above. Attachments in one logical batch count as one item.
+     * Room observes both tables, so a visible-row watermark update clears the
+     * badge immediately and older unread messages can never fall out of a LIMIT.
+     */
+    @Query(
+        """
+        SELECT m.contactId AS threadId,
+               COUNT(DISTINCT COALESCE(m.batchId, m.messageId)) AS unreadCount
+        FROM messages m
+        LEFT JOIN thread_read_state r ON r.threadId = m.contactId
+        WHERE m.fromMe = 0 AND m.timestamp > COALESCE(r.lastSeenAt, 0)
+        GROUP BY m.contactId
+        """,
+    )
+    fun observeUnreadCounts(): Flow<List<ThreadUnreadCount>>
+
     /** Case-insensitive substring search within one thread, for in-chat find. */
     @Query("SELECT * FROM messages WHERE contactId = :threadId AND text LIKE '%' || :query || '%' ESCAPE '\\' ORDER BY timestamp ASC, seq ASC")
     suspend fun searchInThread(threadId: String, query: String): List<MessageEntity>

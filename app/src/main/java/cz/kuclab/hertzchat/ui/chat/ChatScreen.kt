@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,7 +96,13 @@ import kotlin.math.sqrt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Unit, viewModel: ChatViewModel = hiltViewModel()) {
+fun ChatScreen(
+    contactId: String,
+    onBack: () -> Unit,
+    onOpenFile: (String) -> Unit,
+    targetMessageId: String? = null,
+    viewModel: ChatViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsState()
     val draft by viewModel.draft.collectAsState()
     val nickname by viewModel.contactNickname.collectAsState()
@@ -184,6 +191,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     }
 
     val displayGroups = remember(state.messages) { groupLogicalMessages(state.messages).asReversed() }
+    var handledTargetMessageId by remember { mutableStateOf<String?>(null) }
     val hasPending = remember(displayGroups) {
         displayGroups.any { group ->
             group.items.any {
@@ -192,6 +200,31 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
         }
     }
     val sharedPendingAngle = rememberSharedAtomAngle(hasPending)
+
+    // A notification can target one exact message, including one item in a batch.
+    // Snap once it exists in the list; later incoming messages must not yank the
+    // user away from that target again.
+    LaunchedEffect(targetMessageId, displayGroups) {
+        val target = targetMessageId ?: return@LaunchedEffect
+        if (handledTargetMessageId == target) return@LaunchedEffect
+        val displayIndex = displayGroups.indexOfFirst { group -> group.items.any { it.messageId == target } }
+        if (displayIndex != -1) {
+            listState.scrollToItem(displayIndex)
+            handledTargetMessageId = target
+        }
+    }
+
+    // Read state follows actual visible rows, not ViewModel creation. The
+    // ViewModel additionally gates this on foreground + active-thread state.
+    LaunchedEffect(listState, displayGroups) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }.collect { visibleIndices ->
+            val visibleIncoming = visibleIndices
+                .mapNotNull { displayGroups.getOrNull(it) }
+                .flatMap { it.items }
+                .filter { !it.fromMe }
+            viewModel.setVisibleIncomingMessages(visibleIncoming)
+        }
+    }
 
     LaunchedEffect(matchIds, matchPos, displayGroups) {
         val id = matchIds.getOrNull(matchPos) ?: return@LaunchedEffect
@@ -203,6 +236,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
     // when already there: index 0/1 means the newest message is on screen (a fresh
     // insert shifts the previous bottom to 1), anything further up stays put.
     LaunchedEffect(state.messages.size) {
+        if (targetMessageId != null && handledTargetMessageId != targetMessageId) return@LaunchedEffect
         if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
@@ -402,7 +436,7 @@ fun ChatScreen(contactId: String, onBack: () -> Unit, onOpenFile: (String) -> Un
                 hazeState = hazeState,
                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { composerHeightPx = it.height },
                 scrollDownVisible = showScrollDown && !searchOpen && pending.isEmpty(),
-                onScrollDown = { scope.launch { listState.animateScrollToItem(0) } },
+                onScrollDown = { scope.launch { listState.scrollToItem(0) } },
             )
         }
     }

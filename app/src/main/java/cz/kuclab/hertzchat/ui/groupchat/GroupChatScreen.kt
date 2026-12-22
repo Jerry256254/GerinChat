@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +94,14 @@ import kotlin.math.sqrt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onOpenFile: (String) -> Unit, viewModel: GroupChatViewModel = hiltViewModel()) {
+fun GroupChatScreen(
+    groupId: String,
+    onBack: () -> Unit,
+    onLeft: () -> Unit,
+    onOpenFile: (String) -> Unit,
+    targetMessageId: String? = null,
+    viewModel: GroupChatViewModel = hiltViewModel(),
+) {
     val groupName by viewModel.groupName.collectAsState()
     val members by viewModel.members.collectAsState()
     val membersUi by viewModel.membersUi.collectAsState()
@@ -186,6 +194,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     }
 
     val displayGroups = remember(messages) { groupLogicalMessages(messages).asReversed() }
+    var handledTargetMessageId by remember { mutableStateOf<String?>(null) }
     val hasPending = remember(displayGroups) {
         displayGroups.any { group ->
             group.items.any {
@@ -194,6 +203,26 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
         }
     }
     val sharedPendingAngle = rememberSharedAtomAngle(hasPending)
+
+    LaunchedEffect(targetMessageId, displayGroups) {
+        val target = targetMessageId ?: return@LaunchedEffect
+        if (handledTargetMessageId == target) return@LaunchedEffect
+        val displayIndex = displayGroups.indexOfFirst { group -> group.items.any { it.messageId == target } }
+        if (displayIndex != -1) {
+            listState.scrollToItem(displayIndex)
+            handledTargetMessageId = target
+        }
+    }
+
+    LaunchedEffect(listState, displayGroups) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }.collect { visibleIndices ->
+            val visibleIncoming = visibleIndices
+                .mapNotNull { displayGroups.getOrNull(it) }
+                .flatMap { it.items }
+                .filter { !it.fromMe }
+            viewModel.setVisibleIncomingMessages(visibleIncoming)
+        }
+    }
 
     LaunchedEffect(matchIds, matchPos, displayGroups) {
         val id = matchIds.getOrNull(matchPos) ?: return@LaunchedEffect
@@ -205,6 +234,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
     // when already there: index 0/1 means the newest message is on screen (a fresh
     // insert shifts the previous bottom to 1), anything further up stays put.
     LaunchedEffect(messages.size) {
+        if (targetMessageId != null && handledTargetMessageId != targetMessageId) return@LaunchedEffect
         if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
@@ -452,7 +482,7 @@ fun GroupChatScreen(groupId: String, onBack: () -> Unit, onLeft: () -> Unit, onO
                     hazeState = hazeState,
                     modifier = Modifier.onSizeChanged { composerHeightPx = it.height },
                     scrollDownVisible = showScrollDown && !searchOpen && pending.isEmpty(),
-                    onScrollDown = { scope.launch { listState.animateScrollToItem(0) } },
+                    onScrollDown = { scope.launch { listState.scrollToItem(0) } },
                 )
             }
         }

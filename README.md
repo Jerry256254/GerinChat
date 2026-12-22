@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.6**, versionCode **59**.
+Current release metadata: versionName **0.46.7**, versionCode **60**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,19 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.7 highlights
+
+- Message notifications open the exact conversation and message, including a
+  cold start or a tap while another screen is open.
+- Reading visible messages dismisses only their notifications; unread badges
+  use the full local history, count each attachment batch once, and no longer
+  clear merely because a chat ViewModel exists.
+- Scroll-down buttons snap immediately to the newest message. Stale cached
+  sockets get a shorter interactive-payload timeout before redialing, while
+  fresh connections and media chunks retain the full timeout and all
+  identity/security gates remain unchanged.
+- Read state remains local only; no peer read receipts were added.
 
 ## Version 0.46.6 highlights
 

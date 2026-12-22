@@ -25,6 +25,7 @@ import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.media.MediaStorage
 import cz.kuclab.hertzchat.network.p2p.I2pState
 import cz.kuclab.hertzchat.p2p.ActiveChatTracker
+import cz.kuclab.hertzchat.p2p.MessageNotifier
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,6 +65,7 @@ class GroupChatViewModel @Inject constructor(
     private val mediaStorage: MediaStorage,
     private val readStateDao: ThreadReadStateDao,
     private val activeChatTracker: ActiveChatTracker,
+    private val messageNotifier: MessageNotifier,
     private val p2pChatService: P2pChatService,
     private val draftStore: DraftStore,
     @ApplicationContext private val context: Context,
@@ -71,6 +74,7 @@ class GroupChatViewModel @Inject constructor(
     val groupId: String = checkNotNull(savedStateHandle["groupId"])
     private val myId = identityKeyManager.contactId()
     private val draftSaver = DebouncedDraftSaver(draftStore, groupId, viewModelScope)
+    private val visibleIncomingMessages = MutableStateFlow<List<MessageEntity>>(emptyList())
 
     /** One-shot user-facing notices (cold-start deferred send, ...). */
     private val _userNotice = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -85,12 +89,26 @@ class GroupChatViewModel @Inject constructor(
         // live connections instead of paying a dial per member.
         p2pChatService.warmGroup(groupId)
         viewModelScope.launch {
-            messageDao.observeNewestTimestamp(groupId).collect { newest ->
-                if (newest != null) {
-                    readStateDao.upsert(ThreadReadStateEntity(groupId, newest))
+            combine(
+                visibleIncomingMessages,
+                activeChatTracker.activeThreadId,
+                activeChatTracker.appInForeground,
+            ) { visible, activeThread, foreground -> Triple(visible, activeThread, foreground) }
+                .distinctUntilChanged()
+                .collect { (visible, activeThread, foreground) ->
+                    if (!foreground || activeThread != groupId || visible.isEmpty()) return@collect
+                    val newestVisible = visible.maxOf { it.timestamp }
+                    val previous = readStateDao.lastSeenAt(groupId) ?: 0L
+                    if (newestVisible > previous) {
+                        readStateDao.upsert(ThreadReadStateEntity(groupId, newestVisible))
+                    }
+                    messageNotifier.dismissMessages(groupId, visible)
                 }
-            }
         }
+    }
+
+    fun setVisibleIncomingMessages(messages: List<MessageEntity>) {
+        visibleIncomingMessages.value = messages
     }
 
     /** Composition owns visibility so forward navigation cannot leave a hidden thread marked open. */

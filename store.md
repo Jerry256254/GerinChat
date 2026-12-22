@@ -2,9 +2,9 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.6"
-version_code: 59
-last_updated: 2026-12-21
+version_name: "0.46.7"
+version_code: 60
+last_updated: 2026-12-22
 license: MIT
 category: Communication
 short_description: >-
@@ -44,6 +44,13 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.7"
+    date: 2026-12-22
+    notes:
+      - "Opens message notifications directly in the exact conversation and message, including from a cold start."
+      - "Dismisses notifications only for visible read messages and keeps accurate full-history unread badges; attachment batches count once."
+      - "Makes scroll-down immediate and shortens stale cached-socket timeouts for interactive payloads before redialing; media and fresh connections keep full timeouts."
+      - "Keeps all read state local with no peer read receipts."
   - version: "0.46.6"
     date: 2026-12-21
     notes:
@@ -349,7 +356,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.6** (versionCode **59**)
+- Version: **0.46.7** (versionCode **60**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

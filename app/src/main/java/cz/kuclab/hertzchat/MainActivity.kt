@@ -2,6 +2,7 @@ package cz.kuclab.hertzchat
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -19,6 +21,8 @@ import cz.kuclab.hertzchat.locale.LocalePrefs
 import cz.kuclab.hertzchat.p2p.ActiveChatTracker
 import cz.kuclab.hertzchat.p2p.P2pServiceStarter
 import cz.kuclab.hertzchat.ui.navigation.HertzNavHost
+import cz.kuclab.hertzchat.ui.navigation.NotificationTarget
+import cz.kuclab.hertzchat.ui.navigation.toNotificationTarget
 import cz.kuclab.hertzchat.ui.theme.HertzChatTheme
 import cz.kuclab.hertzchat.ui.theme.applyHertzWindowTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -30,6 +34,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var p2pServiceStarter: P2pServiceStarter
     @Inject lateinit var activeChatTracker: ActiveChatTracker
+
+    private val notificationTarget = mutableStateOf<NotificationTarget?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* denied means no system notifications */ }
@@ -44,14 +50,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyHertzWindowTheme(this)
         requestNotificationPermissionIfNeeded()
+        notificationTarget.value = intent.toNotificationTarget()
         setContent {
             HertzChatTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    HertzNavHost()
+                    HertzNavHost(
+                        notificationTarget = notificationTarget.value,
+                        onNotificationTargetHandled = { notificationTarget.value = null },
+                    )
                     CrashReportDialog()
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // A regular class (not a data class) makes every tap a fresh state value,
+        // even when the user taps the same notification while its chat is open.
+        notificationTarget.value = intent.toNotificationTarget()
     }
 
     override fun onResume() {
