@@ -2,8 +2,8 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.10"
-version_code: 63
+version_name: "0.46.11"
+version_code: 64
 last_updated: 2026-12-22
 license: MIT
 category: Communication
@@ -44,6 +44,11 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.11"
+    date: 2026-12-22
+    notes:
+      - "Keeps I2P connection text sharp by moving its glass chrome outside the Haze source; only the background behind the banner is blurred."
+      - "Reserves the measured I2P banner height in the chat list so the floating status does not cover the first row."
   - version: "0.46.10"
     date: 2026-12-22
     notes:
@@ -377,7 +382,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.10** (versionCode **63**)
+- Version: **0.46.11** (versionCode **64**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

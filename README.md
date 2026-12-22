@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.10**, versionCode **63**.
+Current release metadata: versionName **0.46.11**, versionCode **64**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,13 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.11 highlights
+
+- Fixes the I2P connection status becoming illegible: its glass chrome is now a
+  sibling of the Haze source, so only the content behind the banner is blurred
+  and the status text stays sharp. The list reserves the measured banner height
+  instead of letting the floating status cover its first row.
 
 ## Version 0.46.10 highlights
 

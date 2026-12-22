@@ -1,10 +1,8 @@
 package cz.kuclab.hertzchat.ui.chatlist
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -93,6 +94,14 @@ fun ChatListScreen(
     val myAvatarPath by viewModel.myAvatarPath.collectAsState()
     val hazeState = remember { HazeState() }
     val pinnedCount = remember(items) { items.count { it.pinned && !it.isBlocked } }
+    val density = LocalDensity.current
+    var connectionBannerHeightPx by remember { mutableIntStateOf(0) }
+    val connectionBannerVisible = i2pState != I2pState.CONNECTED
+    val connectionBannerSpace = if (connectionBannerVisible) {
+        with(density) { connectionBannerHeightPx.toDp() } + HertzDimensions.GridMedium
+    } else {
+        HertzDimensions.NoSpace
+    }
 
     Scaffold(
         floatingActionButton = {
@@ -208,29 +217,11 @@ fun ChatListScreen(
                     contentPadding = PaddingValues(
                         start = HertzDimensions.ScreenPadding,
                         end = HertzDimensions.ScreenPadding,
-                        top = HertzDimensions.BarContentTop,
+                        top = HertzDimensions.BarContentTop + connectionBannerSpace,
                         bottom = HertzDimensions.HomeListBottomSpace,
                     ),
                     verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing),
                 ) {
-                item {
-                    AnimatedVisibility(
-                        visible = i2pState != I2pState.CONNECTED,
-                        enter = fadeIn(animationSpec = HertzMotion.overlayEnterSpec()) +
-                            expandVertically(animationSpec = HertzMotion.overlayEnterSpec()),
-                        exit = fadeOut(animationSpec = HertzMotion.overlayExitSpec()) +
-                            shrinkVertically(animationSpec = HertzMotion.overlayExitSpec()),
-                    ) {
-                        I2pConnectBanner(
-                            state = i2pState,
-                            percent = bootstrapPercent,
-                            label = bootstrapLabel,
-                            error = i2pError,
-                            onRetry = viewModel::retryI2p,
-                            hazeState = hazeState,
-                        )
-                    }
-                }
                 if (requests.isNotEmpty()) {
                     item {
                         Text(
@@ -305,6 +296,28 @@ fun ChatListScreen(
                 }
             }
             }
+            }
+            // Status chrome must be a sibling of the Haze source. Keeping it
+            // inside the source makes Haze blur the banner's own text.
+            AnimatedVisibility(
+                visible = connectionBannerVisible,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = HertzDimensions.BarContentTop)
+                    .padding(horizontal = HertzDimensions.ScreenPadding),
+                enter = fadeIn(animationSpec = HertzMotion.overlayEnterSpec()),
+                exit = fadeOut(animationSpec = HertzMotion.overlayExitSpec()),
+            ) {
+                Box(modifier = Modifier.onSizeChanged { connectionBannerHeightPx = it.height }) {
+                    I2pConnectBanner(
+                        state = i2pState,
+                        percent = bootstrapPercent,
+                        label = bootstrapLabel,
+                        error = i2pError,
+                        onRetry = viewModel::retryI2p,
+                        hazeState = hazeState,
+                    )
+                }
             }
             FloatingHomeBar(
                 myAvatarPath = myAvatarPath,
