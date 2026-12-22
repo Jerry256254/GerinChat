@@ -6,14 +6,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cz.kuclab.hertzchat.diagnostics.CrashReportDialog
@@ -36,6 +40,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var activeChatTracker: ActiveChatTracker
 
     private val notificationTarget = mutableStateOf<NotificationTarget?>(null)
+    private var composeFocusManager: FocusManager? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* denied means no system notifications */ }
@@ -53,6 +58,8 @@ class MainActivity : ComponentActivity() {
         notificationTarget.value = intent.toNotificationTarget()
         setContent {
             HertzChatTheme {
+                val focusManager = LocalFocusManager.current
+                SideEffect { composeFocusManager = focusManager }
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HertzNavHost(
                         notificationTarget = notificationTarget.value,
@@ -79,10 +86,25 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        // Compose 1.6.x can re-enter CursorAnchorInfoController from Android's
+        // isActive() while an IME is starting. Close the Compose input session
+        // before the framework pause, so a later layout pass sees it as closed
+        // instead of dereferencing invalidated cursor-anchor state.
+        runCatching { composeFocusManager?.clearFocus(force = true) }
+        runCatching { currentFocus?.clearFocus() }
+        runCatching {
+            val inputMethodManager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            inputMethodManager.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        }
         super.onPause()
         // The Compose tree stays composed while paused; this only tells MessageNotifier
         // that the user is no longer looking at the visible thread.
         activeChatTracker.appInForeground.value = false
+    }
+
+    override fun onDestroy() {
+        composeFocusManager = null
+        super.onDestroy()
     }
 
     private fun startP2pServiceIfReady() {

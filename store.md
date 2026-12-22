@@ -2,8 +2,8 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.11"
-version_code: 64
+version_name: "0.46.12"
+version_code: 65
 last_updated: 2026-12-22
 license: MIT
 category: Communication
@@ -44,6 +44,11 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.12"
+    date: 2026-12-22
+    notes:
+      - "Mitigates the Compose CursorAnchorInfoController crash when pausing during keyboard startup by closing Compose/view focus and hiding IME before the framework pause."
+      - "Preserves draft text while preventing later layout callbacks from using invalidated cursor-anchor state."
   - version: "0.46.11"
     date: 2026-12-22
     notes:
@@ -382,7 +387,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.11** (versionCode **64**)
+- Version: **0.46.12** (versionCode **65**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

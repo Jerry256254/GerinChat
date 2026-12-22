@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.11**, versionCode **64**.
+Current release metadata: versionName **0.46.12**, versionCode **65**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,14 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.12 highlights
+
+- Mitigates a Compose 1.6.x IME race that could crash during drawing when the
+  app was paused while a text-field keyboard was opening. `MainActivity` now
+  force-clears Compose/view focus and hides the soft keyboard before the
+  framework pause, closing the input session before later layout callbacks.
+  Draft text is preserved.
 
 ## Version 0.46.11 highlights
 
