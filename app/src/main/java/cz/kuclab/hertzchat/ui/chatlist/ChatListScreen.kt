@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -106,6 +106,12 @@ fun ChatListScreen(
     val pinnedCount = remember(items) { items.count { it.pinned && !it.isBlocked } }
     val density = LocalDensity.current
     var connectionBannerHeightPx by remember { mutableIntStateOf(0) }
+    var actionsHeightPx by remember { mutableIntStateOf(0) }
+    val actionsSpace = if (actionsHeightPx == 0) {
+        HertzDimensions.HomeListBottomSpace
+    } else {
+        with(density) { actionsHeightPx.toDp() } + HertzDimensions.SectionSpace
+    }
     val connectionBannerVisible = i2pState != I2pState.CONNECTED
     val connectionBannerSpace = if (connectionBannerVisible) {
         with(density) { connectionBannerHeightPx.toDp() } + HertzDimensions.GridMedium
@@ -115,37 +121,40 @@ fun ChatListScreen(
 
     Scaffold(
         floatingActionButton = {
-            // IntrinsicSize.Max stretches the column to the wider pill and both
-            // pills fill it - Gerin and the new-chat pill are exactly the same
-            // width however long their labels are. Labels are single-line with
-            // ellipsis and a bounded weight, so long locales never clip the pill.
+            // Gerin is the supplied mascot with his name underneath, not another
+            // pill. The whole avatar/name area opens the same native chat; the
+            // new-chat action keeps its bounded width and single-line label.
             Column(
-                modifier = Modifier.width(IntrinsicSize.Max),
-                horizontalAlignment = Alignment.End,
+                modifier = Modifier.width(IntrinsicSize.Max).onSizeChanged { actionsHeightPx = it.height },
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
             ) {
                 GlassSurface(
-                    shape = HertzShapes.Pill,
-                    hazeState = hazeState,
+                    shape = HertzShapes.Control,
+                    fill = Color.Transparent,
+                    showEdge = false,
+                    shadowElevation = HertzDimensions.NoElevation,
                     onClick = onOpenAssistant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = HertzDimensions.TouchTarget)
-                            .padding(horizontal = HertzDimensions.GridXLarge),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.CenterHorizontally),
+                            .padding(vertical = HertzDimensions.Grid),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(Icons.Filled.SmartToy, contentDescription = null, tint = HertzGlass.contentOnGlass(), modifier = Modifier.size(HertzDimensions.IconSize))
+                        GerinContactAvatar(
+                            size = HertzDimensions.HomeGerinAvatarSize,
+                            contentDescription = stringResource(R.string.settings_section_assistant),
+                        )
                         Text(
                             stringResource(R.string.settings_section_assistant),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
                             color = HertzGlass.contentOnGlass(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.padding(top = HertzDimensions.Grid),
                         )
                     }
                 }
@@ -228,7 +237,7 @@ fun ChatListScreen(
                         start = HertzDimensions.ScreenPadding,
                         end = HertzDimensions.ScreenPadding,
                         top = HertzDimensions.BarContentTop + connectionBannerSpace,
-                        bottom = HertzDimensions.HomeListBottomSpace,
+                        bottom = actionsSpace,
                     ),
                     verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing),
                 ) {

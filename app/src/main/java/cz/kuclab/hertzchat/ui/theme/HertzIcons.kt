@@ -38,6 +38,25 @@ object HertzIcons {
         }
     }.build()
 
+    /** Exact 0.75 dp inset and 0.9375 scale used by the two supplied SVGs. */
+    private fun suppliedStrokeIcon(name: String, path: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            addGroup(
+                scaleX = 0.9375f,
+                scaleY = 0.9375f,
+                translationX = 0.75f,
+                translationY = 0.75f,
+            )
+            addPath(
+                pathData = PathParser().parsePathString(path).toNodes(),
+                fill = null,
+                stroke = SolidColor(HertzScrim),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+
     private fun fillIcon(name: String, vararg paths: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             paths.forEach { data ->
@@ -66,36 +85,20 @@ object HertzIcons {
         }.build()
     }
 
-    /** Tabler `files` (2dp outline) - the attachment button. */
+    /** Supplied `file-plus` SVG (2dp outline) - attachments in every composer. */
     val Attach: ImageVector by lazy {
-        ImageVector.Builder("HertzAttach", 24.dp, 24.dp, 24f, 24f).apply {
-            listOf(
-                "M15 3v4a1 1 0 0 0 1 1h4",
-                "M18 17h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h4l5 5v7a2 2 0 0 1 -2 2",
-                "M16 17v2a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2",
-            ).forEach { data ->
-                addPath(
-                    pathData = PathParser().parsePathString(data).toNodes(),
-                    fill = null,
-                    stroke = SolidColor(HertzScrim),
-                    strokeLineWidth = 2f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                )
-            }
-        }.build()
+        suppliedStrokeIcon(
+            "HertzAttach",
+            "M14 2H6C5.46957 2 4.96086 2.21072 4.58579 2.58579C4.21071 2.96086 4 3.46957 4 4V20C4 20.5304 4.21071 21.0391 4.58579 21.4142C4.96086 21.7893 5.46957 22 6 22H18C18.5304 22 19.0391 21.7893 19.4142 21.4142C19.7893 21.0391 20 20.5304 20 20V8M14 2C14.3166 1.99949 14.6301 2.06161 14.9225 2.18277C15.215 2.30394 15.4806 2.48176 15.704 2.706L19.292 6.294C19.5168 6.51751 19.6952 6.78335 19.8167 7.07616C19.9382 7.36898 20.0005 7.68297 20 8M14 2V7C14 7.26522 14.1054 7.51957 14.2929 7.70711C14.4804 7.89464 14.7348 8 15 8L20 8M9 15H15M12 18V12",
+        )
     }
 
-    /** Remix `space-ship-2-line` (fill) - the send button, a little rocket for every message. */
+    /** Supplied `send` SVG (2dp outline) - the same paper plane in every composer. */
     val Send: ImageVector by lazy {
-        ImageVector.Builder("HertzSend", 24.dp, 24.dp, 24f, 24f).apply {
-            addPath(
-                pathData = PathParser().parsePathString(
-                    "M10.95 17.293a1 1 0 0 1 1.413 1.415l-2.839 2.838a1 1 0 0 1-1.414-1.414zm-1.778-3.88a1 1 0 0 1 1.414 1.416l-5.657 5.656a1 1 0 1 1-1.414-1.414zm8.25-10.7c1.219-.49 2.455-.188 3.254.61c.798.799 1.099 2.035.61 3.253l-4.254 10.597a1 1 0 0 1-1.889-.095a12 12 0 0 0-3.045-5.177A12 12 0 0 0 6.92 8.856a1 1 0 0 1-.095-1.888zm-12.13 8.924a1 1 0 0 1 1.415 1.414L3.868 15.89a1 1 0 0 1-1.414-1.415zm13.97-6.9c-.23-.229-.615-.361-1.094-.169l-8.26 3.317a13.9 13.9 0 0 1 3.604 2.602a13.9 13.9 0 0 1 2.602 3.604l3.317-8.26c.192-.478.06-.865-.17-1.094",
-                ).toNodes(),
-                fill = SolidColor(HertzScrim),
-            )
-        }.build()
+        suppliedStrokeIcon(
+            "HertzSend",
+            "M10.9136 13.0853C10.7225 12.8945 10.4947 12.7444 10.2441 12.6441L2.31405 9.46406C2.21937 9.42606 2.13857 9.36002 2.08251 9.27478C2.02644 9.18955 1.9978 9.0892 2.00041 8.98722C2.00302 8.88523 2.03677 8.78648 2.09712 8.70423C2.15747 8.62197 2.24155 8.56015 2.33805 8.52706L21.338 2.02706C21.4267 1.99505 21.5225 1.98894 21.6145 2.00945C21.7064 2.02995 21.7907 2.07622 21.8573 2.14283C21.9239 2.20945 21.9702 2.29366 21.9907 2.38561C22.0112 2.47756 22.0051 2.57345 21.973 2.66206L15.473 21.6621C15.44 21.7586 15.3781 21.8426 15.2959 21.903C15.2136 21.9633 15.1149 21.9971 15.0129 21.9997C14.9109 22.0023 14.8106 21.9737 14.7253 21.9176C14.6401 21.8615 14.574 21.7807 14.536 21.6861L11.356 13.7541C11.2552 13.5036 11.1047 13.2761 10.9136 13.0853ZM10.9136 13.0853L21.8541 2.14697",
+        )
     }
 
     /**
@@ -204,6 +207,12 @@ object HertzIcons {
         strokeIcon("HertzDelete", "M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3")
     }
     val Copy: ImageVector by lazy { strokeIcon("HertzCopy", "M8 8h12v12H8zM4 16V4h12") }
+    val Heart: ImageVector by lazy {
+        fillIcon(
+            "HertzHeart",
+            "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5C2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
+        )
+    }
     val Camera: ImageVector by lazy {
         strokeIcon(
             "HertzCamera",

@@ -26,6 +26,13 @@ object GerinPalette {
     const val ErrorContainer: Long = 0xFF93000A
     const val OnErrorContainer: Long = 0xFFFFDAD6
     const val Scrim: Long = 0xFF000000
+
+    /** Requested Gerin profile tiles; kept here with every other color role. */
+    const val SoulTileStart: Long = 0xFFC8282B
+    const val SoulTileEnd: Long = 0xFF7E111C
+    const val MemoryTileStart: Long = 0xFF2468A9
+    const val MemoryTileEnd: Long = 0xFF173F8F
+    const val OnProfileTile: Long = 0xFFFFFFFF
 }
 
 internal fun relativeLuminance(argb: Long): Double {

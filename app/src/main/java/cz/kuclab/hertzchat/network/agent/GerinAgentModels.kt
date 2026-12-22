@@ -119,9 +119,24 @@ data class AgentMessageEvent(
     val sourceLinkId: String? = null,
 ) : AgentChannelEvent
 
-/** Defense-in-depth visibility rule used by the repository and JVM tests. */
-fun agentMessageOriginAllowed(event: AgentMessageEvent): Boolean =
-    if (event.message.fromMe) event.origin == "app" else event.origin == "agent"
+/**
+ * Defense-in-depth visibility rule used by the repository and JVM tests.
+ * A mislabeled own echo is accepted only when the random clientMessageId already
+ * exists locally and appLinkId identifies this exact link. Ordinary web messages
+ * have neither proof and remain rejected.
+ */
+fun agentMessageOriginAllowed(
+    event: AgentMessageEvent,
+    matchingLocalClientMessage: Boolean = false,
+): Boolean {
+    // agent.message is already the agent's answer, whichever client triggered it.
+    // Known trigger origins must not hide that answer; user.message stays strict below.
+    if (!event.message.fromMe) return event.origin in setOf("agent", "web", "app")
+    if (event.origin == "app") return true
+    return matchingLocalClientMessage &&
+        !event.message.clientMessageId.isNullOrBlank() &&
+        event.sourceLinkId == event.message.linkId
+}
 
 /** Returns true when an incoming revision may replace the stored local row. */
 fun shouldApplyAgentMessageRevision(

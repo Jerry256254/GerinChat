@@ -6,9 +6,6 @@
     <string name="gerin_agent_connect">Připojit Gerina</string>
     <string name="gerin_agent_pairing_title">Přihlašování…</string>
     <string name="gerin_agent_pairing_body">Dokonči přihlášení. Pak tu můžeš psát.</string>
-    <string name="gerin_agent_connected">Připojeno</string>
-    <string name="gerin_agent_offline">Bez připojení</string>
-    <string name="gerin_agent_sync_blocked">Načítání se nezdařilo</string>
     <string name="gerin_agent_revoked">Odpojeno</string>
     <string name="gerin_agent_cursor_expired">Některé zprávy chybí</string>
     <string name="gerin_agent_cursor_expired_body">Pokračuj odteď nebo se připoj znovu.</string>
@@ -19,20 +16,13 @@
     <string name="gerin_agent_revoke">Odpojit</string>
     <string name="gerin_agent_revoke_confirm_title">Odpojit Gerina?</string>
     <string name="gerin_agent_revoke_confirm_body">V tomto zařízení se odhlásíš.</string>
-    <string name="gerin_agent_delete_history">Smazat chat</string>
-    <string name="gerin_agent_delete_confirm_title">Smazat chat?</string>
-    <string name="gerin_agent_delete_confirm_body">Zprávy a přílohy se smažou z tohoto zařízení.</string>
     <string name="gerin_agent_progress_thinking">Gerin píše…</string>
-    <string name="gerin_agent_progress_tools">Gerin pracuje…</string>
-    <string name="gerin_agent_progress_waiting">Gerin čeká na tebe…</string>
-    <string name="gerin_agent_progress_done">Hotovo</string>
     <string name="gerin_agent_empty">Můžeme pokračovat</string>
     <string name="gerin_agent_empty_subtitle">Gerin navazuje na naši konverzaci.</string>
     <string name="gerin_agent_message_placeholder">Napiš zprávu…</string>
     <string name="gerin_agent_message_deleted">Zpráva smazaná</string>
     <string name="gerin_agent_reply_web">Odpověď na starší zprávu</string>
     <string name="gerin_agent_send_failed">Zprávu se nepodařilo odeslat.</string>
-    <string name="gerin_agent_local_history_note">Chat zůstane v zařízení.</string>
     <string name="gerin_agent_attachment_rejected">Soubor nejde přiložit.</string>
     <string name="gerin_agent_download_failed">Přílohu se nepodařilo otevřít.</string>
     <string name="gerin_agent_download_saved">Příloha uložená.</string>
@@ -42,8 +32,15 @@
     <string name="gerin_agent_notice_cursor">Některé zprávy chybí.</string>
     <string name="gerin_agent_notice_notify_failed">Oznámení se nepodařilo zapnout.</string>
     <string name="gerin_agent_notice_input_required">Gerin čeká na tvou odpověď.</string>
-    <string name="gerin_agent_notice_local_deleted">Chat smazaný.</string>
     <string name="gerin_agent_notice_revoke_server_failed">Odpojení se nepodařilo potvrdit.</string>
     <string name="gerin_agent_notice_too_many">Moc příloh.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_profile_open">Otevřít profil Gerina</string>
+    <string name="gerin_agent_soul">SOUL</string>
+    <string name="gerin_agent_memory">PAMĚŤ</string>
+    <string name="gerin_agent_handle_with_care">PŘISTUPOVAT OPATRNĚ</string>
+    <string name="gerin_agent_soon">Brzy</string>
+    <string name="gerin_agent_spaces">Spaces</string>
+    <string name="gerin_agent_password_manager">Správce hesel</string>
+    <string name="gerin_agent_logout">Odhlásit Gerin účet</string>
 </resources>

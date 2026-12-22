@@ -130,6 +130,7 @@ class GerinAgentRepository @Inject constructor(
     @Volatile private var currentLimits: AgentLimits = AgentLimits()
     @Volatile private var foreground: Boolean = false
     private var streamJob: Job? = null
+    private var pollJob: Job? = null
 
     fun restore() {
         if (!restored.compareAndSet(false, true)) return
@@ -365,8 +366,11 @@ class GerinAgentRepository @Inject constructor(
     }
 
     private fun ensureStreamStarted() {
-        if (!foreground || currentSession == null || streamJob?.isActive == true) return
-        streamJob = scope.launch { streamLoop() }
+        if (!foreground || currentSession == null) return
+        if (streamJob?.isActive != true) streamJob = scope.launch { streamLoop() }
+        // REST polling is independent from SSE. A stalled socket or a malformed
+        // live frame must never be the only reason a finished answer never arrives.
+        if (pollJob?.isActive != true) pollJob = scope.launch { foregroundPollLoop() }
     }
 
     fun stopForeground() {
@@ -374,6 +378,8 @@ class GerinAgentRepository @Inject constructor(
         foreground = false
         streamJob?.cancel()
         streamJob = null
+        pollJob?.cancel()
+        pollJob = null
         if (wasForeground) scope.launch { markCurrentMessagesNotified() }
     }
 
@@ -703,55 +709,6 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
-    /** Explicit user action only; revoke/re-pair never calls this implicitly. */
-    fun deleteLocalHistory() {
-        scope.launch {
-            try {
-                operationLock.withLock {
-                    val preserveId = currentSession?.linkId
-                    val links = dao.allLinks()
-                    val files = links.flatMap { link ->
-                        dao.allMessagesIncludingArchived(link.linkId).flatMap { decodeAttachments(it.attachmentsJson) }
-                            .mapNotNull { it.localPath } +
-                            dao.outbox(link.linkId).flatMap { decodeOutgoing(it.attachmentsJson) }.map { it.path }
-                    }
-                    links.forEach { link ->
-                        dao.deleteMessages(link.linkId)
-                        dao.deleteOutboxForLink(link.linkId)
-                        // Keep the active cursor so a delete cannot cause a silent
-                        // re-download. Archived/old-account metadata is removed.
-                        if (link.linkId != preserveId) {
-                            dao.deleteSyncState(link.linkId)
-                            dao.deleteLink(link.linkId)
-                        }
-                    }
-                    files.forEach { runCatching { File(it).delete() } }
-                    if (preserveId == null) {
-                        currentLink = null
-                        _messages.value = emptyList()
-                        _state.update {
-                            it.copy(
-                                status = GerinAgentStatus.NOT_PAIRED,
-                                hasLink = false,
-                                busy = false,
-                                errorCode = null,
-                            )
-                        }
-                    } else {
-                        currentLink = dao.findLink(preserveId)
-                        loadMessages(preserveId)
-                    }
-                    _notices.tryEmit(GerinAgentNotice("LOCAL_HISTORY_DELETED"))
-                }
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                // Corrupt local metadata must be visible and must not turn into
-                // a silent partial deletion or a silent success notice.
-                handleFailure(error, notify = true)
-            }
-        }
-    }
-
     private suspend fun registerNotifyTopic() {
         val session = currentSession ?: return
         val link = currentLink ?: ensureLink(session)
@@ -904,12 +861,12 @@ class GerinAgentRepository @Inject constructor(
         _notices.tryEmit(GerinAgentNotice(code))
     }
 
-    private suspend fun syncNowInternal() = operationLock.withLock {
+    private suspend fun syncNowInternal(checkBootstrap: Boolean = true) = operationLock.withLock {
         try {
         val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
         val link = ensureLink(session)
         _state.update { it.copy(busy = true, errorCode = null) }
-        bootstrapInternal(session)
+        if (checkBootstrap) bootstrapInternal(session)
         val activeLink = currentLink ?: link
         val initialSync = dao.findSyncState(activeLink.linkId)
         var cursor = maxOf(initialSync?.afterSeq ?: activeLink.baselineSeq, activeLink.baselineSeq)
@@ -1081,7 +1038,10 @@ class GerinAgentRepository @Inject constructor(
 
     private suspend fun applyMessageEvent(event: AgentMessageEvent, linkId: String) {
         val message = event.message
-        if (!agentMessageOriginAllowed(event)) {
+        val matchingLocalClientMessage = message.fromMe &&
+            !message.clientMessageId.isNullOrBlank() &&
+            dao.findByClientMessageId(linkId, message.clientMessageId) != null
+        if (!agentMessageOriginAllowed(event, matchingLocalClientMessage)) {
             throw AgentContractException("Message origin is not visible to this link")
         }
         if (event.sourceLinkId != null && event.sourceLinkId != linkId) {
@@ -1128,6 +1088,9 @@ class GerinAgentRepository @Inject constructor(
                 deliveryState = AgentDeliveryState.SENT,
             ).toEntity(),
         )
+        if (!message.fromMe && event.final) {
+            _state.update { it.copy(progress = null) }
+        }
     }
 
     private suspend fun updateCursor(
@@ -1329,6 +1292,36 @@ class GerinAgentRepository @Inject constructor(
             val code = (error as? AgentApiException)?.code
                 ?: if (error is NotPairedException) "NOT_PAIRED" else "AGENT_REQUEST_FAILED"
             _notices.tryEmit(GerinAgentNotice(code))
+        }
+    }
+
+    private suspend fun foregroundPollLoop() {
+        var delayMs = 2_000L
+        while (foreground && currentSession != null) {
+            delay(delayMs)
+            if (!foreground || currentSession == null) break
+            try {
+                syncNowInternal(checkBootstrap = false)
+                delayMs = 2_000L
+            } catch (error: CancellationException) {
+                break
+            } catch (error: AgentApiException) {
+                // authorized() has already mapped the error to the UI state.
+                delayMs = (delayMs * 2L).coerceAtMost(15_000L)
+            } catch (error: AgentContractException) {
+                // syncNowInternal() has already mapped the contract error.
+                delayMs = (delayMs * 2L).coerceAtMost(15_000L)
+            } catch (error: Throwable) {
+                handleFailure(error)
+                delayMs = (delayMs * 2L).coerceAtMost(15_000L)
+            }
+            if (_state.value.status in setOf(
+                    GerinAgentStatus.REVOKED,
+                    GerinAgentStatus.CURSOR_EXPIRED,
+                )
+            ) {
+                break
+            }
         }
     }
 

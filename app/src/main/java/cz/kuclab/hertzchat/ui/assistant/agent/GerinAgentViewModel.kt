@@ -136,12 +136,6 @@ class GerinAgentViewModel @Inject constructor(
 
     fun setNotifyEnabled(enabled: Boolean) = repository.setNotifyEnabled(enabled)
 
-    fun deleteLocalHistory() {
-        _pending.value.forEach(repository::removeStagedAttachment)
-        _pending.value = emptyList()
-        repository.deleteLocalHistory()
-    }
-
     fun download(message: AgentMessage, attachment: AgentAttachment, openWhenReady: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             try {

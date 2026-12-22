@@ -38,4 +38,16 @@ class GerinPaletteTest {
         assertContrast(4.5, GerinPalette.Error, GerinPalette.Background)
         assertContrast(4.5, GerinPalette.OnErrorContainer, GerinPalette.ErrorContainer)
     }
+
+    @Test
+    fun profileTileTextMeetsAAAtBothGradientEnds() {
+        listOf(
+            GerinPalette.SoulTileStart,
+            GerinPalette.SoulTileEnd,
+            GerinPalette.MemoryTileStart,
+            GerinPalette.MemoryTileEnd,
+        ).forEach { background ->
+            assertContrast(4.5, GerinPalette.OnProfileTile, background)
+        }
+    }
 }

@@ -115,7 +115,7 @@ object HertzDimensions {
     val BarHorizontalPadding = 16.dp
     val BarVerticalPadding = 8.dp
     val BarContentTop = 76.dp
-    val HomeListBottomSpace = 140.dp
+    val HomeListBottomSpace = 190.dp
     val BlurRadius = 16.dp
     val OverlayBlurRadius = 16.dp
 
@@ -150,6 +150,12 @@ object HertzDimensions {
     val VoiceBarWidth = 3.dp
     val VoiceBarGap = 3.dp
     val VoiceBarMinHeight = 4.dp
+    val HomeGerinAvatarSize = 72.dp
+    val ProfileTileHeight = 150.dp
+    val ProfileTileIconSize = 20.dp
+    val TypingBubbleMinWidth = 64.dp
+    val TypingDotSize = 6.dp
+    val TypingDotGap = 6.dp
 }
 
 /** Rounded defaults for any remaining Material container; custom controls use HertzShapes directly. */
@@ -170,6 +176,7 @@ object HertzMotion {
     const val SCREEN_EXIT_MS = 200
     const val OVERLAY_ENTER_MS = 220
     const val OVERLAY_EXIT_MS = 160
+    const val TYPING_MS = 900
 
     val EnterEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val ExitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)

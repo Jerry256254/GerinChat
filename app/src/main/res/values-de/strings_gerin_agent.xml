@@ -6,9 +6,6 @@
     <string name="gerin_agent_connect">Gerin verbinden</string>
     <string name="gerin_agent_pairing_title">Anmeldung…</string>
     <string name="gerin_agent_pairing_body">Schließe die Anmeldung ab. Dann kannst du schreiben.</string>
-    <string name="gerin_agent_connected">Verbunden</string>
-    <string name="gerin_agent_offline">Keine Verbindung</string>
-    <string name="gerin_agent_sync_blocked">Nachrichten konnten nicht geladen werden</string>
     <string name="gerin_agent_revoked">Getrennt</string>
     <string name="gerin_agent_cursor_expired">Einige Nachrichten fehlen</string>
     <string name="gerin_agent_cursor_expired_body">Fahre jetzt fort oder verbinde dich erneut.</string>
@@ -19,20 +16,13 @@
     <string name="gerin_agent_revoke">Trennen</string>
     <string name="gerin_agent_revoke_confirm_title">Gerin trennen?</string>
     <string name="gerin_agent_revoke_confirm_body">Du wirst auf diesem Gerät abgemeldet.</string>
-    <string name="gerin_agent_delete_history">Chat löschen</string>
-    <string name="gerin_agent_delete_confirm_title">Chat löschen?</string>
-    <string name="gerin_agent_delete_confirm_body">Nachrichten und Anhänge werden von diesem Gerät gelöscht.</string>
     <string name="gerin_agent_progress_thinking">Gerin schreibt…</string>
-    <string name="gerin_agent_progress_tools">Gerin arbeitet…</string>
-    <string name="gerin_agent_progress_waiting">Gerin wartet auf dich…</string>
-    <string name="gerin_agent_progress_done">Fertig</string>
     <string name="gerin_agent_empty">Lass uns weitermachen</string>
     <string name="gerin_agent_empty_subtitle">Gerin setzt unser Gespräch fort.</string>
     <string name="gerin_agent_message_placeholder">Nachricht schreiben…</string>
     <string name="gerin_agent_message_deleted">Nachricht gelöscht</string>
     <string name="gerin_agent_reply_web">Antwort auf eine frühere Nachricht</string>
     <string name="gerin_agent_send_failed">Nachricht nicht gesendet.</string>
-    <string name="gerin_agent_local_history_note">Chat bleibt auf diesem Gerät.</string>
     <string name="gerin_agent_attachment_rejected">Datei kann nicht angehängt werden.</string>
     <string name="gerin_agent_download_failed">Anhang konnte nicht geöffnet werden.</string>
     <string name="gerin_agent_download_saved">Anhang gespeichert.</string>
@@ -42,8 +32,15 @@
     <string name="gerin_agent_notice_cursor">Einige Nachrichten fehlen.</string>
     <string name="gerin_agent_notice_notify_failed">Benachrichtigungen konnten nicht aktiviert werden.</string>
     <string name="gerin_agent_notice_input_required">Gerin wartet auf deine Antwort.</string>
-    <string name="gerin_agent_notice_local_deleted">Chat gelöscht.</string>
     <string name="gerin_agent_notice_revoke_server_failed">Trennung konnte nicht bestätigt werden.</string>
     <string name="gerin_agent_notice_too_many">Zu viele Anhänge.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_profile_open">Gerin-Profil öffnen</string>
+    <string name="gerin_agent_soul">SEELE</string>
+    <string name="gerin_agent_memory">GEDÄCHTNIS</string>
+    <string name="gerin_agent_handle_with_care">VORSICHTIG VERWENDEN</string>
+    <string name="gerin_agent_soon">Bald</string>
+    <string name="gerin_agent_spaces">Spaces</string>
+    <string name="gerin_agent_password_manager">Passwort-Manager</string>
+    <string name="gerin_agent_logout">Gerin-Konto abmelden</string>
 </resources>

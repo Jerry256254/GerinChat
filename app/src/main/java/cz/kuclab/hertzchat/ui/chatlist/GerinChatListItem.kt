@@ -7,7 +7,7 @@ package cz.kuclab.hertzchat.ui.chatlist
  * thread, no blocking - so it gets a stable namespaced id that can never
  * collide with a real contact or group id, and its pin state lives in private
  * SharedPreferences instead of a DAO row. The row opens the native Gerin agent
- * channel; the separate WebView route remains available for web functions.
+ * channel. No WebView route is used for the agent conversation.
  */
 const val GERIN_CONTACT_ID = "assistant:gerin"
 
