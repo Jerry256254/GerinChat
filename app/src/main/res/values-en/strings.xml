@@ -33,7 +33,7 @@
     <string name="settings_auto_accept_title">Auto-accept friend requests</string>
     <string name="settings_auto_accept_subtitle">New contacts get added right away, without your confirmation.</string>
     <string name="settings_section_assistant">Gerin</string>
-    <string name="settings_assistant_about">The Gerin agent runs natively over HTTPS/OAuth with encrypted local history; Gerin web remains available for Spaces, Gallery and Files. This is not I2P/Signal E2E - the server can see IP addresses and message content. P2P chats are unchanged.</string>
+    <string name="settings_assistant_about">Your personal Gerin assistant.</string>
     <string name="settings_assistant_open">Open Gerin</string>
     <string name="settings_section_media">Media</string>
     <string name="settings_media_quality_label">Sent photo quality (new installs default to BALANCED)</string>

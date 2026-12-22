@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,8 +27,6 @@ import cz.kuclab.hertzchat.ui.chatlist.ChatListScreen
 import cz.kuclab.hertzchat.ui.contacts.ContactsScreen
 import cz.kuclab.hertzchat.ui.file.FileViewerScreen
 import cz.kuclab.hertzchat.ui.groupchat.GroupChatScreen
-import cz.kuclab.hertzchat.ui.assistant.GerinScreen
-import cz.kuclab.hertzchat.ui.assistant.GerinWebViewController
 import cz.kuclab.hertzchat.ui.assistant.agent.GerinAgentScreen
 import cz.kuclab.hertzchat.ui.migration.QrExportScreen
 import cz.kuclab.hertzchat.ui.migration.QrImportScreen
@@ -53,11 +50,6 @@ fun HertzNavHost(
     val destination = startDestination ?: return
 
     val navController = rememberNavController()
-    val gerinContext = LocalContext.current
-    val gerinController = remember { GerinWebViewController(gerinContext.applicationContext) }
-    DisposableEffect(gerinController) {
-        onDispose { gerinController.destroy() }
-    }
     // One shared screen motion: the new surface glides in over the old one,
     // back pops the reverse faster. Reduced motion resolves every spec to zero.
     val enterOffsetSpec = HertzMotion.screenEnterSpec<IntOffset>()
@@ -154,17 +146,9 @@ fun HertzNavHost(
         composable(Routes.GERIN_AGENT) {
             GerinAgentScreen(
                 onBack = { navController.popBackStack() },
-                onOpenWeb = { url ->
-                    gerinController.open(url)
-                    navController.navigate(Routes.ASSISTANT_CHAT)
-                },
                 oauthCallback = gerinOAuthCallback,
                 onOAuthCallbackHandled = onGerinOAuthCallbackHandled,
             )
-        }
-        // Explicit web functions stay on the original, independent WebView route.
-        composable(Routes.ASSISTANT_CHAT) {
-            GerinScreen(controller = gerinController, onBack = { navController.popBackStack() })
         }
         composable(
             route = Routes.FILE_VIEWER,

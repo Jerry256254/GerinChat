@@ -33,7 +33,7 @@
     <string name="settings_auto_accept_title">Автоматично приймати запити в друзі</string>
     <string name="settings_auto_accept_subtitle">Нові контакти додаються одразу, без твого підтвердження.</string>
     <string name="settings_section_assistant">Gerin</string>
-    <string name="settings_assistant_about">Агент Gerin працює нативно через HTTPS/OAuth із зашифрованою локальною історією; веб Gerin залишається для Spaces, Gallery і Files. Це не I2P/Signal E2E - сервер може бачити IP і вміст повідомлень. P2P-чати не змінюються.</string>
+    <string name="settings_assistant_about">Твій особистий помічник Gerin.</string>
     <string name="settings_assistant_open">Відкрити Gerin</string>
     <string name="settings_section_media">Медіа</string>
     <string name="settings_media_quality_label">Якість надісланих фото (для нових встановлень: BALANCED)</string>

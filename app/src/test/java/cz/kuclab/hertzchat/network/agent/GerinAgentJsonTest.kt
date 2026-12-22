@@ -57,15 +57,11 @@ class GerinAgentJsonTest {
             "link",
         ) as AgentProgressEvent
         assertNull(unknownTool.progress.tool)
-        try {
-            GerinAgentJson.parseEventJson(
-                """{"seq":5,"type":"agent.progress","phase":"not-allowed"}""",
-                "link",
-            )
-            throw AssertionError("accepted invalid progress phase")
-        } catch (expected: AgentContractException) {
-            // expected
-        }
+        val unexpected = GerinAgentJson.parseEventJson(
+            """{"seq":5,"type":"agent.progress","phase":"not-allowed"}""",
+            "link",
+        ) as AgentProgressEvent
+        assertEquals("thinking", unexpected.progress.phase)
     }
 
     @Test
@@ -184,8 +180,13 @@ class GerinAgentJsonTest {
     }
 
     @Test
-    fun `unknown event is explicit rather than silently treated as a message`() {
-        val event = GerinAgentJson.parseEventJson("""{"seq":1,"type":"future.unknown"}""", "link")
-        assertTrue(event is AgentUnknownEvent)
+    fun `unknown event is explicit and only ephemeral descriptors are safe to ignore`() {
+        val event = GerinAgentJson.parseEventJson("""{"seq":1,"type":"future.unknown"}""", "link") as AgentUnknownEvent
+        assertTrue(event.safeToIgnore)
+        val possibleMessage = GerinAgentJson.parseEventJson(
+            """{"seq":2,"type":"future.unknown","messageId":"m1","text":"hello"}""",
+            "link",
+        ) as AgentUnknownEvent
+        assertFalse(possibleMessage.safeToIgnore)
     }
 }

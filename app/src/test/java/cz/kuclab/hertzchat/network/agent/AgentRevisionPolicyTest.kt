@@ -54,13 +54,13 @@ class AgentRevisionPolicyTest {
     }
 
     @Test
-    fun `exclusive cursor overlap re reads the last delivered seq`() {
+    fun `exclusive cursor never re reads the delivered seq`() {
         assertEquals(0L, agentSyncRequestAfter(0L))
-        assertEquals(0L, agentSyncRequestAfter(1L))
-        assertEquals(6L, agentSyncRequestAfter(7L))
+        assertEquals(1L, agentSyncRequestAfter(1L))
+        assertEquals(7L, agentSyncRequestAfter(7L))
         assertEquals(7L, agentSyncRequestAfter(7L, floor = 7L))
-        assertEquals(7L, agentSyncRequestAfter(8L, floor = 7L))
-        assertEquals(6L, agentSyncRequestAfter(7L, floor = 6L))
+        assertEquals(8L, agentSyncRequestAfter(8L, floor = 7L))
+        assertEquals(7L, agentSyncRequestAfter(7L, floor = 6L))
     }
 
     @Test
@@ -69,7 +69,7 @@ class AgentRevisionPolicyTest {
         assertEquals(10L, agentRetentionFloor(10L, 11L))
         assertEquals(10L, agentRetentionFloor(10L, null))
         assertEquals(10L, agentRetentionFloor(10L, 0L))
-        assertEquals(14L, agentSyncRequestAfter(15L, agentRetentionFloor(10L, 15L)))
+        assertEquals(15L, agentSyncRequestAfter(15L, agentRetentionFloor(10L, 15L)))
         assertTrue(agentCursorBelowRetention(13L, 10L, 15L))
         assertFalse(agentCursorBelowRetention(14L, 10L, 15L))
         assertFalse(agentCursorBelowRetention(13L, 10L, null))

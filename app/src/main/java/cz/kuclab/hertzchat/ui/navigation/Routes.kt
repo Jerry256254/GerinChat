@@ -12,8 +12,7 @@ object Routes {
     const val PROFILE = "profile"
     const val QR_EXPORT = "migration/export"
     const val QR_IMPORT = "migration/import"
-    const val ASSISTANT_CHAT = "assistant_chat" // Explicit Gerin web/WebView route.
-    const val GERIN_AGENT = "gerin_agent" // Native OAuth/HTTPS agent channel.
+    const val GERIN_AGENT = "gerin_agent" // Native agent chat.
     const val FILE_VIEWER = "file_viewer/{messageId}"
 
     fun chat(contactId: String, messageId: String? = null): String =

@@ -35,7 +35,7 @@
     <string name="settings_auto_accept_title">Automaticky přijímat žádosti o přátelství</string>
     <string name="settings_auto_accept_subtitle">Nové kontakty se přidají rovnou, bez tvého potvrzení.</string>
     <string name="settings_section_assistant">Gerin</string>
-    <string name="settings_assistant_about">Gerin agent běží nativně přes HTTPS/OAuth s lokální šifrovanou historií; web Gerin zůstává pro Spaces, Gallery a Files. Nejde o I2P/Signal E2E - server může vidět IP a obsah zpráv. P2P chaty se nemění.</string>
+    <string name="settings_assistant_about">Osobní asistent Gerin.</string>
     <string name="settings_assistant_open">Otevřít Gerin</string>
     <string name="settings_section_media">Média</string>
     <string name="settings_media_quality_label">Kvalita odesílaných obrázků (nové instalace: BALANCED)</string>

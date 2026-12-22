@@ -33,7 +33,7 @@
     <string name="settings_auto_accept_title">Aceptar automáticamente solicitudes de amistad</string>
     <string name="settings_auto_accept_subtitle">Los nuevos contactos se añaden directamente, sin tu confirmación.</string>
     <string name="settings_section_assistant">Gerin</string>
-    <string name="settings_assistant_about">El agente Gerin funciona de forma nativa mediante HTTPS/OAuth con historial local cifrado; la web de Gerin sigue disponible para Spaces, Gallery y Files. No es I2P/Signal E2E: el servidor puede ver la IP y el contenido. Los chats P2P no cambian.</string>
+    <string name="settings_assistant_about">Tu asistente personal de Gerin.</string>
     <string name="settings_assistant_open">Abrir Gerin</string>
     <string name="settings_section_media">Multimedia</string>
     <string name="settings_media_quality_label">Calidad de las fotos enviadas (las instalaciones nuevas usan BALANCED)</string>

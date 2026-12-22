@@ -80,7 +80,7 @@ private val REVOKED_CODES = setOf(
     "invalid_grant",
 )
 
-enum class GerinAgentStatus { NOT_PAIRED, PAIRING, CONNECTED, OFFLINE, REVOKED, CURSOR_EXPIRED }
+enum class GerinAgentStatus { NOT_PAIRED, PAIRING, CONNECTED, OFFLINE, SYNC_ERROR, REVOKED, CURSOR_EXPIRED }
 
 data class GerinAgentState(
     val status: GerinAgentStatus = GerinAgentStatus.NOT_PAIRED,
@@ -287,12 +287,14 @@ class GerinAgentRepository @Inject constructor(
             )
             withContext(NonCancellable) {
                 operationLock.withLock {
-                    // Persist the credential first and never archive rows for the
-                    // same link: a re-pair may legitimately replay identical events.
-                    // NonCancellable keeps Room + token storage from being split by
-                    // navigation-driven viewModelScope cancellation.
+                    // Persist the credential first. NonCancellable keeps Room and
+                    // token storage from being split by navigation-driven cancellation.
                     oauthStore.saveSession(session)
                     currentSession = session
+                    // A new pairing starts with an empty agent conversation, never
+                    // with the previous local chat or pending sends. P2P rows are untouched.
+                    dao.deleteMessages(session.linkId)
+                    dao.deleteOutboxForLink(session.linkId)
                     dao.archivePreviousMessages(session.conversationId, session.linkId)
                     dao.archivePreviousLinks(session.conversationId, session.linkId)
                     val link = AgentLinkEntity(
@@ -512,6 +514,9 @@ class GerinAgentRepository @Inject constructor(
                     onAccepted()
                     sendOutboxRowLocked(clientMessageId)
                 }
+                // Pull the answer immediately; SSE remains only a fast supplement.
+                syncNowInternal()
+                ensureStreamStarted()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleFailure(error, notify = true)
@@ -914,10 +919,8 @@ class GerinAgentRepository @Inject constructor(
             val currentSync = dao.findSyncState(activeLink.linkId)
             val floor = agentRetentionFloor(activeLink.baselineSeq, currentSync?.oldestSeq)
             if (cursor < floor) throw AgentContractException("Cursor is below the retained floor")
-            // channel-v1 uses an exclusive after cursor. Overlap one seq so a
-            // final revision with the same seq as a stored partial is re-fetched;
-            // revision dedup makes the overlap harmless for inclusive servers.
-            // Never request below baseline/retention: that can cause a 410 loop.
+            // channel-v1 uses an exclusive after cursor. Never request below
+            // baseline/retention: that can cause a 410 loop.
             val requestAfter = agentSyncRequestAfter(cursor, floor)
             val page = authorized { api.events(it.accessToken, activeLink.linkId, requestAfter) }
             if (page.baselineSeq != activeLink.baselineSeq) {
@@ -968,14 +971,22 @@ class GerinAgentRepository @Inject constructor(
 
     private suspend fun handleSyncContractError(error: AgentContractException) {
         val sync = currentLink?.let { dao.findSyncState(it.linkId) }
+        val message = error.message.orEmpty()
+        val cursorIssue = listOf("cursor", "baseline", "retention", "pagination")
+            .any { message.contains(it, ignoreCase = true) }
         val code = when {
-            error.message?.contains("Baseline", ignoreCase = true) == true -> "BASELINE_CHANGED"
-            error.message?.contains("Unsupported agent event", ignoreCase = true) == true -> "UNSUPPORTED_EVENT"
-            else -> "SYNC_CONTRACT_ERROR"
+            message.contains("Baseline", ignoreCase = true) -> "BASELINE_CHANGED"
+            message.contains("Unsupported agent event", ignoreCase = true) -> "UNSUPPORTED_EVENT"
+            cursorIssue -> "CURSOR_EXPIRED"
+            else -> "SYNC_ERROR"
         }
         _state.update {
             it.copy(
-                status = GerinAgentStatus.CURSOR_EXPIRED,
+                status = if (cursorIssue) {
+                    GerinAgentStatus.CURSOR_EXPIRED
+                } else {
+                    GerinAgentStatus.SYNC_ERROR
+                },
                 busy = false,
                 errorCode = code,
                 oldestSeq = sync?.oldestSeq?.takeIf { it > 0L },
@@ -1061,7 +1072,10 @@ class GerinAgentRepository @Inject constructor(
                 _state.update { it.copy(progress = AgentProgress("waiting_for_user")) }
                 _notices.tryEmit(GerinAgentNotice("INPUT_REQUIRED_UNSUPPORTED"))
             }
-            is AgentUnknownEvent -> throw AgentContractException("Unsupported agent event")
+            is AgentUnknownEvent -> {
+                if (!event.safeToIgnore) throw AgentContractException("Unsupported agent event")
+                // New ephemeral status events must not block the message channel.
+            }
         }
     }
 
@@ -1289,7 +1303,11 @@ class GerinAgentRepository @Inject constructor(
     }
 
     private suspend fun handleFailure(error: Throwable, notify: Boolean = false) {
-        if (error is AgentContractException && _state.value.status == GerinAgentStatus.CURSOR_EXPIRED) {
+        if (error is AgentContractException && _state.value.status in setOf(
+                GerinAgentStatus.CURSOR_EXPIRED,
+                GerinAgentStatus.SYNC_ERROR,
+            )
+        ) {
             return
         }
         when (error) {
@@ -1355,7 +1373,13 @@ class GerinAgentRepository @Inject constructor(
                 if (_state.value.status in setOf(GerinAgentStatus.REVOKED, GerinAgentStatus.CURSOR_EXPIRED)) break
             } catch (error: AgentContractException) {
                 handleSyncContractError(error)
-                break
+                if (_state.value.status in setOf(
+                        GerinAgentStatus.REVOKED,
+                        GerinAgentStatus.CURSOR_EXPIRED,
+                    )
+                ) {
+                    break
+                }
             } catch (error: Throwable) {
                 handleFailure(error)
             }

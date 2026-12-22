@@ -151,7 +151,12 @@ object GerinAgentJson {
             }
             "agent.error" -> AgentErrorEvent(seq, source.string("code", "errorCode", "error_code") ?: "AGENT_ERROR")
             "agent.input_required", "input_required" -> AgentInputRequiredEvent(seq)
-            else -> AgentUnknownEvent(seq, type)
+            else -> AgentUnknownEvent(
+                seq = seq,
+                type = type,
+                safeToIgnore = listOf("message", "messageId", "message_id", "text", "attachments")
+                    .none { source.containsKey(it) },
+            )
         }
     }
 
@@ -250,12 +255,12 @@ object GerinAgentJson {
     }
 
     private fun parseProgress(source: JsonObject): AgentProgress {
-        val phase = source.string("phase") ?: throw AgentContractException("Progress phase is missing")
-        if (phase !in GerinAgentContract.PROGRESS_PHASES) {
-            throw AgentContractException("Unsupported progress phase")
-        }
-        val rawTool = source.string("tool")
-        val tool = rawTool?.takeIf { it in GerinAgentContract.PROGRESS_TOOLS }
+        // Progress is ephemeral and must never prevent message delivery. Unknown
+        // labels collapse to a neutral state; free-form model text is never read.
+        val phase = source.string("phase")
+            ?.takeIf { it in GerinAgentContract.PROGRESS_PHASES }
+            ?: "thinking"
+        val tool = source.string("tool")?.takeIf { it in GerinAgentContract.PROGRESS_TOOLS }
         return AgentProgress(phase, tool)
     }
 

@@ -143,11 +143,11 @@ fun shouldApplyAgentMessageRevision(
     return true
 }
 
-/** Exclusive-cursor overlap, clamped to the server's baseline/retention floor. */
+/** Channel-v1 uses an exclusive `after`: the delivered cursor itself is never requested again. */
 fun agentSyncRequestAfter(cursor: Long, floor: Long = 0L): Long {
     val safeCursor = cursor.coerceAtLeast(0L)
     val safeFloor = floor.coerceIn(0L, safeCursor)
-    return maxOf(if (safeCursor == 0L) 0L else safeCursor - 1L, safeFloor)
+    return maxOf(safeCursor, safeFloor)
 }
 
 /**
@@ -212,6 +212,8 @@ data class AgentInputRequiredEvent(
 data class AgentUnknownEvent(
     override val seq: Long,
     val type: String,
+    /** True only when the descriptor cannot contain a chat message or attachment. */
+    val safeToIgnore: Boolean = false,
 ) : AgentChannelEvent
 
 sealed interface AgentChannelEvent {

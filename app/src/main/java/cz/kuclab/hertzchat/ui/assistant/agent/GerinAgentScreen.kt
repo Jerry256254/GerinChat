@@ -55,14 +55,8 @@ import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import cz.kuclab.hertzchat.network.agent.AgentProgress
-import cz.kuclab.hertzchat.ui.assistant.GERIN_FILES_URL
-import cz.kuclab.hertzchat.ui.assistant.GERIN_GALLERY_URL
-import cz.kuclab.hertzchat.ui.assistant.GERIN_SPACES_URL
-import cz.kuclab.hertzchat.ui.assistant.GERIN_URL
 import cz.kuclab.hertzchat.ui.chat.LogicalMessageBubble
-import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.AppCard
-import cz.kuclab.hertzchat.ui.common.GerinContactAvatar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
@@ -74,7 +68,6 @@ import cz.kuclab.hertzchat.ui.common.GlassMenuVertical
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
-import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
@@ -91,7 +84,6 @@ import java.io.File
 @Composable
 fun GerinAgentScreen(
     onBack: () -> Unit,
-    onOpenWeb: (String) -> Unit,
     oauthCallback: Uri? = null,
     onOAuthCallbackHandled: () -> Unit = {},
     viewModel: GerinAgentViewModel = hiltViewModel(),
@@ -105,6 +97,7 @@ fun GerinAgentScreen(
     val pending by viewModel.pending.collectAsState()
     val authorizationUrl by viewModel.authorizationUrl.collectAsState()
     val rows = remember(messages) { gerinAgentMessageRows(messages) }
+    val currentProgress = state.progress
     val snackbar = remember { SnackbarHostState() }
     val hazeState = remember { HazeState() }
     val sharedPendingAngle = rememberSharedAtomAngle(
@@ -206,18 +199,20 @@ fun GerinAgentScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing),
                 ) {
-                    item(key = "agent-disclosure") {
-                        AgentDisclosureCard(
-                            state = state,
-                            sharedPendingAngle = sharedPendingAngle,
-                            onConnect = viewModel::beginPairing,
-                            onCancelPairing = viewModel::cancelPairing,
-                            onRetry = viewModel::retrySync,
-                            onResync = { confirmResync = true },
-                            onRevoke = { confirmRevoke = true },
-                            onDeleteHistory = { confirmDelete = true },
-                            onNotifyChange = viewModel::setNotifyEnabled,
-                        )
+                    if (state.status != GerinAgentStatus.CONNECTED &&
+                        state.status != GerinAgentStatus.CURSOR_EXPIRED
+                    ) {
+                        item(key = "agent-state") {
+                            AgentDisclosureCard(
+                                state = state,
+                                onConnect = viewModel::beginPairing,
+                                onCancelPairing = viewModel::cancelPairing,
+                                onRetry = viewModel::retrySync,
+                                onResync = { confirmResync = true },
+                                onRevoke = { confirmRevoke = true },
+                                onDeleteHistory = { confirmDelete = true },
+                            )
+                        }
                     }
                     if (state.status == GerinAgentStatus.CURSOR_EXPIRED) {
                         item(key = "agent-cursor-expired") {
@@ -228,14 +223,35 @@ fun GerinAgentScreen(
                             )
                         }
                     }
-                    if (state.hasLink && rows.isEmpty() && state.status != GerinAgentStatus.PAIRING) {
+                    if (state.hasLink && rows.isEmpty() && state.status == GerinAgentStatus.CONNECTED) {
                         item(key = "agent-empty") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridXXLarge),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    stringResource(R.string.gerin_agent_empty),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    stringResource(R.string.gerin_agent_empty_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+                                )
+                            }
+                        }
+                    }
+                    if (state.hasLink && currentProgress != null && currentProgress.phase != "done") {
+                        item(key = "agent-progress") {
                             Text(
-                                stringResource(R.string.gerin_agent_empty),
-                                style = MaterialTheme.typography.bodyMedium,
+                                agentProgressText(currentProgress),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridXLarge),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.GridXLarge),
                             )
                         }
                     }
@@ -266,22 +282,13 @@ fun GerinAgentScreen(
                             hazeState = hazeState,
                         )
                         GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            GlassMenuItem(
-                                text = stringResource(R.string.gerin_agent_spaces),
-                                onClick = { menuOpen = false; onOpenWeb(GERIN_SPACES_URL) },
-                            )
-                            GlassMenuItem(
-                                text = stringResource(R.string.gerin_agent_gallery),
-                                onClick = { menuOpen = false; onOpenWeb(GERIN_GALLERY_URL) },
-                            )
-                            GlassMenuItem(
-                                text = stringResource(R.string.gerin_agent_files),
-                                onClick = { menuOpen = false; onOpenWeb(GERIN_FILES_URL) },
-                            )
-                            GlassMenuItem(
-                                text = stringResource(R.string.gerin_agent_open_web),
-                                onClick = { menuOpen = false; onOpenWeb(GERIN_URL) },
-                            )
+                            if (state.hasLink) {
+                                GlassMenuItem(
+                                    text = stringResource(R.string.gerin_agent_delete_history),
+                                    destructive = true,
+                                    onClick = { menuOpen = false; confirmDelete = true },
+                                )
+                            }
                             if (state.hasLink && state.status != GerinAgentStatus.REVOKED) {
                                 GlassMenuItem(
                                     text = stringResource(R.string.gerin_agent_revoke),
@@ -374,87 +381,20 @@ fun GerinAgentScreen(
 @Composable
 private fun AgentDisclosureCard(
     state: GerinAgentState,
-    sharedPendingAngle: Float,
     onConnect: () -> Unit,
     onCancelPairing: () -> Unit,
     onRetry: () -> Unit,
     onResync: () -> Unit,
     onRevoke: () -> Unit,
     onDeleteHistory: () -> Unit,
-    onNotifyChange: (Boolean) -> Unit,
 ) {
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GerinContactAvatar(size = HertzDimensions.AvatarSize, contentDescription = "Gerin")
-                Column(modifier = Modifier.padding(start = HertzDimensions.GridLarge).weight(1f)) {
-                    Text(
-                        stringResource(R.string.gerin_agent_cloud_badge),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HertzGlass.accentText(),
-                    )
-                    Text(
-                        agentStatusText(state.status),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.busy || state.progress?.phase in setOf("thinking", "using_tools", "waiting_for_user")) {
-                    AtomSpinner(
-                        color = HertzGlass.accentText(),
-                        angleOverride = sharedPendingAngle,
-                        animated = false,
-                        size = HertzDimensions.IconSizeMedium,
-                    )
-                }
-            }
             Text(
-                stringResource(R.string.gerin_agent_cloud_disclosure),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
+                agentStatusText(state.status),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
             )
-            if (!state.accountLabel.isNullOrBlank()) {
-                Text(
-                    stringResource(R.string.gerin_agent_account, state.accountLabel),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-            }
-            if (state.progress != null && state.progress.phase != "done") {
-                Text(
-                    agentProgressText(state.progress),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = HertzGlass.contentOnGlass(),
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-            }
-            if (state.hasLink) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.gerin_agent_notify_title),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Text(
-                            stringResource(R.string.gerin_agent_notify_subtitle),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    GlassSwitch(
-                        checked = state.notifyEnabled,
-                        onCheckedChange = onNotifyChange,
-                        contentDescription = stringResource(R.string.gerin_agent_notify_title),
-                        enabled = state.status == GerinAgentStatus.CONNECTED || state.status == GerinAgentStatus.OFFLINE,
-                    )
-                }
-            }
             AgentStateActions(
                 state = state,
                 onConnect = onConnect,
@@ -514,13 +454,7 @@ private fun AgentStateActions(
                 )
             }
         }
-        GerinAgentStatus.OFFLINE -> {
-            Text(
-                stringResource(R.string.gerin_agent_offline),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
-            )
+        GerinAgentStatus.OFFLINE, GerinAgentStatus.SYNC_ERROR -> {
             GlassTextButton(
                 text = stringResource(R.string.common_retry),
                 onClick = onRetry,
@@ -555,24 +489,13 @@ private fun AgentStateActions(
 private fun AgentCursorExpiredCard(state: GerinAgentState, onResync: () -> Unit, onRepair: () -> Unit) {
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-            val contractBlocked = state.errorCode != "CURSOR_EXPIRED"
             Text(
-                stringResource(
-                    if (contractBlocked) R.string.gerin_agent_sync_blocked else R.string.gerin_agent_cursor_expired,
-                ),
+                stringResource(R.string.gerin_agent_cursor_expired),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.error,
             )
             Text(
-                if (contractBlocked) {
-                    stringResource(R.string.gerin_agent_sync_blocked_body)
-                } else {
-                    stringResource(
-                        R.string.gerin_agent_cursor_expired_body,
-                        state.oldestSeq?.toString() ?: "?",
-                        state.latestSeq?.toString() ?: "?",
-                    )
-                },
+                stringResource(R.string.gerin_agent_cursor_expired_body),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = HertzDimensions.GridMedium),
             )
@@ -755,6 +678,7 @@ private fun agentStatusText(status: GerinAgentStatus): String = stringResource(
         GerinAgentStatus.PAIRING -> R.string.gerin_agent_pairing_title
         GerinAgentStatus.CONNECTED -> R.string.gerin_agent_connected
         GerinAgentStatus.OFFLINE -> R.string.gerin_agent_offline
+        GerinAgentStatus.SYNC_ERROR -> R.string.gerin_agent_sync_blocked
         GerinAgentStatus.REVOKED -> R.string.gerin_agent_revoked
         GerinAgentStatus.CURSOR_EXPIRED -> R.string.gerin_agent_cursor_expired
     },
