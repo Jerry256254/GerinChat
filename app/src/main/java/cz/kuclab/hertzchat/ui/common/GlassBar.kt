@@ -38,7 +38,11 @@ fun GlassBar(
     onBack: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
+    /** Anchored popup content lives inside the title surface so its bounds are the visible bubble. */
+    titleMenu: (@Composable BoxScope.() -> Unit)? = null,
     titleContent: (@Composable BoxScope.() -> Unit)? = null,
+    /** Optional status dot or count layered over the title without changing bar geometry. */
+    titleBadge: (@Composable BoxScope.() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
@@ -65,6 +69,7 @@ fun GlassBar(
             shadowElevation = HertzDimensions.FloatingElevation,
             modifier = Modifier.weight(1f).height(HertzDimensions.BarHeight),
         ) {
+            titleMenu?.invoke(this)
             if (titleContent != null) {
                 titleContent()
             } else {
@@ -73,6 +78,7 @@ fun GlassBar(
                     color = HertzGlass.contentOnGlass(),
                 )
             }
+            titleBadge?.invoke(this)
         }
         actions?.invoke(this)
     }

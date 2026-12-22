@@ -230,8 +230,8 @@ fun ContactsScreen(
                 }
             }
 
-            // The permanent Gerin row leads the contact list; it opens the Gerin
-            // WebView route, not a chat thread.
+            // The permanent Gerin row leads the contact list; it opens the
+            // native agent channel, not a P2P chat thread.
             if (gerinVisible) {
                 item(key = GERIN_CONTACT_ID) {
                     AppCard(onClick = onOpenGerin) {
@@ -254,7 +254,7 @@ fun ContactsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    stringResource(R.string.gerin_contact_subtitle),
+                                    stringResource(R.string.gerin_agent_cloud_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

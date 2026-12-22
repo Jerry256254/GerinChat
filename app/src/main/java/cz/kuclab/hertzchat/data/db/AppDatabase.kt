@@ -31,8 +31,12 @@ class Converters {
         GroupEntity::class,
         GroupMemberEntity::class,
         ThreadReadStateEntity::class,
+        AgentLinkEntity::class,
+        AgentSyncStateEntity::class,
+        AgentMessageEntity::class,
+        AgentOutboxEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -47,4 +51,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun groupDao(): GroupDao
     abstract fun groupMemberDao(): GroupMemberDao
     abstract fun threadReadStateDao(): ThreadReadStateDao
+    abstract fun agentDao(): AgentDao
 }

@@ -38,11 +38,22 @@
         <activity
             android:name="cz.kuclab.hertzchat.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.HertzChat"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Verified HTTPS OAuth App Link. No custom-scheme fallback in MVP. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="heygerin.com"
+                    android:path="/app/link/gerinchat" />
             </intent-filter>
         </activity>
 

@@ -19,6 +19,10 @@
     <string name="chatlist_preview_photos_count">Fotky (%1$d)</string>
     <string name="chatlist_preview_attachments_count">Přílohy (%1$d)</string>
     <string name="friend_requests_title">Žádosti o přátelství</string>
+    <string name="friend_requests_allow_title">Povolit zasílání žádostí</string>
+    <string name="friend_requests_allow_subtitle">Vypnutí ignoruje nové žádosti od neznámých uživatelů. Existující kontakty a zprávy zůstávají beze změny.</string>
+    <string name="home_menu_discoverable_subtitle">Vypnutí zastaví I2P i službu na pozadí.</string>
+    <string name="friend_requests_empty">Žádné nové žádosti</string>
     <string name="friend_request_subtitle">Chce si tě přidat</string>
     <string name="friend_decline">Odmítnout</string>
     <string name="friend_accept">Přijmout</string>

@@ -35,6 +35,29 @@ class GlassMenuPositionProviderTest {
     }
 
     @Test
+    fun centerAlignmentCentersPopupOnWindowBelowAnchor() {
+        val provider = GlassMenuPositionProvider(
+            GlassMenuPlacement(
+                horizontal = GlassMenuHorizontal.Center,
+                vertical = GlassMenuVertical.Below,
+                gap = 8.dp,
+            ),
+            16,
+            8,
+        )
+
+        val result = provider.calculatePosition(
+            anchorBounds = IntRect(190, 100, 890, 200),
+            windowSize = window,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = popup,
+        )
+
+        assertEquals(IntOffset(340, 208), result)
+        assertEquals(window.width / 2, result.x + popup.width / 2)
+    }
+
+    @Test
     fun autoPlacementFlipsAboveWhenBelowDoesNotFit() {
         var aboveAnchor: Boolean? = null
         val provider = GlassMenuPositionProvider(

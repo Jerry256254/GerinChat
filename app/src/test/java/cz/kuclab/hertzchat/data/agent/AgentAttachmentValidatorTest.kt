@@ -1,0 +1,106 @@
+package cz.kuclab.hertzchat.data.agent
+
+import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentLimits
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class AgentAttachmentValidatorTest {
+    private lateinit var directory: File
+    private val limits = AgentLimits(
+        maxFileBytes = 1024L,
+        maxAttachments = 2,
+        maxTotalBytes = 2048L,
+        allowedMimeTypes = setOf("image/png", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    )
+
+    @Before fun setUp() {
+        directory = Files.createTempDirectory("gerin-agent-validator").toFile()
+    }
+
+    @After fun tearDown() {
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `PNG magic is checked instead of trusting the filename`() {
+        val valid = File(directory, "valid.bin").apply {
+            writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3))
+        }
+        assertEquals("image/png", AgentAttachmentValidator.validate(valid, "image/png", limits))
+        val fake = File(directory, "fake.png").apply { writeBytes("not a png".toByteArray()) }
+        assertRejected(fake, "image/png")
+    }
+
+    @Test
+    fun `text rejects NUL and active HTML but accepts plain text`() {
+        val plain = File(directory, "plain.txt").apply { writeText("hello\nworld") }
+        assertEquals("text/plain", AgentAttachmentValidator.validate(plain, "text/plain", limits))
+        val active = File(directory, "active.txt").apply { writeText("<script>alert(1)</script>") }
+        assertRejected(active, "text/plain")
+        val binary = File(directory, "binary.txt").apply { writeBytes(byteArrayOf(1, 0, 2)) }
+        assertRejected(binary, "text/plain")
+    }
+
+    @Test
+    fun `Office macros are rejected while an inert document passes`() {
+        val inert = File(directory, "inert.docx")
+        writeOffice(inert, includeMacro = false)
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            AgentAttachmentValidator.validate(
+                inert,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                limits,
+            ),
+        )
+        val macro = File(directory, "macro.docx")
+        writeOffice(macro, includeMacro = true)
+        assertRejected(macro, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    }
+
+    @Test
+    fun `size and MIME limits fail closed`() {
+        val large = File(directory, "large.txt").apply { writeBytes(ByteArray(2048)) }
+        assertRejected(large, "text/plain")
+        val unknown = File(directory, "unknown.exe").apply { writeBytes(byteArrayOf(1)) }
+        assertRejected(unknown, "application/octet-stream")
+    }
+
+    @Test
+    fun `display names cannot escape the private directory`() {
+        assertEquals("avatar.png", AgentAttachmentValidator.safeDisplayName("../../avatar.png"))
+        assertTrue(AgentAttachmentValidator.safeDisplayName(null).isNotBlank())
+    }
+
+    private fun assertRejected(file: File, mime: String) {
+        try {
+            AgentAttachmentValidator.validate(file, mime, limits)
+            throw AssertionError("accepted ${file.name}")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+    }
+
+    private fun writeOffice(file: File, includeMacro: Boolean) {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            listOf("[Content_Types].xml" to "<Types/>", "word/document.xml" to "<document/>").forEach { (name, text) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray())
+                zip.closeEntry()
+            }
+            if (includeMacro) {
+                zip.putNextEntry(ZipEntry("word/vbaProject.bin"))
+                zip.write(byteArrayOf(1, 2, 3))
+                zip.closeEntry()
+            }
+        }
+    }
+}

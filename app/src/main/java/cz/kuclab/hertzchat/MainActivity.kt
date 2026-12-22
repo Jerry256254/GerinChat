@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
@@ -20,6 +21,8 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import cz.kuclab.hertzchat.data.agent.GerinAgentNotifier
+import cz.kuclab.hertzchat.data.agent.isGerinOAuthCallback
 import cz.kuclab.hertzchat.diagnostics.CrashReportDialog
 import cz.kuclab.hertzchat.locale.LocalePrefs
 import cz.kuclab.hertzchat.p2p.ActiveChatTracker
@@ -33,6 +36,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+private class GerinOAuthIntent(val uri: Uri)
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +45,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var activeChatTracker: ActiveChatTracker
 
     private val notificationTarget = mutableStateOf<NotificationTarget?>(null)
+    private val gerinOAuthCallback = mutableStateOf<GerinOAuthIntent?>(null)
+    private val openGerinAgent = mutableStateOf(false)
     private var composeFocusManager: FocusManager? = null
 
     private val notificationPermissionLauncher =
@@ -55,7 +62,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyHertzWindowTheme(this)
         requestNotificationPermissionIfNeeded()
-        notificationTarget.value = intent.toNotificationTarget()
+        val openAgent = intent.action == GerinAgentNotifier.ACTION_OPEN_GERIN_AGENT
+        openGerinAgent.value = openAgent
+        val oauthCallback = if (openAgent) false else handleGerinOAuthIntent(intent)
+        notificationTarget.value = if (oauthCallback || openAgent) null else intent.toNotificationTarget()
         setContent {
             HertzChatTheme {
                 val focusManager = LocalFocusManager.current
@@ -64,6 +74,10 @@ class MainActivity : ComponentActivity() {
                     HertzNavHost(
                         notificationTarget = notificationTarget.value,
                         onNotificationTargetHandled = { notificationTarget.value = null },
+                        gerinOAuthCallback = gerinOAuthCallback.value?.uri,
+                        onGerinOAuthCallbackHandled = { gerinOAuthCallback.value = null },
+                        openGerinAgent = openGerinAgent.value,
+                        onOpenGerinAgentHandled = { openGerinAgent.value = false },
                     )
                     CrashReportDialog()
                 }
@@ -76,7 +90,19 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         // A regular class (not a data class) makes every tap a fresh state value,
         // even when the user taps the same notification while its chat is open.
-        notificationTarget.value = intent.toNotificationTarget()
+        val openAgent = intent.action == GerinAgentNotifier.ACTION_OPEN_GERIN_AGENT
+        openGerinAgent.value = openAgent
+        val oauthCallback = if (openAgent) false else handleGerinOAuthIntent(intent)
+        notificationTarget.value = if (oauthCallback || openAgent) null else intent.toNotificationTarget()
+    }
+
+    /** Removes the code-bearing data from the activity intent after handoff. */
+    private fun handleGerinOAuthIntent(intent: Intent): Boolean {
+        val uri = intent.data ?: return false
+        if (!isGerinOAuthCallback(uri)) return false
+        gerinOAuthCallback.value = GerinOAuthIntent(uri)
+        intent.data = null
+        return true
     }
 
     override fun onResume() {

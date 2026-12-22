@@ -19,6 +19,10 @@
     <string name="chatlist_preview_photos_count">Фото (%1$d)</string>
     <string name="chatlist_preview_attachments_count">Вложения (%1$d)</string>
     <string name="friend_requests_title">Заявки в друзья</string>
+    <string name="friend_requests_allow_title">Разрешить заявки в друзья</string>
+    <string name="friend_requests_allow_subtitle">Если выключено, новые заявки от неизвестных пользователей игнорируются. Существующие контакты и сообщения не меняются.</string>
+    <string name="home_menu_discoverable_subtitle">Отключение останавливает I2P и фоновую службу.</string>
+    <string name="friend_requests_empty">Нет новых заявок</string>
     <string name="friend_request_subtitle">Хочет добавить тебя в друзья</string>
     <string name="friend_decline">Отклонить</string>
     <string name="friend_accept">Принять</string>

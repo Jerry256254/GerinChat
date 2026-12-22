@@ -1,6 +1,20 @@
 package cz.kuclab.hertzchat.ui.assistant
 
 const val GERIN_URL = "https://heygerin.com/app/"
+const val GERIN_SPACES_URL = "https://heygerin.com/app/spaces"
+const val GERIN_GALLERY_URL = "https://heygerin.com/app/galerie"
+const val GERIN_FILES_URL = "https://heygerin.com/app/soubory"
+
+private val GERIN_WEB_SECTION_PATHS = setOf(
+    "/app",
+    "/app/",
+    "/app/spaces",
+    "/app/galerie",
+    "/app/soubory",
+)
+
+/** Exact quick-action destinations; OAuth/callback and arbitrary web paths stay out. */
+fun isGerinWebSectionPath(path: String?): Boolean = path in GERIN_WEB_SECTION_PATHS
 
 enum class GerinNavigation { STAY, EXTERNAL, BLOCK }
 

@@ -1,0 +1,1367 @@
+package cz.kuclab.hertzchat.data.agent
+
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import cz.kuclab.hertzchat.BuildConfig
+import cz.kuclab.hertzchat.data.db.AgentDao
+import cz.kuclab.hertzchat.data.db.AgentLinkEntity
+import cz.kuclab.hertzchat.data.db.AgentMessageEntity
+import cz.kuclab.hertzchat.data.db.AgentOutboxEntity
+import cz.kuclab.hertzchat.data.db.AgentSyncStateEntity
+import cz.kuclab.hertzchat.network.agent.AgentApiException
+import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentBootstrap
+import cz.kuclab.hertzchat.network.agent.AgentChannelEvent
+import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentDeletedEvent
+import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
+import cz.kuclab.hertzchat.network.agent.AgentErrorEvent
+import cz.kuclab.hertzchat.network.agent.AgentInputRequiredEvent
+import cz.kuclab.hertzchat.network.agent.AgentLimits
+import cz.kuclab.hertzchat.network.agent.AgentMessage
+import cz.kuclab.hertzchat.network.agent.AgentMessageEvent
+import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
+import cz.kuclab.hertzchat.network.agent.AgentProgress
+import cz.kuclab.hertzchat.network.agent.AgentProgressEvent
+import cz.kuclab.hertzchat.network.agent.AgentSendReceipt
+import cz.kuclab.hertzchat.network.agent.AgentSession
+import cz.kuclab.hertzchat.network.agent.AgentUnknownEvent
+import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
+import cz.kuclab.hertzchat.network.agent.agentCursorBelowRetention
+import cz.kuclab.hertzchat.network.agent.agentMessageOriginAllowed
+import cz.kuclab.hertzchat.network.agent.agentRetentionFloor
+import cz.kuclab.hertzchat.network.agent.agentSyncRequestAfter
+import cz.kuclab.hertzchat.network.agent.isValidAgentAttachmentId
+import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
+import cz.kuclab.hertzchat.network.agent.GerinAgentApi
+import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.p2p.NtfyPing
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeAttachments
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeOutgoing
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeAttachments
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeOutgoing
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toEntity
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
+
+private const val MAX_AGENT_TEXT_CHARS = 100_000
+private const val PAIRING_TTL_MS = 5L * 60L * 1000L
+private val REVOKED_CODES = setOf(
+    "E_LINK_REVOKED",
+    "E_REFRESH_REUSED",
+    "E_REFRESH_TOKEN_REUSED",
+    "E_TOKEN_FAMILY_REVOKED",
+    "invalid_grant",
+)
+
+enum class GerinAgentStatus { NOT_PAIRED, PAIRING, CONNECTED, OFFLINE, REVOKED, CURSOR_EXPIRED }
+
+data class GerinAgentState(
+    val status: GerinAgentStatus = GerinAgentStatus.NOT_PAIRED,
+    val hasLink: Boolean = false,
+    val busy: Boolean = false,
+    val accountLabel: String? = null,
+    val deviceName: String? = null,
+    val progress: AgentProgress? = null,
+    val errorCode: String? = null,
+    val limits: AgentLimits = AgentLimits(),
+    val notifyEnabled: Boolean = false,
+    val oldestSeq: Long? = null,
+    val latestSeq: Long? = null,
+)
+
+data class GerinAgentNotice(val code: String)
+
+private class NotPairedException : Exception()
+
+/**
+ * Owns the native cloud-agent session. P2P service/settings are intentionally
+ * not dependencies: this channel is the explicit clearnet exception.
+ */
+@Singleton
+class GerinAgentRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val api: GerinAgentApi,
+    private val oauthStore: GerinOAuthStore,
+    private val dao: AgentDao,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val operationLock = Mutex()
+    private val sessionLock = Mutex()
+    private val restored = AtomicBoolean(false)
+
+    private val _state = MutableStateFlow(GerinAgentState())
+    val state: StateFlow<GerinAgentState> = _state.asStateFlow()
+    private val _messages = MutableStateFlow<List<AgentMessage>>(emptyList())
+    val messages: StateFlow<List<AgentMessage>> = _messages.asStateFlow()
+    private val _authorizationUrl = MutableStateFlow<String?>(null)
+    val authorizationUrl: StateFlow<String?> = _authorizationUrl.asStateFlow()
+    private val _notices = MutableSharedFlow<GerinAgentNotice>(extraBufferCapacity = 32)
+    val notices: SharedFlow<GerinAgentNotice> = _notices.asSharedFlow()
+
+    @Volatile private var currentSession: AgentSession? = null
+    @Volatile private var currentLink: AgentLinkEntity? = null
+    @Volatile private var currentLimits: AgentLimits = AgentLimits()
+    @Volatile private var foreground: Boolean = false
+    private var streamJob: Job? = null
+
+    fun restore() {
+        if (!restored.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                val session = oauthStore.loadSession()
+                if (session == null) {
+                    _state.value = GerinAgentState()
+                    return@launch
+                }
+                currentSession = session
+                GerinAgentSyncWorker.schedule(context)
+                val link = ensureLink(session)
+                currentLink = link
+                loadMessages(link.linkId)
+                _state.update {
+                    it.copy(
+                        status = GerinAgentStatus.OFFLINE,
+                        accountLabel = link.accountLabel,
+                        deviceName = link.deviceName,
+                        notifyEnabled = link.notifyEnabled,
+                        busy = true,
+                    )
+                }
+                syncNowInternal()
+                retryOutboxInternal()
+                ensureStreamStarted()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error)
+            }
+        }
+    }
+
+    suspend fun beginPairing(): String? = withContext(Dispatchers.IO) {
+        _state.update { it.copy(status = GerinAgentStatus.PAIRING, busy = true, errorCode = null) }
+        try {
+            val verifier = GerinOAuth.newCodeVerifier()
+            val state = GerinOAuth.newState()
+            val deviceName = GerinOAuth.sanitizeDeviceName(Build.MODEL)
+            val intent = api.pairingIntent(deviceName, BuildConfig.VERSION_NAME)
+            oauthStore.savePending(
+                PendingAgentPairing(
+                    verifier = verifier,
+                    state = state,
+                    pairingIntentId = intent.pairingIntentId,
+                    createdAtEpochMs = System.currentTimeMillis(),
+                ),
+            )
+            val url = GerinOAuth.authorizationUrl(intent.pairingIntentId, verifier, state)
+            _authorizationUrl.value = url
+            _state.update { it.copy(busy = false, deviceName = deviceName) }
+            url
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            handleFailure(error, notify = true)
+            null
+        }
+    }
+
+    fun authorizationLaunched() {
+        _authorizationUrl.value = null
+    }
+
+    fun cancelPairing() {
+        scope.launch {
+            oauthStore.clearPending()
+            _authorizationUrl.value = null
+            _state.update {
+                it.copy(
+                    status = when {
+                        currentSession != null -> GerinAgentStatus.OFFLINE
+                        currentLink?.status == "REVOKED" -> GerinAgentStatus.REVOKED
+                        else -> GerinAgentStatus.NOT_PAIRED
+                    },
+                    hasLink = currentLink != null,
+                    busy = false,
+                    errorCode = null,
+                )
+            }
+        }
+    }
+
+    private fun markPairingFailed(errorCode: String) {
+        _state.update {
+            it.copy(
+                status = when {
+                    currentSession != null -> GerinAgentStatus.OFFLINE
+                    currentLink?.status == "REVOKED" -> GerinAgentStatus.REVOKED
+                    else -> GerinAgentStatus.NOT_PAIRED
+                },
+                hasLink = currentLink != null,
+                busy = false,
+                errorCode = errorCode,
+            )
+        }
+    }
+
+    suspend fun completePairing(callback: OAuthCallback): Boolean = withContext(Dispatchers.IO) {
+        if (callback is OAuthCallback.Error) {
+            // Only a callback belonging to this exact pending pairing may clear
+            // it. Invalid/foreign error callbacks must not log out or cancel a
+            // different pairing attempt.
+            val pending = runCatching { oauthStore.loadPending() }.getOrNull()
+            val stateMatches = pending != null && callback.state != null &&
+                GerinOAuth.constantTimeEquals(pending.state, callback.state)
+            if (stateMatches) {
+                oauthStore.clearPending()
+                markPairingFailed(if (callback.code == "access_denied") "PAIRING_DENIED" else "PAIRING_FAILED")
+            } else {
+                markPairingFailed("PAIRING_FAILED")
+            }
+            return@withContext false
+        }
+        callback as OAuthCallback.Success
+        try {
+            val pending = oauthStore.loadPending() ?: throw OAuthCallbackException("Pairing session is missing")
+            val now = System.currentTimeMillis()
+            if (pending.createdAtEpochMs <= 0L || now - pending.createdAtEpochMs > PAIRING_TTL_MS ||
+                pending.createdAtEpochMs > now + PAIRING_TTL_MS
+            ) {
+                oauthStore.clearPending()
+                throw OAuthCallbackException("Pairing session expired")
+            }
+            if (!GerinOAuth.constantTimeEquals(pending.state, callback.state)) {
+                // A stale callback must not cancel a newer pairing attempt.
+                throw OAuthCallbackException("OAuth state mismatch")
+            }
+            val token = try {
+                api.exchangeCode(callback.code, pending.verifier)
+            } catch (error: AgentApiException) {
+                if (error.httpStatus in 400..499) oauthStore.clearPending()
+                throw error
+            }
+            oauthStore.clearPending()
+            val bootstrap = api.bootstrap(token.accessToken)
+            if (token.linkId != null && token.linkId != bootstrap.linkId ||
+                token.conversationId != null && token.conversationId != bootstrap.conversationId ||
+                token.baselineSeq != null && token.baselineSeq != bootstrap.baselineSeq
+            ) {
+                throw AgentContractException("Token and bootstrap link mismatch")
+            }
+            val grantedScopes = token.scopes.ifEmpty { bootstrap.scopes }
+            if ("gerin.agent.read" !in grantedScopes || "gerin.agent.write" !in grantedScopes) {
+                throw AgentContractException("Required agent scopes were not granted")
+            }
+            val session = AgentSession(
+                accessToken = token.accessToken,
+                refreshToken = token.refreshToken,
+                expiresAtEpochMs = now + token.expiresInSeconds * 1000L,
+                linkId = bootstrap.linkId,
+                conversationId = bootstrap.conversationId,
+                baselineSeq = bootstrap.baselineSeq,
+                scopes = grantedScopes,
+            )
+            withContext(NonCancellable) {
+                operationLock.withLock {
+                    // Persist the credential first and never archive rows for the
+                    // same link: a re-pair may legitimately replay identical events.
+                    // NonCancellable keeps Room + token storage from being split by
+                    // navigation-driven viewModelScope cancellation.
+                    oauthStore.saveSession(session)
+                    currentSession = session
+                    dao.archivePreviousMessages(session.conversationId, session.linkId)
+                    dao.archivePreviousLinks(session.conversationId, session.linkId)
+                    val link = AgentLinkEntity(
+                        linkId = session.linkId,
+                        conversationId = session.conversationId,
+                        accountLabel = bootstrap.accountLabel,
+                        deviceName = bootstrap.deviceName,
+                        scopes = session.scopes.joinToString(" "),
+                        baselineSeq = session.baselineSeq,
+                        status = "CONNECTED",
+                        notifyTopic = null,
+                        notifyEnabled = false,
+                        createdAtEpochMs = now,
+                        lastSeenAtEpochMs = now,
+                        archived = false,
+                    )
+                    dao.upsertLink(link)
+                    dao.upsertSyncState(
+                        AgentSyncStateEntity(
+                            linkId = session.linkId,
+                            afterSeq = session.baselineSeq,
+                            oldestSeq = session.baselineSeq,
+                            latestSeq = session.baselineSeq,
+                            lastSyncAtEpochMs = now,
+                            lastErrorCode = null,
+                            lastNotifiedSeq = session.baselineSeq,
+                        ),
+                    )
+                    currentLink = link
+                    currentLimits = bootstrap.limits
+                    GerinAgentSyncWorker.schedule(context)
+                    _messages.value = emptyList()
+                    _state.update {
+                        it.copy(
+                            status = GerinAgentStatus.CONNECTED,
+                            busy = true,
+                            accountLabel = bootstrap.accountLabel,
+                            deviceName = bootstrap.deviceName,
+                            progress = bootstrap.currentProgress,
+                            errorCode = null,
+                            limits = bootstrap.limits,
+                            notifyEnabled = false,
+                            oldestSeq = null,
+                            latestSeq = null,
+                        )
+                    }
+                }
+            }
+            registerNotifyTopic()
+            syncNowInternal()
+            retryOutboxInternal()
+            ensureStreamStarted()
+            true
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            handleFailure(error, notify = true)
+            false
+        }
+    }
+
+    val isForeground: Boolean
+        get() = foreground
+
+    fun startForeground() {
+        foreground = true
+        scope.launch { markCurrentMessagesNotified() }
+        ensureStreamStarted()
+    }
+
+    private fun ensureStreamStarted() {
+        if (!foreground || currentSession == null || streamJob?.isActive == true) return
+        streamJob = scope.launch { streamLoop() }
+    }
+
+    fun stopForeground() {
+        val wasForeground = foreground
+        foreground = false
+        streamJob?.cancel()
+        streamJob = null
+        if (wasForeground) scope.launch { markCurrentMessagesNotified() }
+    }
+
+    /** Used by the separate identity-gated background worker. */
+    suspend fun hasSession(): Boolean = currentSession != null || oauthStore.loadSession() != null
+
+    /**
+     * Polls only the agent topic, performs the normal cursor-checked sync and
+     * returns final incoming messages not yet marked as notified. No message
+     * content is read from ntfy; only its latest opaque id is used.
+     */
+    suspend fun backgroundSync(): List<AgentMessage> {
+        if (foreground) return emptyList()
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: return emptyList()
+        val link = ensureLink(session)
+        val hasOutbox = dao.retryableOutbox(link.linkId).isNotEmpty()
+        if (!link.notifyEnabled) {
+            // Wake-off means no periodic content download. Pending user sends
+            // still need their idempotent retry, but incoming history waits for foreground.
+            if (hasOutbox) retryOutboxInternal()
+            return emptyList()
+        }
+        val before = dao.findSyncState(link.linkId)
+        if (link.notifyTopic != null) {
+            val latest = NtfyPing.pollLatestId(NtfyPing.DEFAULT_SERVER, link.notifyTopic, before?.notifyLastId)
+            if (latest != null && latest != before?.notifyLastId) {
+                operationLock.withLock {
+                    val current = dao.findSyncState(link.linkId) ?: return@withLock
+                    dao.upsertSyncState(current.copy(notifyLastId = latest))
+                }
+            }
+        }
+        syncNowInternal()
+        retryOutboxInternal()
+        return operationLock.withLock {
+            val sync = dao.findSyncState(link.linkId) ?: return@withLock emptyList()
+            dao.incomingAgentMessagesAfter(link.linkId, sync.lastNotifiedSeq).map { it.toModel() }
+        }
+    }
+
+    suspend fun markNotified(messages: List<AgentMessage>, postedSeqs: List<Long>) {
+        val linkId = messages.firstOrNull()?.linkId ?: return
+        if (messages.any { it.linkId != linkId } || currentLink?.linkId != linkId) return
+        operationLock.withLock {
+            val sync = dao.findSyncState(linkId) ?: return@withLock
+            val cursor = advancedAgentNotificationCursor(
+                sync.lastNotifiedSeq,
+                messages,
+                postedSeqs.toSet(),
+            )
+            if (cursor > sync.lastNotifiedSeq) {
+                dao.upsertSyncState(sync.copy(lastNotifiedSeq = cursor))
+            }
+        }
+    }
+
+    suspend fun markCurrentMessagesNotified() {
+        val link = currentLink ?: return
+        operationLock.withLock {
+            val sync = dao.findSyncState(link.linkId) ?: return@withLock
+            val latest = dao.messages(link.linkId).filter { !it.fromMe && !it.deleted }.maxOfOrNull { it.seq } ?: return@withLock
+            if (latest > sync.lastNotifiedSeq) dao.upsertSyncState(sync.copy(lastNotifiedSeq = latest))
+        }
+    }
+
+    fun syncNow() {
+        scope.launch {
+            try {
+                syncNowInternal()
+                ensureStreamStarted()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    fun retryOutbox() {
+        scope.launch {
+            try {
+                retryOutboxInternal()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    fun sendMessage(
+        text: String,
+        attachments: List<AgentOutgoingAttachment>,
+        onAccepted: () -> Unit = {},
+    ) {
+        scope.launch {
+            try {
+                val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
+                val link = ensureLink(session)
+                val cleanText = text.trim()
+                if (cleanText.isEmpty() && attachments.isEmpty()) return@launch
+                if (cleanText.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
+                validateOutgoing(attachments)
+                val clientMessageId = UUID.randomUUID().toString()
+                val now = System.currentTimeMillis()
+                val optimistic = AgentMessage(
+                    linkId = link.linkId,
+                    messageId = clientMessageId,
+                    clientMessageId = clientMessageId,
+                    seq = 0L,
+                    fromMe = true,
+                    text = cleanText,
+                    createdAtEpochMs = now,
+                    deliveryState = AgentDeliveryState.SENDING,
+                    attachments = attachments.map {
+                        AgentAttachment(
+                            attachmentId = it.attachmentId ?: it.clientUploadId,
+                            fileName = it.fileName,
+                            mimeType = it.mimeType,
+                            sizeBytes = it.sizeBytes,
+                            localPath = it.path,
+                        )
+                    },
+                )
+                operationLock.withLock {
+                    dao.upsertMessage(optimistic.toEntity())
+                    dao.upsertOutbox(
+                        AgentOutboxEntity(
+                            clientMessageId = clientMessageId,
+                            linkId = link.linkId,
+                            text = cleanText,
+                            attachmentsJson = encodeOutgoing(attachments),
+                            state = "PENDING",
+                            createdAtEpochMs = now,
+                            attempts = 0,
+                            lastErrorCode = null,
+                        ),
+                    )
+                    loadMessages(link.linkId)
+                    onAccepted()
+                    sendOutboxRowLocked(clientMessageId)
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    suspend fun stageAttachment(uri: Uri): AgentOutgoingAttachment = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri)
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(uri.toString().substringAfterLast('.', ""))
+            ?: "application/octet-stream"
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        val limits = currentLimits
+        if (mime.substringBefore(';').lowercase() !in limits.allowedMimeTypes) {
+            throw AgentContractException("Attachment MIME is not allowed")
+        }
+        val directory = File(context.filesDir, "agent_uploads").apply { mkdirs() }
+        val file = File(directory, UUID.randomUUID().toString())
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > limits.maxFileBytes) throw AgentContractException("Attachment is too large")
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: throw AgentContractException("Attachment could not be opened")
+            val validatedMime = AgentAttachmentValidator.validate(file, mime, limits)
+            AgentOutgoingAttachment(
+                clientUploadId = UUID.randomUUID().toString(),
+                path = file.absolutePath,
+                fileName = AgentAttachmentValidator.safeDisplayName(displayName),
+                mimeType = validatedMime,
+                sizeBytes = file.length(),
+            )
+        } catch (error: Throwable) {
+            file.delete()
+            throw error
+        }
+    }
+
+    fun removeStagedAttachment(attachment: AgentOutgoingAttachment) {
+        scope.launch { runCatching { File(attachment.path).delete() } }
+    }
+
+    suspend fun downloadAttachment(message: AgentMessage, attachment: AgentAttachment): File = withContext(Dispatchers.IO) {
+        val session = currentSession ?: throw NotPairedException()
+        if (message.linkId != session.linkId || message.deleted) throw AgentContractException("Attachment is not available")
+        if (message.attachments.none { it.attachmentId == attachment.attachmentId }) {
+            throw AgentContractException("Attachment does not belong to this message")
+        }
+        attachment.localPath?.let { path ->
+            val existing = File(path)
+            if (existing.isFile) return@withContext existing
+        }
+        val limits = currentLimits
+        if (!isValidAgentAttachmentId(attachment.attachmentId) ||
+            attachment.mimeType !in limits.allowedMimeTypes ||
+            attachment.sizeBytes < 0L || attachment.sizeBytes > limits.maxFileBytes
+        ) {
+            throw AgentContractException("Attachment MIME or size is not allowed")
+        }
+        val directory = File(context.filesDir, "agent_downloads/${UUID.nameUUIDFromBytes(session.linkId.toByteArray())}")
+        val destination = File(directory, attachment.attachmentId)
+        authorized { valid ->
+            api.download(valid.accessToken, attachment.attachmentId, destination, limits.maxFileBytes)
+        }
+        AgentAttachmentValidator.validate(destination, attachment.mimeType, limits)
+        if (attachment.sizeBytes > 0L && destination.length() != attachment.sizeBytes) {
+            destination.delete()
+            throw AgentContractException("Downloaded attachment size mismatch")
+        }
+        val updated = message.copy(
+            attachments = message.attachments.map {
+                if (it.attachmentId == attachment.attachmentId) it.copy(localPath = destination.absolutePath) else it
+            },
+        )
+        operationLock.withLock {
+            dao.upsertMessage(updated.toEntity())
+            loadMessages(message.linkId)
+        }
+        destination
+    }
+
+    fun resyncConfirmed() {
+        scope.launch {
+            try {
+                val session = currentSession ?: throw NotPairedException()
+                authorized { api.resync(it.accessToken) }
+                operationLock.withLock {
+                    val bootstrap = bootstrapInternal(session, allowBaselineAdvance = true)
+                    val link = currentLink ?: ensureLink(session)
+                    val after = bootstrap.baselineSeq
+                    dao.upsertSyncState(
+                        AgentSyncStateEntity(
+                            linkId = link.linkId,
+                            afterSeq = after,
+                            oldestSeq = bootstrap.baselineSeq,
+                            latestSeq = bootstrap.baselineSeq,
+                            lastSyncAtEpochMs = System.currentTimeMillis(),
+                            lastErrorCode = null,
+                            lastNotifiedSeq = after,
+                        ),
+                    )
+                }
+                syncNowInternal()
+                ensureStreamStarted()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    fun revoke() {
+        scope.launch {
+            val session = currentSession
+            try {
+                if (session != null) api.revoke(session.refreshToken)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _notices.tryEmit(GerinAgentNotice("REVOKE_SERVER_FAILED"))
+            } finally {
+                operationLock.withLock {
+                    runCatching { oauthStore.clearSession() }
+                    runCatching { oauthStore.clearPending() }
+                    GerinAgentSyncWorker.cancel(context)
+                    currentSession = null
+                    currentLink?.let { link ->
+                        val revoked = link.copy(
+                            status = "REVOKED",
+                            notifyEnabled = false,
+                            notifyTopic = null,
+                            lastSeenAtEpochMs = System.currentTimeMillis(),
+                        )
+                        dao.upsertLink(revoked)
+                        currentLink = revoked
+                    }
+                    stopForeground()
+                    _state.update {
+                        it.copy(
+                            status = GerinAgentStatus.REVOKED,
+                            busy = false,
+                            progress = null,
+                            errorCode = null,
+                            notifyEnabled = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun setNotifyEnabled(enabled: Boolean) {
+        scope.launch {
+            try {
+                val session = currentSession ?: throw NotPairedException()
+                val link = ensureLink(session)
+                val topic = if (enabled) NtfyPing.newTopic() else null
+                authorized {
+                    api.notifyTopic(it.accessToken, if (enabled) "rotate" else "disable", topic)
+                }
+                operationLock.withLock {
+                    if (currentSession?.linkId != link.linkId) return@withLock
+                    val current = dao.findLink(link.linkId) ?: return@withLock
+                    val updated = current.copy(notifyEnabled = enabled, notifyTopic = topic)
+                    dao.upsertLink(updated)
+                    currentLink = updated
+                    _state.update { it.copy(notifyEnabled = enabled) }
+                }
+                if (!enabled && currentLink?.linkId == link.linkId) markCurrentMessagesNotified()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    /** Explicit user action only; revoke/re-pair never calls this implicitly. */
+    fun deleteLocalHistory() {
+        scope.launch {
+            try {
+                operationLock.withLock {
+                    val preserveId = currentSession?.linkId
+                    val links = dao.allLinks()
+                    val files = links.flatMap { link ->
+                        dao.allMessagesIncludingArchived(link.linkId).flatMap { decodeAttachments(it.attachmentsJson) }
+                            .mapNotNull { it.localPath } +
+                            dao.outbox(link.linkId).flatMap { decodeOutgoing(it.attachmentsJson) }.map { it.path }
+                    }
+                    links.forEach { link ->
+                        dao.deleteMessages(link.linkId)
+                        dao.deleteOutboxForLink(link.linkId)
+                        // Keep the active cursor so a delete cannot cause a silent
+                        // re-download. Archived/old-account metadata is removed.
+                        if (link.linkId != preserveId) {
+                            dao.deleteSyncState(link.linkId)
+                            dao.deleteLink(link.linkId)
+                        }
+                    }
+                    files.forEach { runCatching { File(it).delete() } }
+                    if (preserveId == null) {
+                        currentLink = null
+                        _messages.value = emptyList()
+                        _state.update {
+                            it.copy(
+                                status = GerinAgentStatus.NOT_PAIRED,
+                                hasLink = false,
+                                busy = false,
+                                errorCode = null,
+                            )
+                        }
+                    } else {
+                        currentLink = dao.findLink(preserveId)
+                        loadMessages(preserveId)
+                    }
+                    _notices.tryEmit(GerinAgentNotice("LOCAL_HISTORY_DELETED"))
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                // Corrupt local metadata must be visible and must not turn into
+                // a silent partial deletion or a silent success notice.
+                handleFailure(error, notify = true)
+            }
+        }
+    }
+
+    private suspend fun registerNotifyTopic() {
+        val session = currentSession ?: return
+        val link = currentLink ?: ensureLink(session)
+        val topic = NtfyPing.newTopic()
+        try {
+            authorized { api.notifyTopic(it.accessToken, "set", topic) }
+            operationLock.withLock {
+                if (currentSession?.linkId != link.linkId) return@withLock
+                val current = dao.findLink(link.linkId) ?: return@withLock
+                val updated = current.copy(notifyEnabled = true, notifyTopic = topic)
+                dao.upsertLink(updated)
+                currentLink = updated
+                _state.update { it.copy(notifyEnabled = true) }
+            }
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            _notices.tryEmit(GerinAgentNotice("NOTIFY_SETUP_FAILED"))
+        }
+    }
+
+    private suspend fun validateOutgoing(attachments: List<AgentOutgoingAttachment>) {
+        val limits = currentLimits
+        if (attachments.size > limits.maxAttachments) throw AgentContractException("Too many attachments")
+        attachments.forEach { attachment ->
+            val file = File(attachment.path)
+            AgentAttachmentValidator.validate(file, attachment.mimeType, limits)
+            if (file.length() != attachment.sizeBytes || attachment.sizeBytes < 0L) {
+                throw AgentContractException("Attachment changed before sending")
+            }
+        }
+        if (attachments.sumOf { File(it.path).length() } > limits.maxTotalBytes) {
+            throw AgentContractException("Attachments are too large")
+        }
+    }
+
+    private suspend fun retryOutboxInternal() = operationLock.withLock {
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: return@withLock
+        val link = ensureLink(session)
+        dao.retryableOutbox(link.linkId).forEach { row ->
+            try {
+                sendOutboxRowLocked(row.clientMessageId)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                markOutboxFailed(row.clientMessageId, error)
+            }
+        }
+    }
+
+    private suspend fun sendOutboxRowLocked(clientMessageId: String) {
+        val row = dao.findOutbox(clientMessageId) ?: return
+        val session = currentSession ?: throw NotPairedException()
+        if (row.linkId != session.linkId) {
+            dao.upsertOutbox(row.copy(state = "FAILED", lastErrorCode = "ACCOUNT_ISOLATED"))
+            return
+        }
+        var attachments = decodeOutgoing(row.attachmentsJson)
+        dao.upsertOutbox(row.copy(state = "SENDING", attempts = row.attempts + 1, lastErrorCode = null))
+        try {
+            attachments = attachments.map { draft ->
+                if (draft.attachmentId != null) return@map draft
+                val file = File(draft.path)
+                val mime = AgentAttachmentValidator.validate(file, draft.mimeType, currentLimits)
+                val receipt = authorized {
+                    api.upload(it.accessToken, draft.clientUploadId, file, mime)
+                }
+                draft.copy(
+                    attachmentId = receipt.attachmentId,
+                    fileName = receipt.fileName,
+                    mimeType = receipt.mimeType,
+                    sizeBytes = receipt.sizeBytes,
+                )
+            }
+            val currentRow = dao.findOutbox(clientMessageId) ?: return
+            dao.upsertOutbox(currentRow.copy(attachmentsJson = encodeOutgoing(attachments), state = "SENDING"))
+            val receipt = authorized {
+                api.sendMessage(
+                    it.accessToken,
+                    clientMessageId,
+                    row.text,
+                    attachments.mapNotNull { attachment -> attachment.attachmentId },
+                )
+            }
+            applySendReceipt(currentRow, attachments, receipt)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            markOutboxFailed(clientMessageId, error)
+            throw error
+        }
+    }
+
+    private suspend fun applySendReceipt(
+        row: AgentOutboxEntity,
+        outgoing: List<AgentOutgoingAttachment>,
+        receipt: AgentSendReceipt,
+    ) {
+        val optimistic = dao.findByClientMessageId(row.linkId, row.clientMessageId)
+        val remote = dao.findMessage(row.linkId, receipt.messageId)
+        if (remote != null) {
+            dao.upsertMessage(
+                remote.copy(
+                    clientMessageId = row.clientMessageId,
+                    deliveryState = AgentDeliveryState.SENT.name,
+                    archived = false,
+                ),
+            )
+            dao.deleteOtherMessagesByClientMessageId(row.linkId, row.clientMessageId, receipt.messageId)
+        } else if (optimistic != null) {
+            dao.updateOptimisticReceipt(
+                row.linkId,
+                row.clientMessageId,
+                receipt.messageId,
+                receipt.seq,
+                AgentDeliveryState.SENT.name,
+            )
+        } else {
+            dao.upsertMessage(
+                AgentMessage(
+                    linkId = row.linkId,
+                    messageId = receipt.messageId,
+                    clientMessageId = row.clientMessageId,
+                    seq = receipt.seq,
+                    fromMe = true,
+                    text = row.text,
+                    createdAtEpochMs = receipt.createdAtEpochMs,
+                    deliveryState = AgentDeliveryState.SENT,
+                    attachments = outgoing.map {
+                        AgentAttachment(
+                            attachmentId = it.attachmentId ?: it.clientUploadId,
+                            fileName = it.fileName,
+                            mimeType = it.mimeType,
+                            sizeBytes = it.sizeBytes,
+                            localPath = it.path,
+                        )
+                    },
+                ).toEntity(),
+            )
+        }
+        // A receipt is terminal. Keeping a SENT row would make every restore
+        // retry historical sends; the server echo remains the local record.
+        dao.deleteOutbox(row.clientMessageId)
+        loadMessages(row.linkId)
+    }
+
+    private suspend fun markOutboxFailed(clientMessageId: String, error: Throwable) {
+        val row = dao.findOutbox(clientMessageId) ?: return
+        val code = (error as? AgentApiException)?.code ?: "SEND_FAILED"
+        dao.upsertOutbox(row.copy(state = "FAILED", lastErrorCode = code))
+        dao.updateDeliveryByClientMessageId(row.linkId, clientMessageId, AgentDeliveryState.FAILED.name)
+        loadMessages(row.linkId)
+        _notices.tryEmit(GerinAgentNotice(code))
+    }
+
+    private suspend fun syncNowInternal() = operationLock.withLock {
+        try {
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
+        val link = ensureLink(session)
+        _state.update { it.copy(busy = true, errorCode = null) }
+        bootstrapInternal(session)
+        val activeLink = currentLink ?: link
+        val initialSync = dao.findSyncState(activeLink.linkId)
+        var cursor = maxOf(initialSync?.afterSeq ?: activeLink.baselineSeq, activeLink.baselineSeq)
+        var pages = 0
+        while (true) {
+            val previousCursor = cursor
+            val currentSync = dao.findSyncState(activeLink.linkId)
+            val floor = agentRetentionFloor(activeLink.baselineSeq, currentSync?.oldestSeq)
+            if (cursor < floor) throw AgentContractException("Cursor is below the retained floor")
+            // channel-v1 uses an exclusive after cursor. Overlap one seq so a
+            // final revision with the same seq as a stored partial is re-fetched;
+            // revision dedup makes the overlap harmless for inclusive servers.
+            // Never request below baseline/retention: that can cause a 410 loop.
+            val requestAfter = agentSyncRequestAfter(cursor, floor)
+            val page = authorized { api.events(it.accessToken, activeLink.linkId, requestAfter) }
+            if (page.baselineSeq != activeLink.baselineSeq) {
+                throw AgentContractException("Baseline changed without an explicit resync")
+            }
+            // Check the request, not the post-advance cursor: a lenient server
+            // must not be able to compact a gap and then return later events.
+            if (agentCursorBelowRetention(requestAfter, activeLink.baselineSeq, page.oldestSeq)) {
+                throw AgentContractException("Cursor is below the retained floor")
+            }
+            page.events.forEach { event ->
+                // Equal seq is allowed for a final revision of a stored partial.
+                if (event.seq < cursor) return@forEach
+                applyEventLocked(event, activeLink.linkId)
+                cursor = maxOf(cursor, event.seq)
+                updateCursor(activeLink.linkId, cursor, page.oldestSeq, page.latestSeq, null)
+            }
+            // Never adopt nextSeq beyond the greatest event actually delivered:
+            // doing so could skip a visible message after a malformed response.
+            updateCursor(activeLink.linkId, cursor, page.oldestSeq, page.latestSeq, null)
+            if (cursor < floor || agentCursorBelowRetention(cursor, activeLink.baselineSeq, page.oldestSeq)) {
+                throw AgentContractException("Cursor is below the retained floor")
+            }
+            if (!page.hasMore) break
+            if (cursor <= previousCursor) {
+                throw AgentContractException("Event pagination made no progress")
+            }
+            pages += 1
+            if (pages > 1_000) throw AgentContractException("Event backlog is too large")
+        }
+        dao.updateLinkStatus(activeLink.linkId, "CONNECTED", System.currentTimeMillis())
+        currentLink = dao.findLink(activeLink.linkId)
+        _state.update {
+            it.copy(
+                status = GerinAgentStatus.CONNECTED,
+                busy = false,
+                errorCode = null,
+                oldestSeq = null,
+                latestSeq = null,
+            )
+        }
+        loadMessages(activeLink.linkId)
+        } catch (error: AgentContractException) {
+            handleSyncContractError(error)
+            throw error
+        }
+    }
+
+    private suspend fun handleSyncContractError(error: AgentContractException) {
+        val sync = currentLink?.let { dao.findSyncState(it.linkId) }
+        val code = when {
+            error.message?.contains("Baseline", ignoreCase = true) == true -> "BASELINE_CHANGED"
+            error.message?.contains("Unsupported agent event", ignoreCase = true) == true -> "UNSUPPORTED_EVENT"
+            else -> "SYNC_CONTRACT_ERROR"
+        }
+        _state.update {
+            it.copy(
+                status = GerinAgentStatus.CURSOR_EXPIRED,
+                busy = false,
+                errorCode = code,
+                oldestSeq = sync?.oldestSeq?.takeIf { it > 0L },
+                latestSeq = sync?.latestSeq,
+            )
+        }
+    }
+
+    private suspend fun bootstrapInternal(
+        session: AgentSession,
+        allowBaselineAdvance: Boolean = false,
+    ): AgentBootstrap {
+        val bootstrap = authorized { api.bootstrap(it.accessToken) }
+        if (bootstrap.linkId != session.linkId || bootstrap.conversationId != session.conversationId) {
+            throw AgentContractException("Bootstrap identity mismatch")
+        }
+        val existing = dao.findLink(session.linkId)
+        if (existing != null && existing.baselineSeq != bootstrap.baselineSeq && !allowBaselineAdvance) {
+            throw AgentContractException("Baseline changed without an explicit resync")
+        }
+        val link = ensureLink(session).copy(
+            conversationId = bootstrap.conversationId,
+            accountLabel = bootstrap.accountLabel,
+            deviceName = bootstrap.deviceName,
+            scopes = bootstrap.scopes.joinToString(" "),
+            baselineSeq = bootstrap.baselineSeq,
+            status = "CONNECTED",
+            lastSeenAtEpochMs = System.currentTimeMillis(),
+            archived = false,
+        )
+        dao.upsertLink(link)
+        currentLink = link
+        currentLimits = bootstrap.limits
+        if (allowBaselineAdvance) {
+            val updatedSession = session.copy(baselineSeq = bootstrap.baselineSeq)
+            currentSession = updatedSession
+            oauthStore.saveSession(updatedSession)
+        }
+        _state.update {
+            it.copy(
+                accountLabel = bootstrap.accountLabel,
+                deviceName = bootstrap.deviceName,
+                progress = bootstrap.currentProgress,
+                limits = bootstrap.limits,
+                notifyEnabled = link.notifyEnabled,
+            )
+        }
+        return bootstrap
+    }
+
+    private suspend fun applyEventLocked(event: AgentChannelEvent, linkId: String) {
+        if (currentLink?.linkId != linkId) throw AgentContractException("Event belongs to an inactive link")
+        when (event) {
+            is AgentMessageEvent -> applyMessageEvent(event, linkId)
+            is AgentProgressEvent -> _state.update { it.copy(progress = event.progress, errorCode = null) }
+            is AgentDeletedEvent -> {
+                if (event.origin !in setOf("agent", "app")) {
+                    throw AgentContractException("Deletion origin is not visible to this link")
+                }
+                if (event.sourceLinkId != null && event.sourceLinkId != linkId) {
+                    throw AgentContractException("Deletion belongs to a different link")
+                }
+                val existing = dao.findMessage(linkId, event.messageId)
+                existing?.let { row ->
+                    decodeAttachments(row.attachmentsJson).forEach { attachment ->
+                        attachment.localPath?.let { runCatching { File(it).delete() } }
+                    }
+                    dao.tombstoneMessage(linkId, event.messageId)
+                } ?: dao.upsertMessage(
+                    AgentMessage(
+                        linkId = linkId,
+                        messageId = event.messageId,
+                        seq = event.seq,
+                        fromMe = event.origin == "app",
+                        createdAtEpochMs = event.deletedAtEpochMs,
+                        deleted = true,
+                        isFinal = false, // hidden tombstone for a row not previously visible
+                    ).toEntity(),
+                )
+            }
+            is AgentErrorEvent -> _state.update { it.copy(errorCode = event.code, progress = null) }
+            is AgentInputRequiredEvent -> {
+                _state.update { it.copy(progress = AgentProgress("waiting_for_user")) }
+                _notices.tryEmit(GerinAgentNotice("INPUT_REQUIRED_UNSUPPORTED"))
+            }
+            is AgentUnknownEvent -> throw AgentContractException("Unsupported agent event")
+        }
+    }
+
+    private suspend fun applyMessageEvent(event: AgentMessageEvent, linkId: String) {
+        val message = event.message
+        if (!agentMessageOriginAllowed(event)) {
+            throw AgentContractException("Message origin is not visible to this link")
+        }
+        if (event.sourceLinkId != null && event.sourceLinkId != linkId) {
+            throw AgentContractException("App message belongs to a different link")
+        }
+        if (message.text.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
+        if (message.replyToOrigin != null && message.replyToOrigin !in setOf("web", "app")) {
+            throw AgentContractException("Invalid reply origin")
+        }
+        if (message.attachments.map { it.attachmentId }.distinct().size != message.attachments.size) {
+            throw AgentContractException("Duplicate attachment id")
+        }
+        message.attachments.forEach { attachment ->
+            if (!isValidAgentAttachmentId(attachment.attachmentId) ||
+                attachment.mimeType !in currentLimits.allowedMimeTypes ||
+                attachment.sizeBytes < 0L || attachment.sizeBytes > currentLimits.maxFileBytes
+            ) {
+                throw AgentContractException("Attachment metadata is not allowed")
+            }
+        }
+        if (message.fromMe && message.clientMessageId != null) {
+            // Reconcile by clientMessageId, not by an unordered LIMIT 1 read.
+            // Do this before revision early-returns so deleted/duplicate echoes
+            // cannot leave an optimistic row or a retryable outbox entry behind.
+            dao.deleteOtherMessagesByClientMessageId(linkId, message.clientMessageId, message.messageId)
+            dao.deleteOutbox(message.clientMessageId)
+        }
+        val existing = dao.findMessage(linkId, message.messageId)
+        if (!shouldApplyAgentMessageRevision(
+                existingSeq = existing?.seq,
+                existingRevision = existing?.revision,
+                existingIsFinal = existing?.isFinal,
+                incomingSeq = message.seq,
+                incomingRevision = message.revision,
+                incomingFinal = message.fromMe || event.final,
+                existingDeleted = existing?.deleted == true,
+            )
+        ) {
+            return
+        }
+        dao.upsertMessage(
+            message.copy(
+                isFinal = message.fromMe || event.final,
+                deliveryState = AgentDeliveryState.SENT,
+            ).toEntity(),
+        )
+    }
+
+    private suspend fun updateCursor(
+        linkId: String,
+        afterSeq: Long,
+        oldestSeq: Long?,
+        latestSeq: Long,
+        errorCode: String?,
+    ) {
+        val previous = dao.findSyncState(linkId)
+        val nextAfter = maxOf(previous?.afterSeq ?: afterSeq, afterSeq)
+        // Room keeps a non-null metadata column; zero represents the server's
+        // explicit null oldestSeq and clears an older retention floor.
+        val storedOldest = if (oldestSeq == null) {
+            0L
+        } else {
+            maxOf(previous?.oldestSeq ?: oldestSeq, oldestSeq)
+        }
+        dao.upsertSyncState(
+            AgentSyncStateEntity(
+                linkId = linkId,
+                afterSeq = nextAfter,
+                oldestSeq = storedOldest,
+                latestSeq = maxOf(previous?.latestSeq ?: latestSeq, latestSeq, nextAfter),
+                lastSyncAtEpochMs = System.currentTimeMillis(),
+                lastErrorCode = errorCode,
+                notifyLastId = previous?.notifyLastId,
+                lastNotifiedSeq = previous?.lastNotifiedSeq ?: 0L,
+            ),
+        )
+    }
+
+    private suspend fun ensureLink(session: AgentSession): AgentLinkEntity {
+        _state.update { it.copy(hasLink = true) }
+        val existing = dao.findLink(session.linkId)
+        if (existing != null) {
+            if (existing.archived) {
+                val active = existing.copy(archived = false)
+                dao.upsertLink(active)
+                currentLink = active
+                return active
+            }
+            currentLink = existing
+            return existing
+        }
+        val now = System.currentTimeMillis()
+        val link = AgentLinkEntity(
+            linkId = session.linkId,
+            conversationId = session.conversationId,
+            accountLabel = null,
+            deviceName = null,
+            scopes = session.scopes.joinToString(" "),
+            baselineSeq = session.baselineSeq,
+            status = "OFFLINE",
+            notifyTopic = null,
+            notifyEnabled = false,
+            createdAtEpochMs = now,
+            lastSeenAtEpochMs = now,
+        )
+        dao.upsertLink(link)
+        dao.upsertSyncState(
+            AgentSyncStateEntity(
+                linkId = link.linkId,
+                afterSeq = session.baselineSeq,
+                oldestSeq = session.baselineSeq,
+                latestSeq = session.baselineSeq,
+                lastSyncAtEpochMs = now,
+                lastErrorCode = null,
+                lastNotifiedSeq = session.baselineSeq,
+            ),
+        )
+        currentLink = link
+        return link
+    }
+
+    private suspend fun loadMessages(linkId: String) {
+        // Room suspends its query, but JSON decoding and full-history mapping
+        // must also stay off the main thread when called by UI-facing code.
+        val mapped = withContext(Dispatchers.IO) {
+            dao.messages(linkId).map { it.toModel() }
+        }
+        _messages.value = mapped
+    }
+
+    private suspend fun validSession(): AgentSession = sessionLock.withLock {
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
+        if (!GerinOAuth.accessTokenExpiring(session.expiresAtEpochMs, System.currentTimeMillis())) return@withLock session
+        refreshLocked(session)
+    }
+
+    private suspend fun refreshSession(session: AgentSession): AgentSession = sessionLock.withLock {
+        refreshLocked(currentSession ?: session)
+    }
+
+    private suspend fun refreshLocked(session: AgentSession): AgentSession {
+        val response = api.refresh(session.refreshToken)
+        if (response.linkId != null && response.linkId != session.linkId ||
+            response.conversationId != null && response.conversationId != session.conversationId
+        ) {
+            throw AgentContractException("Refresh changed the agent link")
+        }
+        val refreshed = session.copy(
+            accessToken = response.accessToken,
+            refreshToken = response.refreshToken,
+            expiresAtEpochMs = System.currentTimeMillis() + response.expiresInSeconds * 1000L,
+            scopes = response.scopes.ifEmpty { session.scopes },
+        )
+        oauthStore.saveSession(refreshed)
+        currentSession = refreshed
+        return refreshed
+    }
+
+    private suspend fun <T> authorized(block: suspend (AgentSession) -> T): T {
+        try {
+            val session = validSession()
+            return try {
+                block(session)
+            } catch (error: AgentApiException) {
+                if (error.httpStatus == 401 && error.code !in REVOKED_CODES) {
+                    val refreshed = refreshSession(session)
+                    block(refreshed)
+                } else {
+                    throw error
+                }
+            }
+        } catch (error: AgentApiException) {
+            handleApiError(error)
+            throw error
+        }
+    }
+
+    private suspend fun handleApiError(error: AgentApiException) {
+        when {
+            error.httpStatus == 410 || error.code == "CURSOR_EXPIRED" -> _state.update {
+                it.copy(
+                    status = GerinAgentStatus.CURSOR_EXPIRED,
+                    busy = false,
+                    errorCode = error.code,
+                    oldestSeq = error.oldestSeq,
+                    latestSeq = error.latestSeq,
+                )
+            }
+            error.code in REVOKED_CODES -> {
+                runCatching { oauthStore.clearSession() }
+                runCatching { oauthStore.clearPending() }
+                GerinAgentSyncWorker.cancel(context)
+                currentSession = null
+                currentLink?.let { link ->
+                    val revoked = link.copy(
+                        status = "REVOKED",
+                        notifyEnabled = false,
+                        notifyTopic = null,
+                        lastSeenAtEpochMs = System.currentTimeMillis(),
+                    )
+                    dao.upsertLink(revoked)
+                    currentLink = revoked
+                }
+                stopForeground()
+                _state.update {
+                    it.copy(
+                        status = GerinAgentStatus.REVOKED,
+                        busy = false,
+                        progress = null,
+                        errorCode = error.code,
+                        notifyEnabled = false,
+                    )
+                }
+            }
+            else -> _state.update {
+                it.copy(status = GerinAgentStatus.OFFLINE, busy = false, errorCode = error.code)
+            }
+        }
+    }
+
+    private suspend fun handleFailure(error: Throwable, notify: Boolean = false) {
+        if (error is AgentContractException && _state.value.status == GerinAgentStatus.CURSOR_EXPIRED) {
+            return
+        }
+        when (error) {
+            is AgentApiException -> handleApiError(error)
+            is NotPairedException -> _state.update {
+                it.copy(
+                    status = GerinAgentStatus.NOT_PAIRED,
+                    hasLink = currentLink != null,
+                    busy = false,
+                    errorCode = "NOT_PAIRED",
+                )
+            }
+            is OAuthCallbackException -> markPairingFailed("PAIRING_FAILED")
+            else -> _state.update {
+                it.copy(status = GerinAgentStatus.OFFLINE, busy = false, errorCode = "CONTRACT_OR_NETWORK_ERROR")
+            }
+        }
+        if (notify) {
+            val code = (error as? AgentApiException)?.code
+                ?: if (error is NotPairedException) "NOT_PAIRED" else "AGENT_REQUEST_FAILED"
+            _notices.tryEmit(GerinAgentNotice(code))
+        }
+    }
+
+    private suspend fun streamLoop() {
+        var backoff = 2_000L
+        while (foreground && currentSession != null) {
+            try {
+                syncNowInternal()
+                val session = validSession()
+                val link = ensureLink(session)
+                val sync = dao.findSyncState(link.linkId)
+                val cursor = maxOf(sync?.afterSeq ?: link.baselineSeq, link.baselineSeq)
+                val floor = agentRetentionFloor(link.baselineSeq, sync?.oldestSeq)
+                if (cursor < floor) throw AgentContractException("Cursor is below the retained floor")
+                val requestAfter = agentSyncRequestAfter(cursor, floor)
+                api.stream(session.accessToken, link.linkId, after = requestAfter).collect { event ->
+                    operationLock.withLock {
+                        val currentSync = dao.findSyncState(link.linkId)
+                        val currentCursor = maxOf(currentSync?.afterSeq ?: link.baselineSeq, link.baselineSeq)
+                        val currentFloor = agentRetentionFloor(link.baselineSeq, currentSync?.oldestSeq)
+                        if (currentCursor < currentFloor || event.seq < currentFloor) {
+                            throw AgentContractException("Event is below the retained floor")
+                        }
+                        if (event.seq >= currentCursor) {
+                            applyEventLocked(event, link.linkId)
+                            updateCursor(
+                                link.linkId,
+                                maxOf(currentCursor, event.seq),
+                                currentSync?.oldestSeq ?: link.baselineSeq,
+                                event.seq,
+                                null,
+                            )
+                            loadMessages(link.linkId)
+                        }
+                    }
+                }
+                backoff = 2_000L
+            } catch (error: CancellationException) {
+                break
+            } catch (error: AgentApiException) {
+                handleApiError(error)
+                if (_state.value.status in setOf(GerinAgentStatus.REVOKED, GerinAgentStatus.CURSOR_EXPIRED)) break
+            } catch (error: AgentContractException) {
+                handleSyncContractError(error)
+                break
+            } catch (error: Throwable) {
+                handleFailure(error)
+            }
+            if (!foreground || currentSession == null) break
+            delay(backoff)
+            backoff = (backoff * 2).coerceAtMost(60_000L)
+        }
+    }
+}

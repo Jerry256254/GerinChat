@@ -1,0 +1,110 @@
+package cz.kuclab.hertzchat.data.agent
+
+import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentLimits
+import java.io.File
+import java.util.zip.ZipFile
+
+/** Local defense-in-depth for uploads/downloads; not a full antivirus or PDF sanitizer. */
+object AgentAttachmentValidator {
+    private val officeMimes = setOf(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    )
+    private val textMimes = setOf("text/plain", "text/markdown", "text/csv")
+
+    fun validate(file: File, declaredMimeType: String, limits: AgentLimits): String {
+        val mime = declaredMimeType.substringBefore(';').trim().lowercase()
+        if (mime !in limits.allowedMimeTypes) throw AgentContractException("Attachment MIME is not allowed")
+        if (!file.isFile || file.length() <= 0L) throw AgentContractException("Attachment is empty")
+        if (file.length() > limits.maxFileBytes) throw AgentContractException("Attachment is too large")
+        val header = file.inputStream().use { input ->
+            val bytes = ByteArray(32)
+            val count = input.read(bytes)
+            if (count <= 0) ByteArray(0) else bytes.copyOf(count)
+        }
+        val validHeader = when (mime) {
+            "image/jpeg" -> header.startsWith(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()))
+            "image/png" -> header.startsWith(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+            "image/gif" -> header.startsWith("GIF87a".toByteArray()) || header.startsWith("GIF89a".toByteArray())
+            "image/webp" -> header.size >= 12 && header.copyOfRange(0, 4).contentEquals("RIFF".toByteArray()) &&
+                header.copyOfRange(8, 12).contentEquals("WEBP".toByteArray())
+            "application/pdf" -> header.startsWith("%PDF-".toByteArray()) && !pdfHasActiveContent(file)
+            in officeMimes -> validOfficeFile(file, mime)
+            in textMimes -> !textHasActiveContent(file)
+            else -> false
+        }
+        if (!validHeader) throw AgentContractException("Attachment content does not match its MIME type")
+        return mime
+    }
+
+    fun safeDisplayName(value: String?): String {
+        val clean = value.orEmpty()
+            .replace('\\', '/')
+            .substringAfterLast('/')
+            .replace(Regex("[\\p{Cntrl}\\r\\n\\t]"), "_")
+            .trim()
+            .take(160)
+        return clean.ifBlank { "attachment" }
+    }
+
+    private fun validOfficeFile(file: File, mime: String): Boolean = runCatching {
+        ZipFile(file).use { zip ->
+            val names = zip.entries().toList().map { it.name }
+            if ("[Content_Types].xml" !in names) return@runCatching false
+            val expected = when (mime) {
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "word/"
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xl/"
+                else -> "ppt/"
+            }
+            if (names.none { it.startsWith(expected) }) return@runCatching false
+            // Reject macro/active-X/embedded-object payloads until Durry's deep
+            // active-content scanner is available. Ordinary inert Office files pass.
+            names.none { name ->
+                val lower = name.lowercase()
+                "vbaproject" in lower || "activex/" in lower || "embeddings/" in lower || "macros/" in lower
+            }
+        }
+    }.getOrDefault(false)
+
+    private fun pdfHasActiveContent(file: File): Boolean {
+        // Bounded scan: PDFs are downloaded as inert files and never rendered in WebView.
+        val bytes = file.inputStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (total < 2 * 1024 * 1024) {
+                val read = input.read(buffer, 0, minOf(buffer.size, 2 * 1024 * 1024 - total))
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                total += read
+            }
+            out.toByteArray()
+        }
+        val text = String(bytes, Charsets.ISO_8859_1)
+        return listOf("/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/EmbeddedFile")
+            .any { text.contains(it, ignoreCase = true) }
+    }
+
+    private fun textHasActiveContent(file: File): Boolean {
+        val bytes = file.inputStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (total < 256 * 1024) {
+                val read = input.read(buffer, 0, minOf(buffer.size, 256 * 1024 - total))
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                total += read
+            }
+            out.toByteArray()
+        }
+        if (bytes.any { it == 0.toByte() }) return true
+        val text = String(bytes, Charsets.UTF_8)
+        return text.contains("<script", ignoreCase = true) || text.contains("<html", ignoreCase = true)
+    }
+
+    private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
+        size >= prefix.size && copyOfRange(0, prefix.size).contentEquals(prefix)
+}

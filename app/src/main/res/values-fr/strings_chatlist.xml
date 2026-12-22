@@ -19,6 +19,10 @@
     <string name="chatlist_preview_photos_count">Photos (%1$d)</string>
     <string name="chatlist_preview_attachments_count">Pièces jointes (%1$d)</string>
     <string name="friend_requests_title">Demandes d’amis</string>
+    <string name="friend_requests_allow_title">Autoriser les demandes d’ami</string>
+    <string name="friend_requests_allow_subtitle">Si cette option est désactivée, les nouvelles demandes d’inconnus sont ignorées. Les contacts et messages existants restent inchangés.</string>
+    <string name="home_menu_discoverable_subtitle">La désactivation arrête I2P et le service en arrière-plan.</string>
+    <string name="friend_requests_empty">Aucune nouvelle demande</string>
     <string name="friend_request_subtitle">Veut t’ajouter</string>
     <string name="friend_decline">Refuser</string>
     <string name="friend_accept">Accepter</string>

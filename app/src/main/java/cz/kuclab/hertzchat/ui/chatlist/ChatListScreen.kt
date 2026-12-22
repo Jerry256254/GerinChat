@@ -43,12 +43,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
@@ -58,10 +62,15 @@ import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.common.GlassDivider
 import cz.kuclab.hertzchat.ui.common.GlassMenu
+import cz.kuclab.hertzchat.ui.common.GlassMenuHorizontal
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
+import cz.kuclab.hertzchat.ui.common.GlassMenuPlacement
+import cz.kuclab.hertzchat.ui.common.GlassMenuVertical
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSurface
+import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
@@ -91,6 +100,7 @@ fun ChatListScreen(
     val bootstrapLabel by viewModel.bootstrapLabel.collectAsState()
     val i2pError by viewModel.i2pError.collectAsState()
     val requests by viewModel.incomingRequests.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val myAvatarPath by viewModel.myAvatarPath.collectAsState()
     val hazeState = remember { HazeState() }
     val pinnedCount = remember(items) { items.count { it.pinned && !it.isBlocked } }
@@ -174,7 +184,7 @@ fun ChatListScreen(
             GlassAmbientBackground()
             // Only a truly empty flow replaces the list. When Gerin is the sole
             // row it stays visible and the empty guidance is composed below it.
-            if (items.isEmpty() && requests.isEmpty() && i2pState == I2pState.CONNECTED) {
+            if (items.isEmpty() && i2pState == I2pState.CONNECTED) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -222,23 +232,6 @@ fun ChatListScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing),
                 ) {
-                if (requests.isNotEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.friend_requests_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = HertzGlass.accentText(),
-                            modifier = Modifier.padding(start = HertzDimensions.Grid, top = HertzDimensions.Grid),
-                        )
-                    }
-                    items(requests, key = { incomingRequestRowKey(it.contactId) }) { request ->
-                        FriendRequestRow(
-                            request = request,
-                            onRespond = viewModel::respond,
-                        )
-                    }
-                }
                 items(items, key = { chatListRowKey(it) }) { item ->
                     ChatListRow(
                         item = item,
@@ -247,8 +240,8 @@ fun ChatListScreen(
                             when (item.kind) {
                                 ChatListItemKind.CONTACT -> onOpenChat(item.contactId)
                                 ChatListItemKind.GROUP -> onOpenGroup(item.contactId)
-                                // The permanent Gerin row opens the same WebView
-                                // route as the floating Gerin button above it.
+                                // The permanent Gerin row opens the native agent
+                                // channel, just like the floating Gerin button.
                                 ChatListItemKind.GERIN -> onOpenAssistant()
                             }
                         },
@@ -258,7 +251,7 @@ fun ChatListScreen(
                         onUnblock = { viewModel.unblock(item.contactId) },
                     )
                 }
-                if (!hasRealChatThreads(items) && requests.isEmpty()) {
+                if (!hasRealChatThreads(items)) {
                     item {
                         Column(
                             modifier = Modifier
@@ -321,6 +314,14 @@ fun ChatListScreen(
             }
             FloatingHomeBar(
                 myAvatarPath = myAvatarPath,
+                requests = requests,
+                discoverable = settings.discoverable,
+                autoAcceptFriendRequests = settings.autoAcceptFriendRequests,
+                friendRequestsEnabled = settings.friendRequestsEnabled,
+                onDiscoverableChange = viewModel::setDiscoverable,
+                onAutoAcceptFriendRequestsChange = viewModel::setAutoAcceptFriendRequests,
+                onFriendRequestsEnabledChange = viewModel::setFriendRequestsEnabled,
+                onRespondRequest = viewModel::respond,
                 onOpenProfile = onOpenProfile,
                 onOpenSettings = onOpenSettings,
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -333,15 +334,66 @@ fun ChatListScreen(
 @Composable
 private fun FloatingHomeBar(
     myAvatarPath: String?,
+    requests: List<IncomingFriendRequest>,
+    discoverable: Boolean,
+    autoAcceptFriendRequests: Boolean,
+    friendRequestsEnabled: Boolean,
+    onDiscoverableChange: (Boolean) -> Unit,
+    onAutoAcceptFriendRequestsChange: (Boolean) -> Unit,
+    onFriendRequestsEnabledChange: (Boolean) -> Unit,
+    onRespondRequest: (IncomingFriendRequest, Boolean) -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     hazeState: HazeState,
 ) {
+    var requestsMenuOpen by remember { mutableStateOf(false) }
+    val configuration = LocalConfiguration.current
+    val menuWidth = minOf(
+        HertzDimensions.MenuMaxWidth.value,
+        configuration.screenWidthDp - 2 * HertzDimensions.ScreenPadding.value,
+    ).dp
     GlassBar(
         title = stringResource(R.string.app_name),
         hazeState = hazeState,
         modifier = modifier,
+        onTitleClick = { requestsMenuOpen = !requestsMenuOpen },
+        titleMenu = {
+            GlassMenu(
+                expanded = requestsMenuOpen,
+                onDismissRequest = { requestsMenuOpen = false },
+                modifier = Modifier.width(menuWidth),
+                placement = GlassMenuPlacement(
+                    horizontal = GlassMenuHorizontal.Center,
+                    vertical = GlassMenuVertical.Below,
+                ),
+            ) {
+                FriendRequestsMenuContent(
+                    requests = requests,
+                    discoverable = discoverable,
+                    autoAcceptFriendRequests = autoAcceptFriendRequests,
+                    friendRequestsEnabled = friendRequestsEnabled,
+                    onDiscoverableChange = onDiscoverableChange,
+                    onAutoAcceptFriendRequestsChange = onAutoAcceptFriendRequestsChange,
+                    onFriendRequestsEnabledChange = onFriendRequestsEnabledChange,
+                    onRespondRequest = onRespondRequest,
+                )
+            }
+        },
+        titleBadge = {
+            if (requests.isNotEmpty()) {
+                val pendingDescription = stringResource(R.string.friend_requests_title)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = HertzDimensions.GridMedium, end = HertzDimensions.GridMedium)
+                        .size(HertzDimensions.GridLarge)
+                        .clip(HertzShapes.Pill)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .semantics { contentDescription = pendingDescription },
+                )
+            }
+        },
         leading = {
             GlassAvatar(
                 nickname = "?",
@@ -360,6 +412,167 @@ private fun FloatingHomeBar(
             )
         },
     )
+}
+
+@Composable
+private fun FriendRequestsMenuContent(
+    requests: List<IncomingFriendRequest>,
+    discoverable: Boolean,
+    autoAcceptFriendRequests: Boolean,
+    friendRequestsEnabled: Boolean,
+    onDiscoverableChange: (Boolean) -> Unit,
+    onAutoAcceptFriendRequestsChange: (Boolean) -> Unit,
+    onFriendRequestsEnabledChange: (Boolean) -> Unit,
+    onRespondRequest: (IncomingFriendRequest, Boolean) -> Unit,
+) {
+    Text(
+        stringResource(R.string.friend_requests_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = HertzGlass.accentText(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HertzDimensions.MenuHorizontalPadding, vertical = HertzDimensions.GridLarge),
+    )
+    FriendRequestSwitchRow(
+        title = stringResource(R.string.settings_discoverable_title),
+        subtitle = stringResource(R.string.home_menu_discoverable_subtitle),
+        checked = discoverable,
+        onCheckedChange = onDiscoverableChange,
+    )
+    FriendRequestSwitchRow(
+        title = stringResource(R.string.friend_requests_allow_title),
+        subtitle = stringResource(R.string.friend_requests_allow_subtitle),
+        checked = friendRequestsEnabled,
+        onCheckedChange = onFriendRequestsEnabledChange,
+    )
+    FriendRequestSwitchRow(
+        title = stringResource(R.string.settings_auto_accept_title),
+        subtitle = stringResource(R.string.settings_auto_accept_subtitle),
+        checked = autoAcceptFriendRequests,
+        onCheckedChange = onAutoAcceptFriendRequestsChange,
+        enabled = friendRequestsEnabled,
+    )
+    GlassDivider()
+    if (requests.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = HertzDimensions.TouchTarget)
+                .padding(horizontal = HertzDimensions.MenuHorizontalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(R.string.friend_requests_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = HertzGlass.contentOnGlass().copy(alpha = 0.68f),
+                textAlign = TextAlign.Center,
+            )
+        }
+    } else {
+        requests.forEachIndexed { index, request ->
+            FriendRequestMenuRow(
+                request = request,
+                onRespond = onRespondRequest,
+            )
+            if (index != requests.lastIndex) {
+                GlassDivider(modifier = Modifier.padding(vertical = HertzDimensions.Grid))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FriendRequestSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = HertzDimensions.TouchTarget)
+            .padding(
+                horizontal = HertzDimensions.MenuHorizontalPadding,
+                vertical = HertzDimensions.GridMedium,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = HertzDimensions.GridMedium)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = HertzGlass.contentOnGlass().copy(alpha = if (enabled) 1f else 0.48f),
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = HertzGlass.contentOnGlass().copy(alpha = if (enabled) 0.68f else 0.38f),
+                modifier = Modifier.padding(top = HertzDimensions.Grid),
+            )
+        }
+        GlassSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            contentDescription = title,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun FriendRequestMenuRow(
+    request: IncomingFriendRequest,
+    onRespond: (IncomingFriendRequest, Boolean) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HertzDimensions.GridLarge, vertical = HertzDimensions.GridMedium),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassAvatar(
+                nickname = request.nickname,
+                avatarPath = null,
+                size = HertzDimensions.AvatarSizeSmall,
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = HertzDimensions.GridMedium)) {
+                Text(
+                    request.nickname,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HertzGlass.contentOnGlass(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(R.string.friend_request_subtitle),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HertzGlass.contentOnGlass().copy(alpha = 0.68f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+        ) {
+            GlassTextButton(
+                text = stringResource(R.string.friend_decline),
+                onClick = { onRespond(request, false) },
+                modifier = Modifier.weight(1f),
+            )
+            GlassPillButton(
+                text = stringResource(R.string.friend_accept),
+                onClick = { onRespond(request, true) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 /**
@@ -426,54 +639,6 @@ private fun I2pConnectBanner(
                     .padding(horizontal = HertzDimensions.GridLarge)
                     .padding(bottom = HertzDimensions.GridMedium),
             )
-        }
-    }
-}
-
-@Composable
-private fun FriendRequestRow(
-    request: IncomingFriendRequest,
-    onRespond: (IncomingFriendRequest, Boolean) -> Unit,
-) {
-    AppCard {
-        Column(modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassAvatar(
-                    nickname = request.nickname,
-                    avatarPath = null,
-                    size = HertzDimensions.AvatarSize,
-                )
-                Column(modifier = Modifier.weight(1f).padding(start = HertzDimensions.GridLarge)) {
-                    Text(
-                        request.nickname,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        stringResource(R.string.friend_request_subtitle),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
-            ) {
-                GlassTextButton(
-                    text = stringResource(R.string.friend_decline),
-                    onClick = { onRespond(request, false) },
-                    modifier = Modifier.weight(1f),
-                )
-                GlassPillButton(
-                    text = stringResource(R.string.friend_accept),
-                    onClick = { onRespond(request, true) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
     }
 }

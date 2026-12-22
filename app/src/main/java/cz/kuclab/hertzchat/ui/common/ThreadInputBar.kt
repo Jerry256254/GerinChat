@@ -64,6 +64,8 @@ fun ThreadInputBar(
     onDeleteVoice: () -> Unit,
     onSend: () -> Unit,
     micButton: @Composable () -> Unit,
+    /** Agent channels are text/file only; existing P2P threads keep the microphone default. */
+    showMicrophone: Boolean = true,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     scrollDownVisible: Boolean = false,
@@ -221,10 +223,11 @@ fun ThreadInputBar(
                         .size(HertzDimensions.TouchTarget),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (canSend) {
+                    if (canSend || !showMicrophone) {
                         ChatInputSendButton(
                             onClick = onSend,
                             contentDescription = stringResource(R.string.common_send),
+                            enabled = canSend,
                         )
                     } else {
                         micButton()

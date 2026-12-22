@@ -47,7 +47,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
-enum class GlassMenuHorizontal { Start, End }
+enum class GlassMenuHorizontal { Start, End, Center }
 enum class GlassMenuVertical { Auto, Above, Below }
 
 data class GlassMenuPlacement(
@@ -85,6 +85,7 @@ internal class GlassMenuPositionProvider(
             } else {
                 anchorBounds.right - popupContentSize.width
             }
+            GlassMenuHorizontal.Center -> (windowSize.width - popupContentSize.width) / 2
         }
         val x = desiredX.coerceIn(minX, maxX)
 
@@ -114,9 +115,9 @@ internal class GlassMenuPositionProvider(
 
 /**
  * The single anchored popup menu. A custom position provider aligns the exact
- * leading/trailing edges with the calling control and flips vertically only
- * when space requires it. Bounded internal glass blur never affects the window
- * or activity behind the popup.
+ * leading/trailing edges with the calling control, or centers the popup on the
+ * window, and flips vertically only when space requires it. Bounded internal
+ * glass blur never affects the window or activity behind the popup.
  */
 @Composable
 fun GlassMenu(
@@ -170,6 +171,7 @@ fun GlassMenu(
     val pivotX = when (placement.horizontal) {
         GlassMenuHorizontal.End -> if (layoutDirection == LayoutDirection.Ltr) 1f else 0f
         GlassMenuHorizontal.Start -> if (layoutDirection == LayoutDirection.Ltr) 0f else 1f
+        GlassMenuHorizontal.Center -> 0.5f
     }
     val pivotY = if (aboveAnchor) 1f else 0f
 

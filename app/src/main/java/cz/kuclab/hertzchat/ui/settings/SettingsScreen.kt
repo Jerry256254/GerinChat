@@ -129,22 +129,6 @@ fun SettingsScreen(
             item { SectionTitle(Icons.Filled.Lock, stringResource(R.string.settings_section_privacy)) }
             item {
                 SettingsCard {
-                    SettingsSwitchRow(
-                        icon = null,
-                        title = stringResource(R.string.settings_discoverable_title),
-                        subtitle = stringResource(R.string.settings_discoverable_subtitle),
-                        checked = settings.discoverable,
-                        onCheckedChange = viewModel::setDiscoverable,
-                    )
-                    GlassDivider()
-                    SettingsSwitchRow(
-                        icon = null,
-                        title = stringResource(R.string.settings_auto_accept_title),
-                        subtitle = stringResource(R.string.settings_auto_accept_subtitle),
-                        checked = settings.autoAcceptFriendRequests,
-                        onCheckedChange = viewModel::setAutoAcceptFriendRequests,
-                    )
-                    GlassDivider()
                     SettingsTapRow(
                         icon = null,
                         title = stringResource(R.string.settings_section_blocked),

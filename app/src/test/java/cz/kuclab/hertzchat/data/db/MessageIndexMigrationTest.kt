@@ -89,20 +89,21 @@ class MessageIndexMigrationTest {
     }
 
     @Test
-    fun `every shipped schema version has a forward migration path to 16`() {
+    fun `every shipped schema version has a forward migration path to 17`() {
         val migrations = listOf(
             MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
             MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_13,
             MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+            MIGRATION_16_17,
         )
         // Every version that could exist in the wild (any migration's start or end).
         // Destructive fallback is deliberately not registered in DatabaseModule.
         val shipped = migrations.flatMap { listOf(it.startVersion, it.endVersion) }.toSet()
         for (version in shipped) {
-            if (version >= 16) continue
+            if (version >= 17) continue
             var current = version
             val visited = mutableSetOf<Int>()
-            while (current < 16) {
+            while (current < 17) {
                 val next = migrations.firstOrNull { it.startVersion == current }
                     ?: throw AssertionError("no migration forward from version $current (reached from $version)")
                 assertTrue("migration cycle at version $current", visited.add(current))

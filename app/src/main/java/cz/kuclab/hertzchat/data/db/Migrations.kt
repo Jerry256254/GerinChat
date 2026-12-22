@@ -149,3 +149,84 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_messages_contactId_timestamp_seq ON messages(contactId, timestamp, seq)")
     }
 }
+
+/**
+ * Native Gerin agent history is deliberately separate from P2P messages. The
+ * new tables contain no OAuth tokens; those stay in Keystore-backed prefs.
+ * No existing row is altered or deleted by this migration.
+ */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS agent_links (
+                linkId TEXT NOT NULL PRIMARY KEY,
+                conversationId TEXT NOT NULL,
+                accountLabel TEXT,
+                deviceName TEXT,
+                scopes TEXT NOT NULL,
+                baselineSeq INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                notifyTopic TEXT,
+                notifyEnabled INTEGER NOT NULL,
+                createdAtEpochMs INTEGER NOT NULL,
+                lastSeenAtEpochMs INTEGER NOT NULL,
+                archived INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_links_conversationId ON agent_links(conversationId)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS agent_sync_state (
+                linkId TEXT NOT NULL PRIMARY KEY,
+                afterSeq INTEGER NOT NULL,
+                oldestSeq INTEGER NOT NULL,
+                latestSeq INTEGER NOT NULL,
+                lastSyncAtEpochMs INTEGER NOT NULL,
+                lastErrorCode TEXT,
+                notifyLastId TEXT,
+                lastNotifiedSeq INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS agent_messages (
+                linkId TEXT NOT NULL,
+                messageId TEXT NOT NULL,
+                clientMessageId TEXT,
+                seq INTEGER NOT NULL,
+                fromMe INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
+                revision INTEGER NOT NULL,
+                replyToOrigin TEXT,
+                deleted INTEGER NOT NULL,
+                archived INTEGER NOT NULL,
+                deliveryState TEXT NOT NULL,
+                attachmentsJson TEXT NOT NULL,
+                isFinal INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY(linkId, messageId)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_messages_linkId_timestamp_seq ON agent_messages(linkId, timestamp, seq)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_messages_linkId_clientMessageId ON agent_messages(linkId, clientMessageId)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS agent_outbox (
+                clientMessageId TEXT NOT NULL PRIMARY KEY,
+                linkId TEXT NOT NULL,
+                text TEXT NOT NULL,
+                attachmentsJson TEXT NOT NULL,
+                state TEXT NOT NULL,
+                createdAtEpochMs INTEGER NOT NULL,
+                attempts INTEGER NOT NULL,
+                lastErrorCode TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_outbox_linkId_state ON agent_outbox(linkId, state)")
+    }
+}

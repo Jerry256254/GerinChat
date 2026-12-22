@@ -19,6 +19,10 @@
     <string name="chatlist_preview_photos_count">Photos (%1$d)</string>
     <string name="chatlist_preview_attachments_count">Attachments (%1$d)</string>
     <string name="friend_requests_title">Friend requests</string>
+    <string name="friend_requests_allow_title">Allow friend requests</string>
+    <string name="friend_requests_allow_subtitle">When off, new requests from unknown users are ignored. Existing contacts and messages are unchanged.</string>
+    <string name="home_menu_discoverable_subtitle">Turning off stops I2P and the background service.</string>
+    <string name="friend_requests_empty">No new requests</string>
     <string name="friend_request_subtitle">Wants to add you</string>
     <string name="friend_decline">Decline</string>
     <string name="friend_accept">Accept</string>

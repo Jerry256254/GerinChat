@@ -19,6 +19,10 @@
     <string name="chatlist_preview_photos_count">Fotos (%1$d)</string>
     <string name="chatlist_preview_attachments_count">Anhänge (%1$d)</string>
     <string name="friend_requests_title">Freundschaftsanfragen</string>
+    <string name="friend_requests_allow_title">Freundschaftsanfragen erlauben</string>
+    <string name="friend_requests_allow_subtitle">Wenn deaktiviert, werden neue Anfragen unbekannter Nutzer ignoriert. Bestehende Kontakte und Nachrichten bleiben unverändert.</string>
+    <string name="home_menu_discoverable_subtitle">Deaktivierung stoppt I2P und den Hintergrunddienst.</string>
+    <string name="friend_requests_empty">Keine neuen Anfragen</string>
     <string name="friend_request_subtitle">Möchte dich hinzufügen</string>
     <string name="friend_decline">Ablehnen</string>
     <string name="friend_accept">Annehmen</string>

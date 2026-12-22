@@ -9,7 +9,6 @@ import cz.kuclab.hertzchat.data.repository.AppSettings
 import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.locale.LocalePrefs
 import cz.kuclab.hertzchat.media.MediaStorage
-import cz.kuclab.hertzchat.p2p.P2pServiceStarter
 import cz.kuclab.hertzchat.update.UpdateChecker
 import cz.kuclab.hertzchat.update.UpdateInstaller
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,7 +36,6 @@ sealed interface UpdateCheckState {
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
-    private val p2pServiceStarter: P2pServiceStarter,
     private val mediaStorage: MediaStorage,
     private val updateChecker: UpdateChecker,
     @ApplicationContext private val context: Context,
@@ -59,19 +57,9 @@ class SettingsViewModel @Inject constructor(
     private val _updateCheckState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     val updateCheckState: StateFlow<UpdateCheckState> = _updateCheckState
 
-    fun setDiscoverable(value: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            // Persist first: starting the service before DataStore emits the new value
-            // lets its settings collector read the old value and immediately stop it.
-            settingsRepository.setDiscoverable(value)
-            if (value) p2pServiceStarter.startIfReady()
-        }
-    }
-
     fun setMediaQuality(value: String) = viewModelScope.launch { settingsRepository.setMediaQuality(value) }
     fun setNotificationsEnabled(value: Boolean) = viewModelScope.launch { settingsRepository.setNotificationsEnabled(value) }
     fun setPushWakeEnabled(value: Boolean) = viewModelScope.launch { settingsRepository.setPushWakeEnabled(value) }
-    fun setAutoAcceptFriendRequests(value: Boolean) = viewModelScope.launch { settingsRepository.setAutoAcceptFriendRequests(value) }
 
     /** Persists the choice to both stores - the reactive DataStore copy and the fast synchronous one [MainActivity][cz.kuclab.hertzchat.MainActivity] reads at cold start. The caller is responsible for recreating the Activity to apply it immediately. */
     fun setLanguageCode(value: String) {

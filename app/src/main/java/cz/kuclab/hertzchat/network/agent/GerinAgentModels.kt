@@ -1,0 +1,272 @@
+package cz.kuclab.hertzchat.network.agent
+
+/** Values shared by the OAuth client, channel client and local persistence. */
+object GerinAgentContract {
+    const val BASE_URL = "https://heygerin.com"
+    const val CLIENT_ID = "gerinchat-android"
+    const val REDIRECT_URI = "$BASE_URL/app/link/gerinchat"
+    const val CALLBACK_PATH = "/app/link/gerinchat"
+    const val AUTHORIZE_URL = "$BASE_URL/app/oauth/authorize"
+    const val PAIRING_INTENT_PATH = "/app/api/agent/pairing-intent"
+    const val TOKEN_PATH = "/app/api/oauth/token"
+    const val REVOKE_PATH = "/app/api/oauth/revoke"
+    const val CHANNEL_BASE_PATH = "/app/api/agent/channel/v1"
+    val SCOPES = linkedSetOf("gerin.agent.read", "gerin.agent.write", "gerin.agent.notify")
+
+    // Preliminary values are only a local safety net. Bootstrap limits replace them.
+    const val DEFAULT_MAX_FILE_BYTES = 20L * 1024L * 1024L
+    const val DEFAULT_MAX_ATTACHMENTS = 5
+    const val DEFAULT_MAX_TOTAL_BYTES = 50L * 1024L * 1024L
+    val DEFAULT_MIME_TYPES = linkedSetOf(
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/plain",
+        "text/markdown",
+        "text/csv",
+    )
+    val PROGRESS_PHASES = setOf("thinking", "using_tools", "waiting_for_user", "done")
+    // Tools are labels, never free-form model text. Unknown labels are discarded.
+    val PROGRESS_TOOLS = setOf("browser", "files", "gallery", "spaces", "search", "code")
+}
+
+data class AgentPairingIntent(
+    val pairingIntentId: String,
+    val expiresInSeconds: Long,
+)
+
+data class AgentTokenResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresInSeconds: Long,
+    val scopes: Set<String>,
+    val linkId: String? = null,
+    val conversationId: String? = null,
+    val baselineSeq: Long? = null,
+)
+
+data class AgentSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtEpochMs: Long,
+    val linkId: String,
+    val conversationId: String,
+    val baselineSeq: Long,
+    val scopes: Set<String>,
+)
+
+data class AgentLimits(
+    val maxFileBytes: Long = GerinAgentContract.DEFAULT_MAX_FILE_BYTES,
+    val maxAttachments: Int = GerinAgentContract.DEFAULT_MAX_ATTACHMENTS,
+    val maxTotalBytes: Long = GerinAgentContract.DEFAULT_MAX_TOTAL_BYTES,
+    val allowedMimeTypes: Set<String> = GerinAgentContract.DEFAULT_MIME_TYPES,
+)
+
+data class AgentProgress(
+    val phase: String,
+    val tool: String? = null,
+)
+
+data class AgentBootstrap(
+    val linkId: String,
+    val conversationId: String,
+    val baselineSeq: Long,
+    val deviceName: String?,
+    val accountLabel: String?,
+    val scopes: Set<String>,
+    val currentProgress: AgentProgress?,
+    val limits: AgentLimits,
+    val notifyEnabled: Boolean,
+    val serverTimeEpochMs: Long?,
+)
+
+data class AgentAttachment(
+    val attachmentId: String,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val localPath: String? = null,
+)
+
+enum class AgentDeliveryState { SENDING, SENT, FAILED }
+
+data class AgentMessage(
+    val linkId: String,
+    val messageId: String,
+    val clientMessageId: String? = null,
+    val seq: Long,
+    val fromMe: Boolean,
+    val text: String = "",
+    val createdAtEpochMs: Long,
+    val revision: Long = 0,
+    val replyToOrigin: String? = null,
+    val deleted: Boolean = false,
+    val deliveryState: AgentDeliveryState = AgentDeliveryState.SENT,
+    val attachments: List<AgentAttachment> = emptyList(),
+    val isFinal: Boolean = true,
+)
+
+data class AgentMessageEvent(
+    override val seq: Long,
+    val message: AgentMessage,
+    val origin: String,
+    val final: Boolean,
+    val sourceLinkId: String? = null,
+) : AgentChannelEvent
+
+/** Defense-in-depth visibility rule used by the repository and JVM tests. */
+fun agentMessageOriginAllowed(event: AgentMessageEvent): Boolean =
+    if (event.message.fromMe) event.origin == "app" else event.origin == "agent"
+
+/** Returns true when an incoming revision may replace the stored local row. */
+fun shouldApplyAgentMessageRevision(
+    existingSeq: Long?,
+    existingRevision: Long?,
+    existingIsFinal: Boolean?,
+    incomingSeq: Long,
+    incomingRevision: Long,
+    incomingFinal: Boolean,
+    existingDeleted: Boolean = false,
+): Boolean {
+    if (existingDeleted) return false
+    if (existingSeq == null) return true
+    if (existingIsFinal == true && !incomingFinal) return false
+    if (existingSeq > incomingSeq || (existingRevision ?: 0L) > incomingRevision) return false
+    if (existingSeq == incomingSeq && (existingRevision ?: 0L) == incomingRevision && existingIsFinal == true) {
+        return false
+    }
+    return true
+}
+
+/** Exclusive-cursor overlap, clamped to the server's baseline/retention floor. */
+fun agentSyncRequestAfter(cursor: Long, floor: Long = 0L): Long {
+    val safeCursor = cursor.coerceAtLeast(0L)
+    val safeFloor = floor.coerceIn(0L, safeCursor)
+    return maxOf(if (safeCursor == 0L) 0L else safeCursor - 1L, safeFloor)
+}
+
+/**
+ * Durry's channel-v1 retention boundary: after=oldestSeq-1 is still valid.
+ * A null/zero oldest value means that the server has no retained event floor.
+ */
+fun agentRetentionFloor(baselineSeq: Long, oldestSeq: Long?): Long {
+    val safeBaseline = baselineSeq.coerceAtLeast(0L)
+    val retentionFloor = oldestSeq?.takeIf { it > 0L }?.let { it - 1L } ?: 0L
+    return maxOf(safeBaseline, retentionFloor)
+}
+
+/** True when the effective exclusive start would skip retained events. */
+fun agentCursorBelowRetention(after: Long, baselineSeq: Long, oldestSeq: Long?): Boolean {
+    if (oldestSeq == null || oldestSeq <= 0L) return false
+    val effectiveAfter = maxOf(after, baselineSeq.coerceAtLeast(0L))
+    return effectiveAfter > 0L && effectiveAfter < oldestSeq - 1L
+}
+
+/** Advance notifications only over the contiguous posted prefix, never over a gap. */
+fun advancedAgentNotificationCursor(
+    lastNotifiedSeq: Long,
+    messages: List<AgentMessage>,
+    postedSeqs: Set<Long>,
+): Long {
+    var cursor = lastNotifiedSeq
+    val pending = messages.filter {
+        it.isFinal && !it.fromMe && !it.deleted && it.seq > lastNotifiedSeq
+    }.sortedBy { it.seq }
+    for (message in pending) {
+        if (message.seq !in postedSeqs) break
+        cursor = message.seq
+    }
+    return cursor
+}
+
+fun isValidAgentAttachmentId(value: String): Boolean =
+    value.matches(Regex("[A-Za-z0-9._-]{1,128}")) && value != "." && value != ".."
+
+data class AgentProgressEvent(
+    override val seq: Long,
+    val progress: AgentProgress,
+) : AgentChannelEvent
+
+data class AgentDeletedEvent(
+    override val seq: Long,
+    val messageId: String,
+    val deletedAtEpochMs: Long,
+    val origin: String?,
+    val sourceLinkId: String? = null,
+) : AgentChannelEvent
+
+data class AgentErrorEvent(
+    override val seq: Long,
+    val code: String,
+) : AgentChannelEvent
+
+data class AgentInputRequiredEvent(
+    override val seq: Long,
+) : AgentChannelEvent
+
+data class AgentUnknownEvent(
+    override val seq: Long,
+    val type: String,
+) : AgentChannelEvent
+
+sealed interface AgentChannelEvent {
+    val seq: Long
+}
+
+data class AgentEventPage(
+    val events: List<AgentChannelEvent>,
+    val nextSeq: Long,
+    val hasMore: Boolean,
+    /** Null is the server's explicit "no retained event floor" value. */
+    val oldestSeq: Long?,
+    val latestSeq: Long,
+    val baselineSeq: Long,
+)
+
+data class AgentSendReceipt(
+    val messageId: String,
+    val seq: Long,
+    val createdAtEpochMs: Long,
+    val idempotent: Boolean = false,
+)
+
+data class AgentUploadReceipt(
+    val attachmentId: String,
+    val clientUploadId: String,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+)
+
+data class AgentOutgoingAttachment(
+    val clientUploadId: String,
+    val path: String,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val attachmentId: String? = null,
+)
+
+class AgentContractException(message: String) : Exception(message)
+
+class AgentApiException(
+    val httpStatus: Int,
+    val code: String,
+    val retryable: Boolean = false,
+    val requestId: String? = null,
+    val oldestSeq: Long? = null,
+    val latestSeq: Long? = null,
+) : Exception("Agent API failed with HTTP $httpStatus ($code)")
+
+data class AgentErrorDetails(
+    val code: String,
+    val retryable: Boolean,
+    val requestId: String?,
+    val oldestSeq: Long? = null,
+    val latestSeq: Long? = null,
+)

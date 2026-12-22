@@ -29,4 +29,82 @@ class FriendRequestGuardTest {
     fun strangerWithoutPendingRequestMayBeSent() {
         assertNull(friendRequestGuardStatus("new", "me", contactExists = false, groupExists = false, requestPending = false))
     }
+
+    @Test
+    fun disabledRequestsIgnoreStrangersButPreserveTrustedContacts() {
+        assertEquals(
+            IncomingFriendRequestDecision.IGNORE,
+            incomingFriendRequestDecision(
+                isSelf = false,
+                alreadyTrusted = false,
+                viaKnownGroup = false,
+                requestsEnabled = false,
+                autoAccept = true,
+            ),
+        )
+        assertEquals(
+            IncomingFriendRequestDecision.IGNORE,
+            incomingFriendRequestDecision(
+                isSelf = false,
+                alreadyTrusted = false,
+                viaKnownGroup = true,
+                requestsEnabled = false,
+                autoAccept = false,
+            ),
+        )
+        assertEquals(
+            IncomingFriendRequestDecision.ACCEPT,
+            incomingFriendRequestDecision(
+                isSelf = false,
+                alreadyTrusted = true,
+                viaKnownGroup = false,
+                requestsEnabled = false,
+                autoAccept = false,
+            ),
+        )
+    }
+
+    @Test
+    fun enabledRequestsUseAutoAcceptGroupAndManualReviewPolicy() {
+        assertEquals(
+            IncomingFriendRequestDecision.ACCEPT,
+            incomingFriendRequestDecision(
+                isSelf = false,
+                alreadyTrusted = false,
+                viaKnownGroup = false,
+                requestsEnabled = true,
+                autoAccept = true,
+            ),
+        )
+        assertEquals(
+            IncomingFriendRequestDecision.ACCEPT,
+            incomingFriendRequestDecision(
+                isSelf = false,
+                alreadyTrusted = false,
+                viaKnownGroup = true,
+                requestsEnabled = true,
+                autoAccept = false,
+            ),
+        )
+        assertEquals(
+            IncomingFriendRequestDecision.REVIEW,
+            incomingFriendRequestDecision(
+                isSelf = false,
+                alreadyTrusted = false,
+                viaKnownGroup = false,
+                requestsEnabled = true,
+                autoAccept = false,
+            ),
+        )
+        assertEquals(
+            IncomingFriendRequestDecision.IGNORE,
+            incomingFriendRequestDecision(
+                isSelf = true,
+                alreadyTrusted = true,
+                viaKnownGroup = false,
+                requestsEnabled = true,
+                autoAccept = true,
+            ),
+        )
+    }
 }

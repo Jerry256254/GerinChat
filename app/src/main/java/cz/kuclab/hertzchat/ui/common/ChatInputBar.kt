@@ -17,6 +17,7 @@ fun ChatInputSendButton(
     onClick: () -> Unit,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     GlassCircleButton(
         icon = HertzIcons.Send,
@@ -27,5 +28,6 @@ fun ChatInputSendButton(
         iconSize = HertzDimensions.ComposerIconSize,
         showFocusRing = false,
         modifier = modifier,
+        enabled = enabled,
     )
 }

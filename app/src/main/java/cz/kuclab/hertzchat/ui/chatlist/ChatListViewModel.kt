@@ -12,12 +12,16 @@ import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.groupLogicalMessages
+import cz.kuclab.hertzchat.data.repository.AppSettings
 import cz.kuclab.hertzchat.data.repository.IncomingFriendRequest
 import cz.kuclab.hertzchat.data.repository.P2pChatService
+import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.media.MediaStorage
+import cz.kuclab.hertzchat.p2p.P2pServiceStarter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -51,6 +55,8 @@ class ChatListViewModel @Inject constructor(
     private val messageDao: MessageDao,
     private val groupDao: GroupDao,
     private val p2pChatService: P2pChatService,
+    private val settingsRepository: SettingsRepository,
+    private val p2pServiceStarter: P2pServiceStarter,
     private val identityKeyManager: IdentityKeyManager,
     private val mediaStorage: MediaStorage,
 ) : ViewModel() {
@@ -59,8 +65,26 @@ class ChatListViewModel @Inject constructor(
     val bootstrapPercent = p2pChatService.bootstrapPercent.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val bootstrapLabel = p2pChatService.bootstrapLabel.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val i2pError = p2pChatService.i2pError.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val settings = settingsRepository.settings.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        AppSettings(),
+    )
 
     fun retryI2p() = p2pChatService.retryI2p()
+    fun setDiscoverable(value: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            // Persist first so the service collector never reads the old value and stops a fresh start.
+            settingsRepository.setDiscoverable(value)
+            if (value) p2pServiceStarter.startIfReady()
+        }
+    }
+    fun setAutoAcceptFriendRequests(value: Boolean) = viewModelScope.launch {
+        settingsRepository.setAutoAcceptFriendRequests(value)
+    }
+    fun setFriendRequestsEnabled(value: Boolean) = viewModelScope.launch {
+        settingsRepository.setFriendRequestsEnabled(value)
+    }
 
     /** Own photo for the profile button - re-read whenever contacts change so a new avatar appears without restart. */
     val myAvatarPath = contactDao.observeContacts()
@@ -155,7 +179,7 @@ class ChatListViewModel @Inject constructor(
         // The floating Gerin button above "Nový chat" stays unchanged.
         val gerinItem = gerinChatListItem(
             nickname = context.getString(R.string.settings_section_assistant),
-            subtitle = context.getString(R.string.gerin_contact_subtitle),
+            subtitle = context.getString(R.string.gerin_agent_cloud_badge),
             pinState = gerinPin,
         )
 

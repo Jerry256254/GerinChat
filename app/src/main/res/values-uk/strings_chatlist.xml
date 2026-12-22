@@ -19,6 +19,10 @@
     <string name="chatlist_preview_photos_count">Фото (%1$d)</string>
     <string name="chatlist_preview_attachments_count">Вкладення (%1$d)</string>
     <string name="friend_requests_title">Запити в друзі</string>
+    <string name="friend_requests_allow_title">Дозволити запити в друзі</string>
+    <string name="friend_requests_allow_subtitle">Якщо вимкнено, нові запити від невідомих користувачів ігноруються. На наявні контакти й повідомлення це не впливає.</string>
+    <string name="home_menu_discoverable_subtitle">Вимкнення зупиняє I2P і фонову службу.</string>
+    <string name="friend_requests_empty">Немає нових запитів</string>
     <string name="friend_request_subtitle">Хоче додати тебе в друзі</string>
     <string name="friend_decline">Відхилити</string>
     <string name="friend_accept">Прийняти</string>

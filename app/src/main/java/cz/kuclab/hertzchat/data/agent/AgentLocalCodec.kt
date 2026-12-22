@@ -1,0 +1,123 @@
+package cz.kuclab.hertzchat.data.agent
+
+import cz.kuclab.hertzchat.data.db.AgentMessageEntity
+import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
+import cz.kuclab.hertzchat.network.agent.AgentMessage
+import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Version-tolerant local JSON for attachment metadata and retryable outbox rows. */
+object AgentLocalCodec {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encodeAttachments(attachments: List<AgentAttachment>): String = JsonArray(
+        attachments.map { item ->
+            JsonObject(
+                buildMap {
+                    put("attachmentId", JsonPrimitive(item.attachmentId))
+                    put("fileName", JsonPrimitive(item.fileName))
+                    put("mimeType", JsonPrimitive(item.mimeType))
+                    put("sizeBytes", JsonPrimitive(item.sizeBytes))
+                    if (item.localPath != null) put("localPath", JsonPrimitive(item.localPath))
+                },
+            )
+        },
+    ).toString()
+
+    fun decodeAttachments(value: String): List<AgentAttachment> = runCatching {
+        val array = json.parseToJsonElement(value) as? JsonArray
+            ?: throw AgentContractException("Expected a local attachment array")
+        array.map { element ->
+            val obj = element as? JsonObject ?: throw AgentContractException("Invalid local attachment")
+            val id = obj.string("attachmentId") ?: throw AgentContractException("Local attachment id is missing")
+            AgentAttachment(
+                attachmentId = id,
+                fileName = obj.string("fileName") ?: "attachment",
+                mimeType = obj.string("mimeType") ?: "application/octet-stream",
+                sizeBytes = obj.long("sizeBytes") ?: 0L,
+                localPath = obj.string("localPath"),
+            )
+        }
+    }.getOrElse { throw AgentContractException("Invalid local attachment metadata") }
+
+    fun encodeOutgoing(attachments: List<AgentOutgoingAttachment>): String = JsonArray(
+        attachments.map { item ->
+            JsonObject(
+                buildMap {
+                    put("clientUploadId", JsonPrimitive(item.clientUploadId))
+                    put("path", JsonPrimitive(item.path))
+                    put("fileName", JsonPrimitive(item.fileName))
+                    put("mimeType", JsonPrimitive(item.mimeType))
+                    put("sizeBytes", JsonPrimitive(item.sizeBytes))
+                    if (item.attachmentId != null) put("attachmentId", JsonPrimitive(item.attachmentId))
+                },
+            )
+        },
+    ).toString()
+
+    fun decodeOutgoing(value: String): List<AgentOutgoingAttachment> = runCatching {
+        val array = json.parseToJsonElement(value) as? JsonArray
+            ?: throw AgentContractException("Expected a local attachment array")
+        array.map { element ->
+            val obj = element as? JsonObject ?: throw AgentContractException("Invalid local outbox attachment")
+            val clientUploadId = obj.string("clientUploadId") ?: throw AgentContractException("Local upload id is missing")
+            val path = obj.string("path") ?: throw AgentContractException("Local upload path is missing")
+            AgentOutgoingAttachment(
+                clientUploadId = clientUploadId,
+                path = path,
+                fileName = obj.string("fileName") ?: "attachment",
+                mimeType = obj.string("mimeType") ?: "application/octet-stream",
+                sizeBytes = obj.long("sizeBytes") ?: 0L,
+                attachmentId = obj.string("attachmentId"),
+            )
+        }
+    }.getOrElse { throw AgentContractException("Invalid local outbox metadata") }
+
+    fun AgentMessageEntity.toModel(): AgentMessage = AgentMessage(
+        linkId = linkId,
+        messageId = messageId,
+        clientMessageId = clientMessageId,
+        seq = seq,
+        fromMe = fromMe,
+        text = text,
+        createdAtEpochMs = timestamp,
+        revision = revision,
+        replyToOrigin = replyToOrigin,
+        deleted = deleted,
+        deliveryState = runCatching { AgentDeliveryState.valueOf(deliveryState) }
+            .getOrDefault(AgentDeliveryState.FAILED),
+        attachments = decodeAttachments(attachmentsJson),
+        isFinal = isFinal,
+    )
+
+    fun AgentMessage.toEntity(): AgentMessageEntity = AgentMessageEntity(
+        linkId = linkId,
+        messageId = messageId,
+        clientMessageId = clientMessageId,
+        seq = seq,
+        fromMe = fromMe,
+        text = text,
+        timestamp = createdAtEpochMs,
+        revision = revision,
+        replyToOrigin = replyToOrigin,
+        deleted = deleted,
+        archived = false,
+        deliveryState = deliveryState.name,
+        attachmentsJson = encodeAttachments(attachments),
+        isFinal = isFinal,
+    )
+
+    private fun JsonObject.string(key: String): String? =
+        (this[key] as? JsonPrimitive)?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.long(key: String): Long? =
+        (this[key] as? JsonPrimitive)?.let { runCatching { it.jsonPrimitive.content.toLong() }.getOrNull() }
+}

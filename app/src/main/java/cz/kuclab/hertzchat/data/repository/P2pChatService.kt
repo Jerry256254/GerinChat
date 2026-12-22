@@ -2320,14 +2320,21 @@ class P2pChatService @Inject constructor(
             val viaKnownGroup = request.viaGroupId?.let { groupId ->
                 groupDao.find(groupId) != null && groupMemberDao.findMembers(groupId).any { it.contactId == senderContactId }
             } == true
-            val isSelf = senderContactId == identityKeyManager.contactId()
-            if (isSelf) return@launch // The self row already exists; never re-upsert it through a handshake.
-            val alreadyTrusted = contactDao.find(senderContactId) != null
-            if (alreadyTrusted || settingsRepository.settings.first().autoAcceptFriendRequests || viaKnownGroup) {
-                respondFriendRequest(incoming, true)
-            } else {
-                _incomingRequests.value = _incomingRequests.value.upsertIncomingRequest(incoming)
-                _events.tryEmit(ChatServiceEvent.FriendRequestReceived(incoming))
+            val settings = settingsRepository.settings.first()
+            val decision = incomingFriendRequestDecision(
+                isSelf = senderContactId == identityKeyManager.contactId(),
+                alreadyTrusted = contactDao.find(senderContactId) != null,
+                viaKnownGroup = viaKnownGroup,
+                requestsEnabled = settings.friendRequestsEnabled,
+                autoAccept = settings.autoAcceptFriendRequests,
+            )
+            when (decision) {
+                IncomingFriendRequestDecision.IGNORE -> return@launch
+                IncomingFriendRequestDecision.ACCEPT -> respondFriendRequest(incoming, true)
+                IncomingFriendRequestDecision.REVIEW -> {
+                    _incomingRequests.value = _incomingRequests.value.upsertIncomingRequest(incoming)
+                    _events.tryEmit(ChatServiceEvent.FriendRequestReceived(incoming))
+                }
             }
         }
     }

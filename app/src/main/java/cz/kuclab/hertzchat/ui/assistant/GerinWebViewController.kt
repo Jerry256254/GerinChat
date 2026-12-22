@@ -84,6 +84,25 @@ class GerinWebViewController(private val context: Context) {
         view().loadUrl(lastUrl ?: GERIN_URL)
     }
 
+    /** Opens a verified Gerin web section in the existing origin-scoped session. */
+    fun open(url: String) {
+        if (destroyed) return
+        val uri = Uri.parse(url)
+        val allowedSection = isGerinWebSectionPath(uri.encodedPath)
+        if (!isTrustedGerinOrigin(uri.scheme, uri.host) || !allowedSection ||
+            uri.encodedQuery != null || uri.encodedFragment != null
+        ) {
+            // In particular, never load OAuth authorize/callback URLs or tokens here.
+            return
+        }
+        lastUrl = url
+        hasLoaded = true
+        generation += 1
+        error.value = null
+        loading.value = true
+        view().loadUrl(url)
+    }
+
     fun reload() {
         if (destroyed) return
         generation += 1

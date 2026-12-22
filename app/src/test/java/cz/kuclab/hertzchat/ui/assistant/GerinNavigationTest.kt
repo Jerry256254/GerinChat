@@ -34,6 +34,20 @@ class GerinNavigationTest {
     }
 
     @Test
+    fun `quick action web sections use exact canonical paths`() {
+        assertEquals("https://heygerin.com/app/spaces", GERIN_SPACES_URL)
+        assertTrue(isGerinWebSectionPath("/app"))
+        assertTrue(isGerinWebSectionPath("/app/"))
+        assertTrue(isGerinWebSectionPath("/app/spaces"))
+        assertTrue(isGerinWebSectionPath("/app/galerie"))
+        assertTrue(isGerinWebSectionPath("/app/soubory"))
+        assertFalse(isGerinWebSectionPath("/app/spaces/"))
+        assertFalse(isGerinWebSectionPath("/app/spaces/123"))
+        assertFalse(isGerinWebSectionPath("/app/link/gerinchat"))
+        assertFalse(isGerinWebSectionPath("/app/oauth/authorize"))
+    }
+
+    @Test
     fun `file input mime types are filtered and deduplicated`() {
         assertEquals(
             listOf("image/*", "application/pdf"),

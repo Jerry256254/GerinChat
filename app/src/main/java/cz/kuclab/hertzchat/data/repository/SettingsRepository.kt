@@ -20,6 +20,7 @@ private val KEY_DISCOVERABLE = booleanPreferencesKey("discoverable")
 private val KEY_MEDIA_QUALITY = stringPreferencesKey("media_quality") // ORIGINAL | HIGH | BALANCED
 private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
 private val KEY_AUTO_ACCEPT_REQUESTS = booleanPreferencesKey("auto_accept_requests")
+private val KEY_FRIEND_REQUESTS_ENABLED = booleanPreferencesKey("friend_requests_enabled")
 private val KEY_LANGUAGE_CODE = stringPreferencesKey("language_code")
 private val KEY_PUSH_WAKE_ENABLED = booleanPreferencesKey("push_wake_enabled")
 private val KEY_NTFY_SERVER_URL = stringPreferencesKey("ntfy_server_url")
@@ -32,6 +33,8 @@ data class AppSettings(
     val mediaQuality: String = "BALANCED",
     val notificationsEnabled: Boolean = true,
     val autoAcceptFriendRequests: Boolean = false,
+    /** New installs keep the existing behavior; turning this off ignores new stranger requests. */
+    val friendRequestsEnabled: Boolean = true,
     val languageCode: String = cz.kuclab.hertzchat.locale.LANGUAGE_SYSTEM,
     /** Google-free empty wake-up pings; enabled automatically, never message content. */
     val pushWakeEnabled: Boolean = true,
@@ -50,6 +53,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
             mediaQuality = prefs[KEY_MEDIA_QUALITY] ?: "BALANCED",
             notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED] ?: true,
             autoAcceptFriendRequests = prefs[KEY_AUTO_ACCEPT_REQUESTS] ?: false,
+            friendRequestsEnabled = prefs[KEY_FRIEND_REQUESTS_ENABLED] ?: true,
             languageCode = prefs[KEY_LANGUAGE_CODE] ?: cz.kuclab.hertzchat.locale.LANGUAGE_SYSTEM,
             pushWakeEnabled = prefs[KEY_PUSH_WAKE_ENABLED] ?: true,
             ntfyServerUrl = prefs[KEY_NTFY_SERVER_URL] ?: cz.kuclab.hertzchat.p2p.NtfyPing.DEFAULT_SERVER,
@@ -60,6 +64,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setMediaQuality(value: String) = context.settingsDataStore.edit { it[KEY_MEDIA_QUALITY] = value }
     suspend fun setNotificationsEnabled(value: Boolean) = context.settingsDataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = value }
     suspend fun setAutoAcceptFriendRequests(value: Boolean) = context.settingsDataStore.edit { it[KEY_AUTO_ACCEPT_REQUESTS] = value }
+    suspend fun setFriendRequestsEnabled(value: Boolean) = context.settingsDataStore.edit { it[KEY_FRIEND_REQUESTS_ENABLED] = value }
     suspend fun setLanguageCode(value: String) = context.settingsDataStore.edit { it[KEY_LANGUAGE_CODE] = value }
     suspend fun setPushWakeEnabled(value: Boolean) = context.settingsDataStore.edit { it[KEY_PUSH_WAKE_ENABLED] = value }
 

@@ -20,8 +20,8 @@ android {
         applicationId = "cz.kuclab.gerinchat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 65
-        versionName = "0.46.12"
+        versionCode = 67
+        versionName = "0.46.14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -168,6 +168,8 @@ dependencies {
     // Serialization / coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Native Gerin channel: bounded REST, multipart uploads and cancellable SSE.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // P2P transport: an embedded I2P router. No server of ours is involved at
     // any point - two devices find and reach each other directly over the

@@ -1,5 +1,6 @@
 package cz.kuclab.hertzchat.ui.navigation
 
+import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -29,6 +30,7 @@ import cz.kuclab.hertzchat.ui.file.FileViewerScreen
 import cz.kuclab.hertzchat.ui.groupchat.GroupChatScreen
 import cz.kuclab.hertzchat.ui.assistant.GerinScreen
 import cz.kuclab.hertzchat.ui.assistant.GerinWebViewController
+import cz.kuclab.hertzchat.ui.assistant.agent.GerinAgentScreen
 import cz.kuclab.hertzchat.ui.migration.QrExportScreen
 import cz.kuclab.hertzchat.ui.migration.QrImportScreen
 import cz.kuclab.hertzchat.ui.onboarding.OnboardingScreen
@@ -42,6 +44,10 @@ fun HertzNavHost(
     viewModel: RootViewModel = hiltViewModel(),
     notificationTarget: NotificationTarget? = null,
     onNotificationTargetHandled: () -> Unit = {},
+    gerinOAuthCallback: Uri? = null,
+    onGerinOAuthCallbackHandled: () -> Unit = {},
+    openGerinAgent: Boolean = false,
+    onOpenGerinAgentHandled: () -> Unit = {},
 ) {
     val startDestination by viewModel.startDestination.collectAsState()
     val destination = startDestination ?: return
@@ -95,7 +101,7 @@ fun HertzNavHost(
                 onOpenContacts = { navController.navigate(Routes.CONTACTS) },
                 onOpenProfile = { navController.navigate(Routes.PROFILE) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                onOpenAssistant = { navController.navigate(Routes.ASSISTANT_CHAT) },
+                onOpenAssistant = { navController.navigate(Routes.GERIN_AGENT) },
             )
         }
         composable(
@@ -135,16 +141,28 @@ fun HertzNavHost(
             ContactsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenChat = { contactId -> navController.navigate(Routes.chat(contactId)) },
-                onOpenGerin = { navController.navigate(Routes.ASSISTANT_CHAT) },
+                onOpenGerin = { navController.navigate(Routes.GERIN_AGENT) },
             )
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
-                onOpenGerin = { navController.navigate(Routes.ASSISTANT_CHAT) },
+                onOpenGerin = { navController.navigate(Routes.GERIN_AGENT) },
                 onOpenContacts = { navController.navigate(Routes.CONTACTS) },
             )
         }
+        composable(Routes.GERIN_AGENT) {
+            GerinAgentScreen(
+                onBack = { navController.popBackStack() },
+                onOpenWeb = { url ->
+                    gerinController.open(url)
+                    navController.navigate(Routes.ASSISTANT_CHAT)
+                },
+                oauthCallback = gerinOAuthCallback,
+                onOAuthCallbackHandled = onGerinOAuthCallbackHandled,
+            )
+        }
+        // Explicit web functions stay on the original, independent WebView route.
         composable(Routes.ASSISTANT_CHAT) {
             GerinScreen(controller = gerinController, onBack = { navController.popBackStack() })
         }
@@ -170,6 +188,28 @@ fun HertzNavHost(
     val startupUpdate by viewModel.startupUpdate.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // OAuth codes never become navigation arguments. The native screen consumes
+    // the activity handoff and clears it after parsing/exchange.
+    LaunchedEffect(currentRoute, gerinOAuthCallback) {
+        val callback = gerinOAuthCallback ?: return@LaunchedEffect
+        if (currentRoute == null || currentRoute == Routes.ONBOARDING || currentRoute == Routes.QR_IMPORT) {
+            return@LaunchedEffect
+        }
+        if (currentRoute != Routes.GERIN_AGENT) {
+            navController.navigate(Routes.GERIN_AGENT) { launchSingleTop = true }
+        }
+    }
+
+    LaunchedEffect(currentRoute, openGerinAgent) {
+        if (!openGerinAgent || currentRoute == null || currentRoute == Routes.ONBOARDING || currentRoute == Routes.QR_IMPORT) {
+            return@LaunchedEffect
+        }
+        if (currentRoute != Routes.GERIN_AGENT) {
+            navController.navigate(Routes.GERIN_AGENT) { launchSingleTop = true }
+        }
+        onOpenGerinAgentHandled()
+    }
 
     // Notification intents are handled only after NavHost has installed its graph.
     // Clearing intermediate screens makes Back return to the chat list, not to an

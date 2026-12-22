@@ -33,7 +33,7 @@
     <string name="settings_auto_accept_title">Автоматически принимать запросы в друзья</string>
     <string name="settings_auto_accept_subtitle">Новые контакты добавляются сразу, без твоего подтверждения.</string>
     <string name="settings_section_assistant">Gerin</string>
-    <string name="settings_assistant_about">Официальный прикладной канал Gerin («Official Gerin app channel») интегрирует https://heygerin.com/app/ в Android WebView с localStorage и cookies для соответствующего origin, загрузкой нескольких файлов и явными разрешениями камеры и микрофона. Данные, которые ты вводишь или загружаешь, обрабатываются серверами Gerin; это не локальная модель и не часть E2E-чатов.</string>
+    <string name="settings_assistant_about">Агент Gerin работает нативно через HTTPS/OAuth с зашифрованной локальной историей; веб Gerin остаётся для Spaces, Gallery и Files. Это не I2P/Signal E2E - сервер может видеть IP и содержимое сообщений. P2P-чаты не меняются.</string>
     <string name="settings_assistant_open">Открыть Gerin</string>
     <string name="settings_section_media">Медиа</string>
     <string name="settings_media_quality_label">Качество отправляемых фото (для новых установок: BALANCED)</string>

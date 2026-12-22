@@ -6,8 +6,8 @@ package cz.kuclab.hertzchat.ui.chatlist
  * It is not a row in the contacts database - no Signal session, no message
  * thread, no blocking - so it gets a stable namespaced id that can never
  * collide with a real contact or group id, and its pin state lives in private
- * SharedPreferences instead of a DAO row. The row opens the Gerin WebView,
- * not a chat screen.
+ * SharedPreferences instead of a DAO row. The row opens the native Gerin agent
+ * channel; the separate WebView route remains available for web functions.
  */
 const val GERIN_CONTACT_ID = "assistant:gerin"
 
@@ -27,8 +27,8 @@ internal fun isGerinContactId(contactId: String): Boolean = contactId == GERIN_C
 
 /**
  * Builds the chat-list row for the permanent Gerin assistant contact. The
- * subtitle takes the place of a last-message preview: Gerin has no message
- * thread, the row opens the Gerin WebView instead. There is no avatarPath -
+ * subtitle takes the place of a last-message preview: Gerin has no P2P message
+ * thread and the row opens the native agent channel. There is no avatarPath -
  * the mascot drawable is rendered by GerinContactAvatar. Pure so
  * [GerinChatListItemTest] can pin the contract.
  */
