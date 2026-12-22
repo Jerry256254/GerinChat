@@ -10,6 +10,7 @@
     <string name="chatlist_move_down">Перемістити вниз</string>
     <string name="chatlist_self_suffix">(Ви)</string>
     <string name="chatlist_no_messages">Поки немає повідомлень</string>
+    <string name="chatlist_blocked">Заблоковано</string>
     <string name="chatlist_pinned_desc">Закріплено</string>
     <string name="chatlist_preview_photo">Фото</string>
     <string name="chatlist_preview_voice">Голосове повідомлення</string>

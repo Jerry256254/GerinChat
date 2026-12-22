@@ -38,6 +38,8 @@ data class ChatListItem(
     val kind: ChatListItemKind = ChatListItemKind.CONTACT,
     /** True for the auto-added contact that is this device's own identity - see P2pChatService.ensureSelfContact(). */
     val isSelf: Boolean = false,
+    /** Blocked rows stay visible on Home but cannot be opened, pinned or badged. */
+    val isBlocked: Boolean = false,
     /** Incoming messages newer than the last-seen watermark - drives the unread dot. */
     val unreadCount: Int = 0,
 )
@@ -67,7 +69,7 @@ class ChatListViewModel @Inject constructor(
 
     val incomingRequests = combine(
         p2pChatService.incomingRequests,
-        contactDao.observeContacts(),
+        contactDao.observeAllContacts(),
     ) { requests, contacts ->
         val contactIds = contacts.mapTo(hashSetOf()) { it.contactId }
         requests.filterNot { it.contactId in contactIds }
@@ -97,7 +99,7 @@ class ChatListViewModel @Inject constructor(
     }
 
     val items = combine(
-        contactDao.observeContacts(),
+        contactDao.observeAllContacts(),
         groupDao.observeGroups(),
         messageDao.observeRecent(),
         messageDao.observeUnreadCounts(),
@@ -121,12 +123,13 @@ class ChatListViewModel @Inject constructor(
                 // Own photo is already on this device - showing it never depends on I2P
                 // round-tripping an AVATAR transfer to yourself.
                 avatarPath = if (isSelf) selfAvatarPath else contact.avatarPath,
-                pinned = contact.pinned,
+                pinned = contact.pinned && !contact.blocked,
                 pinOrder = contact.pinOrder,
                 lastMessagePreview = last?.let { previewForLogicalGroup(it, labels) },
                 lastMessageAt = last?.newest?.timestamp,
                 isSelf = isSelf,
-                unreadCount = unreadByThread[contact.contactId] ?: 0,
+                isBlocked = contact.blocked,
+                unreadCount = if (contact.blocked) 0 else (unreadByThread[contact.contactId] ?: 0),
             )
         }
 
@@ -178,11 +181,12 @@ class ChatListViewModel @Inject constructor(
     )
 
     fun togglePin(item: ChatListItem) {
+        if (item.isBlocked) return
         viewModelScope.launch {
             if (!item.pinned) {
                 // A fresh pin lands at the bottom of the pinned section - the user
                 // moves it up from there if they want it higher.
-                val bottom = items.value.filter { it.pinned }.maxOfOrNull { it.pinOrder }?.plus(1) ?: 0
+                val bottom = items.value.filter { it.pinned && !it.isBlocked }.maxOfOrNull { it.pinOrder }?.plus(1) ?: 0
                 setPinOrder(item, bottom)
             }
             when (item.kind) {
@@ -195,6 +199,7 @@ class ChatListViewModel @Inject constructor(
 
     /** Moves a pinned row and normalizes the whole section to unique consecutive orders. */
     fun movePinned(item: ChatListItem, up: Boolean) {
+        if (item.isBlocked) return
         viewModelScope.launch {
             val reordered = reorderPinnedItems(items.value, item, up) ?: return@launch
             reordered.forEachIndexed { order, pinnedItem ->
@@ -215,6 +220,11 @@ class ChatListViewModel @Inject constructor(
         // The permanent Gerin contact is not a real thread and can never be blocked.
         if (isGerinContactId(contactId)) return
         viewModelScope.launch { contactDao.setBlocked(contactId, true) }
+    }
+
+    fun unblock(contactId: String) {
+        if (isGerinContactId(contactId)) return
+        viewModelScope.launch { contactDao.setBlocked(contactId, false) }
     }
 }
 
@@ -275,7 +285,7 @@ internal fun previewForLogicalGroup(
 
 /**
  * Chat-list order, extracted pure so the contract stays pinned by [ChatListSortTest]:
- * pinned rows first in hand-set [ChatListItem.pinOrder], then most-recently-active.
+ * active rows follow pin/recency rules; blocked rows always stay at the bottom.
  */
 internal fun incomingRequestRowKey(contactId: String): String = "request:$contactId"
 
@@ -283,7 +293,8 @@ internal fun chatListRowKey(item: ChatListItem): String = "${item.kind.name}:${i
 
 internal fun sortChatListItems(items: List<ChatListItem>): List<ChatListItem> =
     items.sortedWith(
-        compareByDescending<ChatListItem> { it.pinned }
+        compareBy<ChatListItem> { it.isBlocked }
+            .thenByDescending { it.pinned }
             // pinOrder belongs only to the pinned partition. Stale orders on
             // unpinned rows must never override message recency.
             .thenBy { if (it.pinned) it.pinOrder else 0 }
@@ -296,7 +307,7 @@ internal fun reorderPinnedItems(
     target: ChatListItem,
     up: Boolean,
 ): List<ChatListItem>? {
-    val pinned = items.filter { it.pinned }
+    val pinned = items.filter { it.pinned && !it.isBlocked }
     val index = pinned.indexOfFirst {
         it.contactId == target.contactId && it.kind == target.kind
     }

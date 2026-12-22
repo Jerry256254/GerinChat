@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.8**, versionCode **61**.
+Current release metadata: versionName **0.46.9**, versionCode **62**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,16 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.9 highlights
+
+- Fullscreen photo chrome (close, page counter and download) now uses the shared
+  Haze glass blur. Each photo owns its blur state and chrome follows the settled
+  page; mixed video pages keep the static scrim and PlayerView never enters Haze.
+- Blocked contacts remain on Home as well as in Contacts, sorted to the bottom
+  with shared diagonal hatching, a gray strikethrough nickname and direct Unblock.
+  Blocked rows cannot be opened, pinned or badged and stay out of group creation
+  and incoming friend requests.
 
 ## Version 0.46.8 highlights
 

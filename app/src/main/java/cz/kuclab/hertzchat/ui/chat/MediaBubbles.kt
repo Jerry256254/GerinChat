@@ -51,8 +51,12 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.MessageEntity
+import cz.kuclab.hertzchat.data.db.MessageType
+import cz.kuclab.hertzchat.ui.common.ClearDialogWindowEffects
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
+import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.Strands
 import cz.kuclab.hertzchat.ui.common.glassClickable
 import cz.kuclab.hertzchat.ui.common.glassEdge
@@ -63,6 +67,8 @@ import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
 import cz.kuclab.hertzchat.ui.theme.HertzScrim
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -382,38 +388,48 @@ private fun MediaViewerDialog(
     onDownload: (MessageEntity) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (media.isEmpty()) return
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ClearDialogWindowEffects()
         val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(media.indices), pageCount = { media.size })
+        val hazeStates = remember(media) { mutableMapOf<Int, HazeState>() }
+        val blurChrome = media.getOrNull(pagerState.settledPage)?.type?.let { it != MessageType.VIDEO } == true
+        val activeHazeState = if (blurChrome) {
+            hazeStates.getOrPut(pagerState.settledPage) { HazeState() }
+        } else {
+            null
+        }
         Box(modifier = Modifier.fillMaxSize().background(HertzScrim)) {
-            // Deliberately no Haze around the pager: it hosts PlayerView and other
-            // external surfaces a blur pass cannot sample (they render black and the
-            // blur costs a full-screen offscreen pass every frame). The chrome below
-            // is a static translucent scrim instead - readable over any frame.
+            // Never wrap the mixed pager in Haze: video pages host PlayerView.
+            // Each ordinary Compose photo page owns one source/state; chrome uses
+            // only the settled page, so swipes never stack two frost passes.
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 val item = media[page]
                 when (item.type) {
-                    cz.kuclab.hertzchat.data.db.MessageType.VIDEO -> ViewerVideoPage(
+                    MessageType.VIDEO -> ViewerVideoPage(
                         path = item.mediaPath,
                         active = pagerState.currentPage == page,
                     )
-                    else -> ViewerImagePage(path = item.mediaPath)
+                    else -> ViewerImagePage(
+                        path = item.mediaPath,
+                        hazeState = hazeStates.getOrPut(page) { HazeState() },
+                    )
                 }
             }
-            // The same floating bar geometry as the file viewer - back circle,
-            // title pill, download circle - but as a static dark scrim, since there
-            // is no blur behind it. Always white content: this bar floats over
-            // photos/video, never over the theme background glass tint assumes.
             ExternalChromeBar(
                 title = if (media.size > 1) "${pagerState.currentPage + 1} / ${media.size}" else stringResource(R.string.media_viewer_title),
                 onBack = onDismiss,
                 backContentDescription = stringResource(R.string.common_close),
                 backIcon = HertzIcons.Close,
+                hazeState = activeHazeState,
+                onScrim = activeHazeState == null,
                 actions = {
                     GlassCircleButton(
                         icon = HertzIcons.Download,
                         contentDescription = stringResource(R.string.common_download),
                         onClick = { media.getOrNull(pagerState.currentPage)?.let(onDownload) },
-                        onScrim = true,
+                        hazeState = activeHazeState,
+                        onScrim = activeHazeState == null,
                     )
                 },
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -426,7 +442,7 @@ private fun MediaViewerDialog(
 private const val VIEWER_IMAGE_MAX_PX = 1280
 
 @Composable
-private fun ViewerImagePage(path: String?) {
+private fun ViewerImagePage(path: String?, hazeState: HazeState) {
     val context = LocalContext.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -443,40 +459,43 @@ private fun ViewerImagePage(path: String?) {
             .size(coil.size.Size(VIEWER_IMAGE_MAX_PX, VIEWER_IMAGE_MAX_PX))
             .build()
     }
-    AsyncImage(
-        model = request,
-        contentDescription = stringResource(R.string.media_fullscreen_image),
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer(
-                scaleX = scale,
-                scaleY = scale,
-                translationX = offsetX,
-                translationY = offsetY,
-            )
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        if (scale > 1f) {
-                            scale = 1f; offsetX = 0f; offsetY = 0f
-                        } else {
-                            scale = 2.5f
-                        }
-                    },
+    Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
+        GlassAmbientBackground()
+        AsyncImage(
+            model = request,
+            contentDescription = stringResource(R.string.media_fullscreen_image),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = offsetX,
+                    translationY = offsetY,
                 )
-            }
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = max(1f, min(scale * zoom, 5f))
-                    if (scale == 1f) {
-                        offsetX = 0f; offsetY = 0f
-                    } else {
-                        offsetX += pan.x; offsetY += pan.y
-                    }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1f) {
+                                scale = 1f; offsetX = 0f; offsetY = 0f
+                            } else {
+                                scale = 2.5f
+                            }
+                        },
+                    )
                 }
-            },
-    )
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = max(1f, min(scale * zoom, 5f))
+                        if (scale == 1f) {
+                            offsetX = 0f; offsetY = 0f
+                        } else {
+                            offsetX += pan.x; offsetY += pan.y
+                        }
+                    }
+                },
+        )
+    }
 }
 
 @Composable

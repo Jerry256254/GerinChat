@@ -2,8 +2,8 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.8"
-version_code: 61
+version_name: "0.46.9"
+version_code: 62
 last_updated: 2026-12-22
 license: MIT
 category: Communication
@@ -44,6 +44,13 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.9"
+    date: 2026-12-22
+    notes:
+      - "Adds shared Haze glass blur to fullscreen photo close, page-counter, and download chrome."
+      - "Uses per-photo blur state and settled-page switching; video PlayerView pages keep static scrim and never enter Haze."
+      - "Keeps blocked contacts visible on Home and in Contacts with diagonal hatching, gray strikethrough styling, and direct Unblock."
+      - "Sorts blocked rows to the bottom and prevents opening from contact lists, pinning, unread badges, group creation, and incoming friend requests for them."
   - version: "0.46.8"
     date: 2026-12-22
     notes:
@@ -364,7 +371,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.8** (versionCode **61**)
+- Version: **0.46.9** (versionCode **62**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

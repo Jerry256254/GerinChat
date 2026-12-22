@@ -10,6 +10,7 @@
     <string name="chatlist_move_down">Descendre</string>
     <string name="chatlist_self_suffix">(Toi)</string>
     <string name="chatlist_no_messages">Pas encore de messages</string>
+    <string name="chatlist_blocked">Bloqué</string>
     <string name="chatlist_pinned_desc">Épinglé</string>
     <string name="chatlist_preview_photo">Photo</string>
     <string name="chatlist_preview_voice">Message vocal</string>

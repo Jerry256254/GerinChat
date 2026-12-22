@@ -80,6 +80,7 @@ import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzTextField
+import cz.kuclab.hertzchat.ui.common.blockedHatch
 import cz.kuclab.hertzchat.ui.migration.QrCodeScannerAnalyzer
 import cz.kuclab.hertzchat.ui.migration.qrAnalysisResolutionSelector
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -285,7 +286,10 @@ fun ContactsScreen(
             // ever duplicating or disappearing during a block/unblock emission.
             items(visibleContacts, key = { contactRowKey(it.contactId) }) { contact ->
                 val openChat: (() -> Unit)? = if (contact.blocked) null else ({ onOpenChat(contact.contactId) })
-                AppCard(onClick = openChat) {
+                AppCard(
+                    modifier = Modifier.blockedHatch(HertzShapes.Card, contact.blocked),
+                    onClick = openChat,
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

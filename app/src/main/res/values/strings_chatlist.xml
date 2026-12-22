@@ -10,6 +10,7 @@
     <string name="chatlist_move_down">Posunout dolů</string>
     <string name="chatlist_self_suffix">(Ty)</string>
     <string name="chatlist_no_messages">Zatím žádné zprávy</string>
+    <string name="chatlist_blocked">Blokováno</string>
     <string name="chatlist_pinned_desc">Připnuto</string>
     <string name="chatlist_preview_photo">Fotka</string>
     <string name="chatlist_preview_voice">Hlasová zpráva</string>

@@ -42,9 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
@@ -63,6 +65,7 @@ import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.AppCard
+import cz.kuclab.hertzchat.ui.common.blockedHatch
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
@@ -89,7 +92,7 @@ fun ChatListScreen(
     val requests by viewModel.incomingRequests.collectAsState()
     val myAvatarPath by viewModel.myAvatarPath.collectAsState()
     val hazeState = remember { HazeState() }
-    val pinnedCount = remember(items) { items.count { it.pinned } }
+    val pinnedCount = remember(items) { items.count { it.pinned && !it.isBlocked } }
 
     Scaffold(
         floatingActionButton = {
@@ -260,6 +263,7 @@ fun ChatListScreen(
                         onTogglePin = { viewModel.togglePin(item) },
                         onMovePinned = { up -> viewModel.movePinned(item, up) },
                         onBlock = { viewModel.block(item.contactId) },
+                        onUnblock = { viewModel.unblock(item.contactId) },
                     )
                 }
                 if (!hasRealChatThreads(items) && requests.isEmpty()) {
@@ -456,42 +460,52 @@ private fun ChatListRow(
     onTogglePin: () -> Unit,
     onMovePinned: (up: Boolean) -> Unit,
     onBlock: () -> Unit,
+    onUnblock: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val isGroup = item.kind == ChatListItemKind.GROUP
     val isGerin = item.kind == ChatListItemKind.GERIN
 
     AppCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .blockedHatch(HertzShapes.Card, item.isBlocked),
         containerColor = if (item.pinned) HertzGlass.fillPinned() else HertzGlass.fill(),
-        onClick = onClick,
+        onClick = if (item.isBlocked) null else onClick,
         onLongClick = { menuOpen = true },
     ) {
         // Anchor to the visible card, not the padded Row inside it. Popup's
         // parent bounds otherwise lose CardPadding on every horizontal edge.
         GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            GlassMenuItem(
-                text = stringResource(if (item.pinned) R.string.chatlist_unpin else R.string.chatlist_pin),
-                onClick = { menuOpen = false; onTogglePin() },
-            )
-            if (item.pinned && pinnedCount > 1) {
+            if (item.isBlocked) {
                 GlassMenuItem(
-                    text = stringResource(R.string.chatlist_move_up),
-                    onClick = { menuOpen = false; onMovePinned(true) },
+                    text = stringResource(R.string.common_unblock),
+                    onClick = { menuOpen = false; onUnblock() },
                 )
+            } else {
                 GlassMenuItem(
-                    text = stringResource(R.string.chatlist_move_down),
-                    onClick = { menuOpen = false; onMovePinned(false) },
+                    text = stringResource(if (item.pinned) R.string.chatlist_unpin else R.string.chatlist_pin),
+                    onClick = { menuOpen = false; onTogglePin() },
                 )
-            }
-            // The permanent Gerin contact can never be blocked - the ViewModel
-            // guards block() against its id as well, this only hides the action.
-            if (!item.isSelf && !isGerin) {
-                GlassMenuItem(
-                    text = stringResource(R.string.common_block),
-                    destructive = true,
-                    onClick = { menuOpen = false; onBlock() },
-                )
+                if (item.pinned && pinnedCount > 1) {
+                    GlassMenuItem(
+                        text = stringResource(R.string.chatlist_move_up),
+                        onClick = { menuOpen = false; onMovePinned(true) },
+                    )
+                    GlassMenuItem(
+                        text = stringResource(R.string.chatlist_move_down),
+                        onClick = { menuOpen = false; onMovePinned(false) },
+                    )
+                }
+                // The permanent Gerin contact can never be blocked - the ViewModel
+                // guards block() against its id as well, this only hides the action.
+                if (!item.isSelf && !isGerin) {
+                    GlassMenuItem(
+                        text = stringResource(R.string.common_block),
+                        destructive = true,
+                        onClick = { menuOpen = false; onBlock() },
+                    )
+                }
             }
         }
         Row(
@@ -531,6 +545,7 @@ private fun ChatListRow(
                     nickname = item.nickname,
                     avatarPath = item.avatarPath,
                     size = HertzDimensions.AvatarSizeLarge,
+                    modifier = Modifier.alpha(if (item.isBlocked) 0.45f else 1f),
                 )
             }
             Spacer(modifier = Modifier.width(HertzDimensions.GridLarge))
@@ -538,8 +553,10 @@ private fun ChatListRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         item.nickname,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = if (item.isBlocked) FontWeight.Normal else FontWeight.Bold,
                         style = MaterialTheme.typography.titleSmall,
+                        color = if (item.isBlocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                        textDecoration = if (item.isBlocked) TextDecoration.LineThrough else TextDecoration.None,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -555,40 +572,52 @@ private fun ChatListRow(
                     }
                 }
                 Text(
-                    text = item.lastMessagePreview ?: stringResource(R.string.chatlist_no_messages),
+                    text = if (item.isBlocked) {
+                        stringResource(R.string.chatlist_blocked)
+                    } else {
+                        item.lastMessagePreview ?: stringResource(R.string.chatlist_no_messages)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (item.isBlocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-            ) {
-                if (item.pinned) {
-                    Icon(
-                        Icons.Filled.PushPin,
-                        contentDescription = stringResource(R.string.chatlist_pinned_desc),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(HertzDimensions.GridXLarge),
-                    )
-                }
-                if (item.unreadCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .size(HertzDimensions.SectionSpace)
-                            .clip(HertzShapes.Pill)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (item.unreadCount > 99) "99+" else item.unreadCount.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
+            if (item.isBlocked) {
+                GlassTextButton(
+                    text = stringResource(R.string.common_unblock),
+                    onClick = onUnblock,
+                    modifier = Modifier.padding(start = HertzDimensions.GridMedium),
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                ) {
+                    if (item.pinned) {
+                        Icon(
+                            Icons.Filled.PushPin,
+                            contentDescription = stringResource(R.string.chatlist_pinned_desc),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(HertzDimensions.GridXLarge),
                         )
+                    }
+                    if (item.unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(HertzDimensions.SectionSpace)
+                                .clip(HertzShapes.Pill)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (item.unreadCount > 99) "99+" else item.unreadCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
                 }
             }
