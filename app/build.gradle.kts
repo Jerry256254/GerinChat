@@ -20,8 +20,8 @@ android {
         applicationId = "cz.kuclab.gerinchat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 70
-        versionName = "0.46.17"
+        versionCode = 71
+        versionName = "0.46.18"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

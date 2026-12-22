@@ -1582,6 +1582,24 @@ class GerinAgentRepository @Inject constructor(
         return refreshed
     }
 
+    /**
+     * Shared session access for native feature repositories. Refresh locking is
+     * shared with chat, but feature errors never mark the whole chat offline.
+     */
+    internal suspend fun <T> withFreshAgentSession(block: suspend (AgentSession) -> T): T {
+        val session = validSession()
+        return try {
+            block(session)
+        } catch (error: AgentApiException) {
+            if (error.httpStatus == 401 && error.code !in REVOKED_CODES) {
+                val refreshed = refreshSession(session)
+                block(refreshed)
+            } else {
+                throw error
+            }
+        }
+    }
+
     private suspend fun <T> authorized(block: suspend (AgentSession) -> T): T {
         try {
             val session = validSession()
