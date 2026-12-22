@@ -20,9 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +58,9 @@ import cz.kuclab.hertzchat.ui.common.ClearDialogWindowEffects
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.MediaViewerNoticeBus
 import cz.kuclab.hertzchat.ui.common.Strands
 import cz.kuclab.hertzchat.ui.common.glassClickable
 import cz.kuclab.hertzchat.ui.common.glassEdge
@@ -391,6 +395,10 @@ private fun MediaViewerDialog(
     if (media.isEmpty()) return
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         ClearDialogWindowEffects()
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(Unit) {
+            MediaViewerNoticeBus.notices.collect { snackbar.showSnackbar(it) }
+        }
         val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(media.indices), pageCount = { media.size })
         val hazeStates = remember(media) { mutableMapOf<Int, HazeState>() }
         val blurChrome = media.getOrNull(pagerState.settledPage)?.type?.let { it != MessageType.VIDEO } == true
@@ -433,6 +441,13 @@ private fun MediaViewerDialog(
                     )
                 },
                 modifier = Modifier.align(Alignment.TopCenter),
+            )
+            GlassSnackbarHost(
+                hostState = snackbar,
+                internalBlur = true,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = HertzDimensions.BarContentTop),
             )
         }
     }

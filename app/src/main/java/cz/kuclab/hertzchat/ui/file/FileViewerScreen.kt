@@ -139,9 +139,7 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
     val mime = message?.mediaMimeType
 
     val hazeState = remember { HazeState() }
-    Scaffold(
-        snackbarHost = { GlassSnackbarHost(snackbar) },
-    ) { padding ->
+    Scaffold { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (file != null && isPdf(mime, name)) {
                 // PDF owns one haze source; its page controls and the top bar are
@@ -197,6 +195,13 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
                     }
                 },
                 modifier = Modifier.align(Alignment.TopCenter),
+            )
+            GlassSnackbarHost(
+                hostState = snackbar,
+                hazeState = hazeState,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = HertzDimensions.BarContentTop),
             )
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,6 +76,7 @@ import cz.kuclab.hertzchat.ui.common.GlassAvatar
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCheckbox
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
+import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
@@ -91,7 +93,6 @@ import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import java.util.concurrent.Executors
-import kotlinx.coroutines.delay
 
 internal fun contactRowKey(contactId: String) = "contact:$contactId"
 
@@ -102,12 +103,14 @@ fun ContactsScreen(
     onOpenGerin: () -> Unit,
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val addError by viewModel.addError.collectAsState()
     val addSuccess by viewModel.addSuccess.collectAsState()
     val addInfo by viewModel.addInfo.collectAsState()
     val addSending by viewModel.addSending.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
     val contactRows by viewModel.contactRows.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
 
     var pastedId by remember { mutableStateOf("") }
     var scannerOpen by remember { mutableStateOf(false) }
@@ -127,13 +130,14 @@ fun ContactsScreen(
 
     LaunchedEffect(addSuccess) {
         if (addSuccess) {
-            delay(2500)
+            snackbar.showSnackbar(context.getString(R.string.contacts_request_sent))
             viewModel.clearAddSuccess()
         }
     }
     LaunchedEffect(addInfo) {
-        if (addInfo != null) {
-            delay(3500)
+        val message = addInfo
+        if (message != null) {
+            snackbar.showSnackbar(message)
             viewModel.clearAddInfo()
         }
     }
@@ -185,26 +189,6 @@ fun ContactsScreen(
                                 Text(
                                     stringResource(R.string.contacts_sending),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
-                                )
-                            }
-                        }
-                        if (addSuccess) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
-                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
-                                Text(
-                                    stringResource(R.string.contacts_request_sent),
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
-                                )
-                            }
-                        }
-                        addInfo?.let {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
-                                Icon(HertzIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
-                                Text(
-                                    it,
-                                    color = HertzGlass.accentText(),
                                     modifier = Modifier.padding(start = HertzDimensions.GridMedium).weight(1f),
                                 )
                             }
@@ -345,6 +329,13 @@ fun ContactsScreen(
         }
         }
         GlassBar(title = stringResource(R.string.contacts_title), hazeState = hazeState, onBack = onBack, modifier = Modifier.align(Alignment.TopCenter))
+        GlassSnackbarHost(
+            hostState = snackbar,
+            hazeState = hazeState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = HertzDimensions.BarContentTop),
+        )
         }
     }
 

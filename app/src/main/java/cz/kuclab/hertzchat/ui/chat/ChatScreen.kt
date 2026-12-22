@@ -290,9 +290,7 @@ fun ChatScreen(
     }
 
 
-    Scaffold(
-        snackbarHost = { GlassSnackbarHost(snackbar) },
-    ) { padding ->
+    Scaffold { padding ->
         val threadMedia = remember(state.messages) {
             state.messages.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
         }
@@ -437,6 +435,15 @@ fun ChatScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { composerHeightPx = it.height },
                 scrollDownVisible = showScrollDown && !searchOpen && pending.isEmpty(),
                 onScrollDown = { scope.launch { listState.scrollToItem(0) } },
+            )
+            // Transient results sit below the top bar, never over the composer.
+            // The host is a plain overlay: outside the glass pill touches pass through.
+            GlassSnackbarHost(
+                hostState = snackbar,
+                hazeState = hazeState,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = HertzDimensions.BarContentTop),
             )
         }
     }

@@ -82,8 +82,6 @@ private const val IDLE_RETRY_INTERVAL_MS = 60_000L
 private const val HEARTBEAT_MS = 180_000L
 /** A send that doesn't leave the device within this long is treated as a dead connection and re-dialled, instead of blocking behind TCP retransmits. */
 private const val SEND_TIMEOUT_MS = 12_000L
-/** A stale cached socket for an interactive payload gets a shorter chance before redial; media chunks keep the full timeout. */
-private const val CACHED_SEND_TIMEOUT_MS = 4_000L
 /** A SENT text unacked past this age gets its payload re-sent to solicit a fresh receipt (idempotent - the receiver just re-acks). */
 private const val ACK_RESOLICIT_MS = 30_000L
 /** Media is much more expensive to repeat, so an lost media ack backs off further before a full re-stream. */
@@ -945,32 +943,22 @@ class P2pChatService @Inject constructor(
         )
         val envelope = cipherFor(contactId).encrypt(json.encodeToString(stamped).encodeToByteArray())
         val frameType = if (envelope.isPreKeyMessage) FRAME_PREKEY else FRAME_MESSAGE
-        sendFrameTo(
-            contactId,
-            contact.i2pDestination,
-            frame(frameType, envelope.ciphertext),
-            cachedTimeoutMs = CACHED_SEND_TIMEOUT_MS,
-        )
+        sendFrameTo(contactId, contact.i2pDestination, frame(frameType, envelope.ciphertext))
     }.getOrDefault(false)
 
-    private suspend fun sendFrameTo(
-        contactId: String,
-        i2pDestination: String,
-        bytes: ByteArray,
-        cachedTimeoutMs: Long = SEND_TIMEOUT_MS,
-    ): Boolean {
+    private suspend fun sendFrameTo(contactId: String, i2pDestination: String, bytes: ByteArray): Boolean {
         // A TCP stream is full-duplex. Reusing an inbound stream for replies avoids a
         // dial-back/HELLO loop while the separate maps still prevent simultaneous dials
         // from evicting each other.
         connectionForSend(contactId)?.let { cached ->
-            if (cached.sendWithTimeout(bytes, cachedTimeoutMs)) return true
+            if (cached.sendWithTimeout(bytes, SEND_TIMEOUT_MS)) return true
             evictConnection(contactId, cached)
         }
         // One dial per contact at a time; whoever waited rechecks both caches first,
         // since the winner may already have connected or received an inbound stream.
         return dialMutexFor(contactId).withLock {
             connectionForSend(contactId)?.let { winner ->
-                if (winner.sendWithTimeout(bytes, cachedTimeoutMs)) return@withLock true
+                if (winner.sendWithTimeout(bytes, SEND_TIMEOUT_MS)) return@withLock true
                 evictConnection(contactId, winner)
             }
             runCatching {

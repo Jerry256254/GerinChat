@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,15 +26,40 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+
+/**
+ * Download results raised while the fullscreen media viewer owns a separate
+ * window. The activity host is covered by that window, so the viewer mirrors
+ * these messages into its own bounded glass host. No replay: a stale result
+ * must never appear when a later viewer opens.
+ */
+internal object MediaViewerNoticeBus {
+    private val _notices = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val notices: SharedFlow<String> = _notices
+
+    fun post(message: String) {
+        _notices.tryEmit(message)
+    }
+}
 
 /** Snackbar in the same glass material as every other floating surface. */
 @Composable
 fun GlassSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    internalBlur: Boolean = false,
 ) {
     val currentData = hostState.currentSnackbarData
     val lastData = remember { mutableStateOf<SnackbarData?>(null) }
@@ -49,38 +76,46 @@ fun GlassSnackbarHost(
     ) {
         if (data != null) {
             val actionLabel = data.visuals.actionLabel
-            GlassSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = HertzDimensions.BarHorizontalPadding,
-                        vertical = HertzDimensions.BarVerticalPadding,
-                    ),
-                shape = HertzShapes.InputSheet,
-                fill = HertzGlass.fillRaised(),
-                shadowElevation = HertzDimensions.FloatingElevation,
-            ) {
-                Row(
+            // A separate dialog/WebView window cannot use the activity HazeState.
+            // Keying the surface gives its bounded PixelCopy blur a fresh capture
+            // for each notice instead of reusing the previous message's frame.
+            key(data.visuals.message) {
+                GlassSurface(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(
-                            start = HertzDimensions.CardPadding,
-                            top = HertzDimensions.GridMedium,
-                            bottom = HertzDimensions.GridMedium,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = data.visuals.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HertzGlass.contentOnGlass(),
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!actionLabel.isNullOrBlank()) {
-                        GlassTextButton(
-                            text = actionLabel,
-                            onClick = { data.performAction() },
+                            horizontal = HertzDimensions.BarHorizontalPadding,
+                            vertical = HertzDimensions.GridMedium,
                         )
+                        .widthIn(max = HertzDimensions.DialogMaxWidth),
+                    shape = HertzShapes.InputSheet,
+                    fill = HertzGlass.fillRaised(),
+                    shadowElevation = HertzDimensions.FloatingElevation,
+                    hazeState = hazeState,
+                    internalBlur = internalBlur,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = HertzDimensions.DialogMaxWidth)
+                            .padding(
+                                horizontal = HertzDimensions.CardPadding,
+                                vertical = HertzDimensions.GridMedium,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HertzGlass.contentOnGlass(),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (!actionLabel.isNullOrBlank()) {
+                            GlassTextButton(
+                                text = actionLabel,
+                                onClick = { data.performAction() },
+                            )
+                        }
                     }
                 }
             }

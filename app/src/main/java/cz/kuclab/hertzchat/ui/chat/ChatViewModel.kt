@@ -24,6 +24,7 @@ import cz.kuclab.hertzchat.network.p2p.I2pState
 import cz.kuclab.hertzchat.p2p.ActiveChatTracker
 import cz.kuclab.hertzchat.p2p.MessageNotifier
 import cz.kuclab.hertzchat.ui.chatlist.isGerinContactId
+import cz.kuclab.hertzchat.ui.common.MediaViewerNoticeBus
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -386,12 +387,22 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val file = message.mediaPath?.let { File(it) }
             if (file == null || !file.exists()) {
-                _userNotice.emit(context.getString(R.string.media_file_unavailable))
+                val notice = context.getString(R.string.media_file_unavailable)
+                MediaViewerNoticeBus.post(notice)
+                _userNotice.emit(notice)
                 return@launch
             }
             mediaStorage.saveToPublic(file, message.mediaMimeType, message.mediaFileName ?: file.name)
-                .onSuccess { location -> _userNotice.emit(context.getString(R.string.media_saved_to, location)) }
-                .onFailure { _userNotice.emit(context.getString(R.string.media_save_failed)) }
+                .onSuccess { location ->
+                    val notice = context.getString(R.string.media_saved_to, location)
+                    MediaViewerNoticeBus.post(notice)
+                    _userNotice.emit(notice)
+                }
+                .onFailure {
+                    val notice = context.getString(R.string.media_save_failed)
+                    MediaViewerNoticeBus.post(notice)
+                    _userNotice.emit(notice)
+                }
         }
     }
 

@@ -291,9 +291,7 @@ fun GroupChatScreen(
     val avatarsById = remember(membersUi) { membersUi.associate { it.contactId to it.avatarPath } }
 
 
-    Scaffold(
-        snackbarHost = { GlassSnackbarHost(snackbar) },
-    ) { padding ->
+    Scaffold { padding ->
         val threadMedia = remember(messages) {
             messages.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
         }
@@ -485,6 +483,13 @@ fun GroupChatScreen(
                     onScrollDown = { scope.launch { listState.scrollToItem(0) } },
                 )
             }
+            GlassSnackbarHost(
+                hostState = snackbar,
+                hazeState = hazeState,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = HertzDimensions.BarContentTop),
+            )
         }
     }
 

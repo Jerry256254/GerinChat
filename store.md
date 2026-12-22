@@ -2,8 +2,8 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.9"
-version_code: 62
+version_name: "0.46.10"
+version_code: 63
 last_updated: 2026-12-22
 license: MIT
 category: Communication
@@ -44,6 +44,12 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.10"
+    date: 2026-12-22
+    notes:
+      - "Restores the uniform 12-second send timeout on reused and fresh sockets, removing the 4-second interactive cached-socket redial regression from 0.46.7."
+      - "Moves transient notices into compact glass pills below the top bar, away from the composer, with bounded Haze or internal blur."
+      - "Mirrors media download results into the fullscreen viewer and applies the same glass treatment to Gerin, contact-request info, and the compact I2P status card."
   - version: "0.46.9"
     date: 2026-12-22
     notes:
@@ -371,7 +377,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.9** (versionCode **62**)
+- Version: **0.46.10** (versionCode **63**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

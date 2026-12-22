@@ -121,7 +121,7 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
     }
     BackHandler(onBack = navigateBack)
 
-    Scaffold(snackbarHost = { GlassSnackbarHost(snackbar) }) { padding ->
+    Scaffold { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
             Box(
                 modifier = Modifier
@@ -204,6 +204,17 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .onSizeChanged { chromeHeightPx = it.height },
+            )
+            // WebView is an external surface, so Haze must never wrap it. This
+            // host uses only its own bounded activity snapshot blur instead.
+            GlassSnackbarHost(
+                hostState = snackbar,
+                internalBlur = true,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        top = with(density) { chromeHeightPx.toDp() } + HertzDimensions.GridMedium,
+                    ),
             )
         }
     }

@@ -227,6 +227,7 @@ fun ChatListScreen(
                             label = bootstrapLabel,
                             error = i2pError,
                             onRetry = viewModel::retryI2p,
+                            hazeState = hazeState,
                         )
                     }
                 }
@@ -360,10 +361,17 @@ private fun I2pConnectBanner(
     label: String?,
     error: String?,
     onRetry: () -> Unit,
+    hazeState: HazeState,
 ) {
-    AppCard(containerColor = HertzGlass.fillRaised()) {
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = HertzShapes.Card,
+        fill = HertzGlass.fillRaised(),
+        hazeState = hazeState,
+        shadowElevation = HertzDimensions.NoElevation,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
+            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridLarge),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (error != null) {
@@ -382,11 +390,16 @@ private fun I2pConnectBanner(
                         else -> stringResource(R.string.i2p_connecting_title, percent)
                     },
                     fontWeight = FontWeight.SemiBold,
+                    color = HertzGlass.contentOnGlass(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     error ?: label ?: stringResource(R.string.i2p_connecting_subtitle),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (error != null) MaterialTheme.colorScheme.error else HertzGlass.contentOnGlass().copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (error != null) {
@@ -397,8 +410,8 @@ private fun I2pConnectBanner(
             HertzLinearProgressIndicator(
                 progress = (percent.coerceIn(0, 100)) / 100f,
                 modifier = Modifier
-                    .padding(horizontal = HertzDimensions.CardPadding)
-                    .padding(bottom = HertzDimensions.GridLarge),
+                    .padding(horizontal = HertzDimensions.GridLarge)
+                    .padding(bottom = HertzDimensions.GridMedium),
             )
         }
     }

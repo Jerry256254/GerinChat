@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.9**, versionCode **62**.
+Current release metadata: versionName **0.46.10**, versionCode **63**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,19 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.10 highlights
+
+- Restores the uniform 12-second send timeout on reused, mutex-winner and fresh
+  sockets. Interactive payloads no longer redial after the shorter 4-second
+  cached-socket timeout introduced in 0.46.7.
+- Transient results now use compact glass pills below the top bar instead of
+  bottom snackbars over the composer. In-layout screens use bounded Haze blur;
+  Gerin WebView and the separate fullscreen media window use bounded internal
+  blur without blurring or dimming their surroundings.
+- Media download results are mirrored into the fullscreen viewer, contact
+  request info uses the same glass host, and the persistent I2P status card is
+  compacted into the shared glass material.
 
 ## Version 0.46.9 highlights
 
