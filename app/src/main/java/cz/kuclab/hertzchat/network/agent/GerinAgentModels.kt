@@ -12,6 +12,7 @@ object GerinAgentContract {
     const val REVOKE_PATH = "/app/api/oauth/revoke"
     const val CHANNEL_BASE_PATH = "/app/api/agent/channel/v1"
     val SCOPES = linkedSetOf("gerin.agent.read", "gerin.agent.write", "gerin.agent.notify")
+    const val VAULT_SCOPE = "gerin.agent.vault"
 
     // Preliminary values are only a local safety net. Bootstrap limits replace them.
     const val DEFAULT_MAX_FILE_BYTES = 20L * 1024L * 1024L

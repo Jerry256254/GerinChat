@@ -35,13 +35,19 @@ object GerinOAuth {
      * semantically. `pairing_intent` is the current client assumption and is
      * covered by a contract test; it must be confirmed before production E2E.
      */
-    fun authorizationUrl(pairingIntentId: String, verifier: String, state: String): String {
+    fun authorizationUrl(
+        pairingIntentId: String,
+        verifier: String,
+        state: String,
+        scopes: Set<String> = GerinAgentContract.SCOPES,
+    ): String {
         require(pairingIntentId.isNotBlank() && state.isNotBlank())
+        require(scopes.isNotEmpty() && scopes.all { it.isNotBlank() })
         val query = linkedMapOf(
             "response_type" to "code",
             "client_id" to GerinAgentContract.CLIENT_ID,
             "redirect_uri" to GerinAgentContract.REDIRECT_URI,
-            "scope" to GerinAgentContract.SCOPES.joinToString(" "),
+            "scope" to scopes.joinToString(" "),
             "code_challenge" to codeChallenge(verifier),
             "code_challenge_method" to "S256",
             "state" to state,
@@ -54,6 +60,14 @@ object GerinOAuth {
 
     fun accessTokenExpiring(expiresAtEpochMs: Long, nowEpochMs: Long, skewMs: Long = 30_000L): Boolean =
         nowEpochMs + skewMs >= expiresAtEpochMs
+
+    /** Vault scope is present exactly when this pairing received explicit Vault consent. */
+    fun vaultScopeConsistent(vaultRequested: Boolean, grantedScopes: Set<String>): Boolean =
+        if (vaultRequested) {
+            GerinAgentContract.VAULT_SCOPE in grantedScopes
+        } else {
+            GerinAgentContract.VAULT_SCOPE !in grantedScopes
+        }
 
     fun constantTimeEquals(first: String, second: String): Boolean =
         MessageDigest.isEqual(first.toByteArray(StandardCharsets.UTF_8), second.toByteArray(StandardCharsets.UTF_8))

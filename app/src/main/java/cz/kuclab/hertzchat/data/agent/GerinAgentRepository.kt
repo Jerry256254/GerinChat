@@ -215,7 +215,7 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
-    suspend fun beginPairing(): String? = withContext(Dispatchers.IO) {
+    suspend fun beginPairing(vaultRequested: Boolean = false): String? = withContext(Dispatchers.IO) {
         _state.update { it.copy(status = GerinAgentStatus.PAIRING, busy = true, errorCode = null) }
         try {
             val verifier = GerinOAuth.newCodeVerifier()
@@ -228,9 +228,15 @@ class GerinAgentRepository @Inject constructor(
                     state = state,
                     pairingIntentId = intent.pairingIntentId,
                     createdAtEpochMs = System.currentTimeMillis(),
+                    vaultRequested = vaultRequested,
                 ),
             )
-            val url = GerinOAuth.authorizationUrl(intent.pairingIntentId, verifier, state)
+            val requestedScopes = if (vaultRequested) {
+                GerinAgentContract.SCOPES + GerinAgentContract.VAULT_SCOPE
+            } else {
+                GerinAgentContract.SCOPES
+            }
+            val url = GerinOAuth.authorizationUrl(intent.pairingIntentId, verifier, state, requestedScopes)
             _authorizationUrl.value = url
             _state.update { it.copy(busy = false, deviceName = deviceName) }
             url
@@ -326,6 +332,9 @@ class GerinAgentRepository @Inject constructor(
             val grantedScopes = token.scopes.ifEmpty { bootstrap.scopes }
             if ("gerin.agent.read" !in grantedScopes || "gerin.agent.write" !in grantedScopes) {
                 throw AgentContractException("Required agent scopes were not granted")
+            }
+            if (!GerinOAuth.vaultScopeConsistent(pending.vaultRequested, grantedScopes)) {
+                throw AgentContractException("Vault scope consent mismatch")
             }
             val session = AgentSession(
                 accessToken = token.accessToken,

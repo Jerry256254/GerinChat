@@ -20,6 +20,7 @@ private const val KEY_PENDING_VERIFIER = "pending_verifier"
 private const val KEY_PENDING_STATE = "pending_state"
 private const val KEY_PENDING_INTENT = "pending_pairing_intent"
 private const val KEY_PENDING_CREATED = "pending_created_at_ms"
+private const val KEY_PENDING_VAULT = "pending_vault_requested"
 private const val KEY_ACTIVE_JOBS_LINK = "active_jobs_link_id"
 private const val KEY_ACTIVE_JOBS_JSON = "active_jobs_json"
 
@@ -28,6 +29,7 @@ data class PendingAgentPairing(
     val state: String,
     val pairingIntentId: String,
     val createdAtEpochMs: Long,
+    val vaultRequested: Boolean = false,
 )
 
 /**
@@ -112,6 +114,7 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             .putString(KEY_PENDING_STATE, pairing.state)
             .putString(KEY_PENDING_INTENT, pairing.pairingIntentId)
             .putLong(KEY_PENDING_CREATED, pairing.createdAtEpochMs)
+            .putBoolean(KEY_PENDING_VAULT, pairing.vaultRequested)
             .commit()
         check(written) { "Could not persist Gerin pairing state" }
     }
@@ -125,7 +128,13 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
         if (verifier.isNullOrBlank() || state.isNullOrBlank() || intent.isNullOrBlank()) {
             throw IllegalStateException("Incomplete Gerin pairing state")
         }
-        return PendingAgentPairing(verifier, state, intent, prefs.getLong(KEY_PENDING_CREATED, 0L))
+        return PendingAgentPairing(
+            verifier = verifier,
+            state = state,
+            pairingIntentId = intent,
+            createdAtEpochMs = prefs.getLong(KEY_PENDING_CREATED, 0L),
+            vaultRequested = prefs.getBoolean(KEY_PENDING_VAULT, false),
+        )
     }
 
     /** Opaque per-job metadata only; this avoids a Room migration and survives reconnects. */
@@ -173,6 +182,7 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             .remove(KEY_PENDING_STATE)
             .remove(KEY_PENDING_INTENT)
             .remove(KEY_PENDING_CREATED)
+            .remove(KEY_PENDING_VAULT)
             .commit()
     }
 }

@@ -48,6 +48,20 @@ class GerinOAuthTest {
     }
 
     @Test
+    fun `vault scope requires explicit request and matching consent`() {
+        val requested = GerinAgentContract.SCOPES + GerinAgentContract.VAULT_SCOPE
+        val url = GerinOAuth.authorizationUrl("pairing-id", GerinOAuth.newCodeVerifier(), "state-id", requested)
+        val scope = url.substringAfter('?').split('&').first { it.startsWith("scope=") }
+            .substringAfter('=')
+            .let { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }
+        assertEquals(requested, scope.split(' ').toSet())
+        assertTrue(GerinOAuth.vaultScopeConsistent(true, requested))
+        assertFalse(GerinOAuth.vaultScopeConsistent(false, requested))
+        assertFalse(GerinOAuth.vaultScopeConsistent(true, GerinAgentContract.SCOPES))
+        assertTrue(GerinOAuth.vaultScopeConsistent(false, GerinAgentContract.SCOPES))
+    }
+
+    @Test
     fun `exact HTTPS App Link callback succeeds`() {
         val result = GerinOAuth.parseCallback(
             "https",
