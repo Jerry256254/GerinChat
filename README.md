@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.7**, versionCode **60**.
+Current release metadata: versionName **0.46.8**, versionCode **61**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 
@@ -120,6 +120,18 @@ QR migration.
   mutual friendship between members who do not yet know each other.
 - **@mentions** — mention people in groups, with name suggestions and a
   highlighted notification when you are mentioned.
+
+## Version 0.46.8 highlights
+
+- Active and blocked contacts share one searchable Contacts list and one stable
+  key space. Blocked rows stay visible with a gray strikethrough nickname and
+  an explicit Unblock action; group creation still uses active contacts only.
+- Settings has one consistent section rhythm, no repeated header/row icons,
+  full-width media/update actions, a blocked-users entry, and a confirmed,
+  disabled-at-zero Clear downloaded media action.
+- The photo editor uses the shared bounded internal glass blur and neutral
+  controls. The file viewer lets text scroll beneath its glass bar and adds a
+  frosted PDF page-control island without applying Haze to external surfaces.
 
 ## Version 0.46.7 highlights
 

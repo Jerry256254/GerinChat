@@ -26,6 +26,7 @@
     <string name="settings_push_title">Réveil des messages</string>
     <string name="settings_push_subtitle">Réveil automatique et sans configuration via ntfy (par défaut : https://ntfy.sh). Seuls des pings de réveil vides sont envoyés, sans contenu des messages ; le fournisseur peut voir l’adresse IP, l’horodatage des requêtes et les métadonnées du sujet aléatoire. Aucun dialogue de configuration du serveur n’est proposé ; le code continue de respecter les URL personnalisées existantes.</string>
     <string name="common_save">Enregistrer</string>
+    <string name="common_undo">Annuler</string>
     <string name="settings_section_privacy">Confidentialité et réseau</string>
     <string name="settings_discoverable_title">Être joignable</string>
     <string name="settings_discoverable_subtitle">La désactivation arrête complètement le réseau I2P et le service en arrière-plan - personne ne peut te trouver, mais l\'appli ne consomme pas de batterie supplémentaire.</string>
@@ -41,6 +42,7 @@
     <string name="settings_media_quality_balanced">Équilibrée</string>
     <string name="settings_media_storage_label">Médias stockés sur l\'appareil : %1$.1f Mo</string>
     <string name="settings_media_clear">Effacer les médias téléchargés</string>
+    <string name="settings_media_clear_confirm">Les photos, vidéos, messages vocaux et fichiers téléchargés seront définitivement supprimés de l\'appareil. Les messages et les contacts seront conservés.</string>
     <string name="settings_section_blocked">Utilisateurs bloqués</string>
     <string name="settings_unblock">Débloquer</string>
     <string name="settings_section_updates">Mises à jour</string>

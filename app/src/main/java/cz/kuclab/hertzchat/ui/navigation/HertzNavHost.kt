@@ -142,6 +142,7 @@ fun HertzNavHost(
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenGerin = { navController.navigate(Routes.ASSISTANT_CHAT) },
+                onOpenContacts = { navController.navigate(Routes.CONTACTS) },
             )
         }
         composable(Routes.ASSISTANT_CHAT) {

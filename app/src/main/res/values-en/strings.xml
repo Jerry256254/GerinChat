@@ -26,6 +26,7 @@
     <string name="settings_push_title">Message wake-up</string>
     <string name="settings_push_subtitle">Automatic, zero-config wake-up via ntfy (default https://ntfy.sh). Only empty wake-up pings are sent, with no message content; the provider may see IP address, request timing and random-topic metadata. No server setup dialog is offered; existing custom URLs remain honored in code.</string>
     <string name="common_save">Save</string>
+    <string name="common_undo">Undo</string>
     <string name="settings_section_privacy">Privacy &amp; network</string>
     <string name="settings_discoverable_title">Be reachable</string>
     <string name="settings_discoverable_subtitle">Turning this off fully stops the I2P network and the background service - nobody can find or message you, but the app uses no extra battery.</string>
@@ -41,6 +42,7 @@
     <string name="settings_media_quality_balanced">Balanced</string>
     <string name="settings_media_storage_label">Media stored on device: %1$.1f MB</string>
     <string name="settings_media_clear">Clear downloaded media</string>
+    <string name="settings_media_clear_confirm">Downloaded photos, videos, voice messages and files will be permanently deleted from this device. Messages and contacts will be kept.</string>
     <string name="settings_section_blocked">Blocked users</string>
     <string name="settings_unblock">Unblock</string>
     <string name="settings_section_updates">Updates</string>

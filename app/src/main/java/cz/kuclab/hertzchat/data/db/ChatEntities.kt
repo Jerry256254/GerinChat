@@ -98,6 +98,10 @@ interface ContactDao {
     @Query("SELECT * FROM contacts WHERE blocked = 1 ORDER BY addedAt DESC")
     fun observeBlocked(): Flow<List<ContactEntity>>
 
+    /** One contact-list source of truth: active and blocked rows share one ordered flow and one LazyColumn key space. */
+    @Query("SELECT * FROM contacts ORDER BY pinned DESC, pinOrder ASC, addedAt DESC")
+    fun observeAllContacts(): Flow<List<ContactEntity>>
+
     @Query("SELECT * FROM contacts WHERE contactId = :id")
     suspend fun find(id: String): ContactEntity?
 

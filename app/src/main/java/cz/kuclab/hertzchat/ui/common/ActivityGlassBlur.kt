@@ -119,7 +119,7 @@ fun Modifier.activityGlassBlur(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     LaunchedEffect(activity, rootView) {
-        if (activity != null && rootView !== activity.window.decorView) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activity != null && rootView !== activity.window.decorView) {
             captureActivity(activity, mainHandler) { captured ->
                 if (captureActive.value) {
                     snapshotState.value = captured
@@ -132,7 +132,7 @@ fun Modifier.activityGlassBlur(
     DisposableEffect(activity, rootView, snapshotState) {
         onDispose {
             captureActive.value = false
-            snapshotState.value?.bitmap?.recycle()
+            runCatching { snapshotState.value?.bitmap?.recycle() }
             snapshotState.value = null
         }
     }
@@ -165,9 +165,9 @@ fun Modifier.activityGlassBlur(
         }
         .drawBehind {
             val current = snapshotState.value
-            if (current == null) {
-                // Readable first frame and API 26-30 fallback, still bounded to
-                // this element rather than the surrounding window.
+            if (platformBlur == null || current == null) {
+                // API 26-30 and the first frame get a readable translucent
+                // fallback, never a sharp frozen screenshot presented as blur.
                 drawRect(color = Color(GerinPalette.Background).copy(alpha = 0.35f))
             } else {
                 val offset = IntOffset(

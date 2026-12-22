@@ -59,6 +59,7 @@ import androidx.compose.ui.window.DialogProperties
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.media.ImageEditor
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
+import cz.kuclab.hertzchat.ui.common.ClearDialogWindowEffects
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassSlider
@@ -321,23 +322,30 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
     }
 
     Dialog(onDismissRequest = { cancelEditor() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
+        ClearDialogWindowEffects()
+        GlassSurface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(HertzScrim.copy(alpha = 0.82f))
                 .padding(HertzDimensions.ScreenPadding),
+            shape = HertzShapes.Dialog,
+            fill = HertzGlass.dialogFill(),
+            shadowElevation = HertzDimensions.FloatingElevation,
+            internalBlur = true,
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             // The app's floating glass bar, not a plain icon row - same chrome
-            // as every viewer, over the black editing surface.
+            // and neutral material as every viewer, above the blurred dialog.
             ExternalChromeBar(
                 title = stringResource(R.string.editor_title),
                 onBack = { cancelEditor() },
                 backContentDescription = stringResource(R.string.common_cancel),
+                onScrim = false,
                 actions = {
                     if (exporting) {
                         GlassSurface(
                             shape = HertzShapes.Pill,
-                            fill = HertzScrim.copy(alpha = 0.62f),
+                            fill = HertzGlass.fillPinned(),
+                            shadowElevation = HertzDimensions.NoElevation,
                             modifier = Modifier.size(HertzDimensions.TouchTarget),
                         ) {
                             AtomSpinner(
@@ -349,7 +357,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                     } else {
                         GlassCircleButton(
                             icon = HertzIcons.Check,
-                            contentDescription = stringResource(R.string.common_add),
+                            contentDescription = stringResource(R.string.common_save),
                             onClick = { startExport() },
                             accent = true,
                             enabled = confirmEnabled,
@@ -430,7 +438,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 },
                                 enabled = !exporting && !rotationInFlight,
                                 shape = HertzShapes.Pill,
-                                fill = if (selected) HertzGlass.fillRaised() else HertzScrim.copy(alpha = 0.55f),
+                                fill = if (selected) HertzGlass.fillRaised() else HertzGlass.fill(),
                                 shadowElevation = HertzDimensions.NoElevation,
                                 modifier = Modifier.defaultMinSize(
                                     minWidth = HertzDimensions.TouchTarget,
@@ -463,7 +471,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 rotationDegrees -= 90f
                             },
                             enabled = !exporting,
-                            onScrim = true,
+                            onScrim = false,
                         )
                         GlassCircleButton(
                             icon = Icons.AutoMirrored.Filled.RotateRight,
@@ -473,7 +481,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 rotationDegrees += 90f
                             },
                             enabled = !exporting,
-                            onScrim = true,
+                            onScrim = false,
                         )
                     }
                 } else {
@@ -534,7 +542,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                         )
                         GlassCircleButton(
                             icon = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = stringResource(R.string.common_back),
+                            contentDescription = stringResource(R.string.common_undo),
                             onClick = {
                                 if (strokes.isNotEmpty() && !exporting) {
                                     strokes = strokes.dropLast(1)
@@ -557,7 +565,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 }
                             },
                             enabled = strokes.isNotEmpty() && !exporting,
-                            onScrim = true,
+                            onScrim = false,
                         )
                     }
                 }
@@ -598,6 +606,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                     )
                 }
             }
+            }
         }
     }
 }
@@ -615,7 +624,7 @@ private fun ToolButton(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = HertzDimensions.ToolButtonHeight),
         shape = HertzShapes.Pill,
-        fill = if (selected) HertzGlass.fillRaised() else HertzScrim.copy(alpha = 0.55f),
+        fill = if (selected) HertzGlass.fillRaised() else HertzGlass.fill(),
         shadowElevation = HertzDimensions.NoElevation,
     ) {
         Column(

@@ -26,6 +26,7 @@
     <string name="settings_push_title">Пробудження повідомлень</string>
     <string name="settings_push_subtitle">Автоматичне пробудження без налаштування через ntfy (типово: https://ntfy.sh). Надсилаються лише порожні сигнали пробудження без вмісту повідомлень; провайдер може бачити IP-адресу, час запитів і метадані випадкової теми. Діалог налаштування сервера не пропонується; наявні власні URL й надалі враховуються в коді.</string>
     <string name="common_save">Зберегти</string>
+    <string name="common_undo">Скасувати</string>
     <string name="settings_section_privacy">Конфіденційність і мережа</string>
     <string name="settings_discoverable_title">Бути доступним</string>
     <string name="settings_discoverable_subtitle">Вимкнення повністю зупиняє мережу I2P і фонову службу - ніхто не зможе тебе знайти, але застосунок не витрачає зайвий заряд батареї.</string>
@@ -41,6 +42,7 @@
     <string name="settings_media_quality_balanced">Збалансована</string>
     <string name="settings_media_storage_label">Медіа збережено на пристрої: %1$.1f МБ</string>
     <string name="settings_media_clear">Очистити завантажені медіа</string>
+    <string name="settings_media_clear_confirm">Завантажені фото, відео, голосові повідомлення та файли буде назавжди видалено з цього пристрою. Повідомлення й контакти збережуться.</string>
     <string name="settings_section_blocked">Заблоковані користувачі</string>
     <string name="settings_unblock">Розблокувати</string>
     <string name="settings_section_updates">Оновлення</string>

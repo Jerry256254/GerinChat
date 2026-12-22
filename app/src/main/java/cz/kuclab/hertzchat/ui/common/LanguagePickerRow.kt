@@ -46,7 +46,12 @@ private fun Context.findActivity(): Activity? = when (this) {
  * every screen re-reads its resources in the new language right away.
  */
 @Composable
-fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> Unit) {
+fun LanguagePickerRow(
+    label: String,
+    currentCode: String,
+    onChange: (String) -> Unit,
+    showIcon: Boolean = true,
+) {
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val currentLabel = SUPPORTED_LANGUAGES.firstOrNull { it.code == currentCode }?.displayName() ?: currentCode
@@ -57,16 +62,17 @@ fun LanguagePickerRow(label: String, currentCode: String, onChange: (String) -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.Language,
-                contentDescription = null,
-                tint = HertzGlass.contentOnGlass().copy(alpha = 0.72f),
-                modifier = Modifier.padding(end = HertzDimensions.GridLarge),
-            )
-            Text(label, modifier = Modifier.weight(1f))
+            if (showIcon) {
+                Icon(
+                    Icons.Filled.Language,
+                    contentDescription = null,
+                    tint = HertzGlass.contentOnGlass().copy(alpha = 0.72f),
+                    modifier = Modifier.padding(end = HertzDimensions.GridLarge),
+                )
+            }
+            Text(label, modifier = Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Box(
-            modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterEnd,
         ) {
             GlassTextButton(

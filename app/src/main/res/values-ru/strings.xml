@@ -26,6 +26,7 @@
     <string name="settings_push_title">Пробуждение сообщений</string>
     <string name="settings_push_subtitle">Автоматическое пробуждение без настройки через ntfy (по умолчанию: https://ntfy.sh). Отправляются только пустые сигналы пробуждения без содержимого сообщений; провайдер может видеть IP-адрес, время запросов и метаданные случайной темы. Диалог настройки сервера не предлагается; существующие пользовательские URL по-прежнему учитываются в коде.</string>
     <string name="common_save">Сохранить</string>
+    <string name="common_undo">Отменить</string>
     <string name="settings_section_privacy">Конфиденциальность и сеть</string>
     <string name="settings_discoverable_title">Быть доступным</string>
     <string name="settings_discoverable_subtitle">Отключение полностью останавливает сеть I2P и фоновую службу - никто не сможет тебя найти, но приложение не расходует лишний заряд батареи.</string>
@@ -41,6 +42,7 @@
     <string name="settings_media_quality_balanced">Сбалансированное</string>
     <string name="settings_media_storage_label">Медиа на устройстве: %1$.1f МБ</string>
     <string name="settings_media_clear">Очистить загруженные медиа</string>
+    <string name="settings_media_clear_confirm">Загруженные фото, видео, голосовые сообщения и файлы будут безвозвратно удалены с этого устройства. Сообщения и контакты сохранятся.</string>
     <string name="settings_section_blocked">Заблокированные пользователи</string>
     <string name="settings_unblock">Разблокировать</string>
     <string name="settings_section_updates">Обновления</string>

@@ -26,6 +26,7 @@
     <string name="settings_push_title">Nachrichten-Weckruf</string>
     <string name="settings_push_subtitle">Automatischer, konfigurationsfreier Wake-up über ntfy (Standard: https://ntfy.sh). Es werden nur leere Wake-up-Pings ohne Nachrichteninhalt gesendet; der Anbieter kann IP-Adresse, Anfragezeitpunkt und Metadaten des zufälligen Themas sehen. Es gibt keinen Dialog zur Server-Konfiguration; vorhandene benutzerdefinierte URLs werden im Code weiterhin berücksichtigt.</string>
     <string name="common_save">Speichern</string>
+    <string name="common_undo">Rückgängig</string>
     <string name="settings_section_privacy">Datenschutz &amp; Netzwerk</string>
     <string name="settings_discoverable_title">Erreichbar sein</string>
     <string name="settings_discoverable_subtitle">Wird dies deaktiviert, stoppt das I2P-Netzwerk und der Hintergrunddienst vollständig - niemand findet dich, aber die App verbraucht keinen zusätzlichen Akku.</string>
@@ -41,6 +42,7 @@
     <string name="settings_media_quality_balanced">Ausgewogen</string>
     <string name="settings_media_storage_label">Auf dem Gerät gespeicherte Medien: %1$.1f MB</string>
     <string name="settings_media_clear">Heruntergeladene Medien löschen</string>
+    <string name="settings_media_clear_confirm">Heruntergeladene Fotos, Videos, Sprachnachrichten und Dateien werden dauerhaft von diesem Gerät gelöscht. Nachrichten und Kontakte bleiben erhalten.</string>
     <string name="settings_section_blocked">Blockierte Nutzer</string>
     <string name="settings_unblock">Entsperren</string>
     <string name="settings_section_updates">Updates</string>

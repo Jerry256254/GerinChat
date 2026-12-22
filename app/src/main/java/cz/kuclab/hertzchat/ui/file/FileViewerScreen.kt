@@ -12,11 +12,13 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,14 +56,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
+import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
+import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
+import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import java.io.File
@@ -138,40 +143,44 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
         snackbarHost = { GlassSnackbarHost(snackbar) },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
-            Box(modifier = Modifier.fillMaxSize().padding(top = HertzDimensions.BarContentTop)) {
-            when {
-                message == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
-                }
-                probe == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
-                }
-                file == null -> UnsupportedContent(
-                    name = name,
-                    reason = stringResource(R.string.file_missing),
-                    onOpenExternal = null,
-                    onDownload = null,
-                )
-                isPreviewableText(mime, name) -> TextPreview(file = file)
-                isPdf(mime, name) -> PdfPreview(file = file)
-                else -> UnsupportedContent(
-                    name = name,
-                    reason = stringResource(R.string.file_unsupported_reason),
-                    onOpenExternal = {
-                        runCatching {
-                            val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, mime ?: "*/*")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(intent, name))
+            if (file != null && isPdf(mime, name)) {
+                // PDF owns one haze source; its page controls and the top bar are
+                // siblings above that source, never descendants of the blurred area.
+                PdfPreview(file = file, hazeState = hazeState)
+            } else {
+                Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
+                    GlassAmbientBackground()
+                    when {
+                        message == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
                         }
-                    },
-                    onDownload = viewModel::download,
-                )
-            }
-            }
+                        probe == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
+                        }
+                        file == null -> UnsupportedContent(
+                            name = name,
+                            reason = stringResource(R.string.file_missing),
+                            onOpenExternal = null,
+                            onDownload = null,
+                        )
+                        isPreviewableText(mime, name) -> TextPreview(file = file)
+                        else -> UnsupportedContent(
+                            name = name,
+                            reason = stringResource(R.string.file_unsupported_reason),
+                            onOpenExternal = {
+                                runCatching {
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, mime ?: "*/*")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, name))
+                                }
+                            },
+                            onDownload = viewModel::download,
+                        )
+                    }
+                }
             }
             GlassBar(
                 title = name,
@@ -221,33 +230,43 @@ private fun TextPreview(file: File) {
             AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
         }
     } else {
-        // Pinch scales the text; panning is deliberately left alone so the
-        // vertical scroll underneath keeps working.
+        // Pinch scales the text; the lazy content padding keeps the first frame
+        // below the bar while subsequent scrolling really passes underneath it.
         var textScale by remember(file) { mutableFloatStateOf(1f) }
-        Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = HertzDimensions.GridXLarge,
+                end = HertzDimensions.GridXLarge,
+                top = HertzDimensions.BarContentTop,
+                bottom = HertzDimensions.GridXLarge,
+            ),
+        ) {
             if (truncated) {
+                item {
+                    Text(
+                        stringResource(R.string.file_preview_truncated, MAX_TEXT_PREVIEW_BYTES / 1024),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+                    )
+                }
+            }
+            item {
                 Text(
-                    stringResource(R.string.file_preview_truncated, MAX_TEXT_PREVIEW_BYTES / 1024),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(HertzDimensions.GridXLarge),
+                    content,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer(scaleX = textScale, scaleY = textScale)
+                        .pointerInput(file) {
+                            detectTransformGestures { _, _, zoom, _ ->
+                                textScale = (textScale * zoom).coerceIn(1f, 4f)
+                            }
+                        },
                 )
             }
-            Text(
-                content,
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .graphicsLayer(scaleX = textScale, scaleY = textScale)
-                    .pointerInput(file) {
-                        detectTransformGestures { _, _, zoom, _ ->
-                            textScale = (textScale * zoom).coerceIn(1f, 4f)
-                        }
-                    }
-                    .padding(HertzDimensions.GridXLarge),
-            )
         }
     }
 }
@@ -287,7 +306,7 @@ private fun openPdf(file: File): OpenPdf? = runCatching {
 }.getOrNull()
 
 @Composable
-private fun PdfPreview(file: File) {
+private fun PdfPreview(file: File, hazeState: HazeState) {
     val context = LocalContext.current
     var pageCount by remember(file) { mutableIntStateOf(0) }
     var pageIndex by remember(file) { mutableIntStateOf(0) }
@@ -358,9 +377,11 @@ private fun PdfPreview(file: File) {
     val pdfZoomSpec = HertzMotion.containerSpec<Float>()
     val pdfZoomScope = rememberCoroutineScope()
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            when {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
+            GlassAmbientBackground()
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                when {
                 failed -> Text(stringResource(R.string.file_pdf_open_failed), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 bitmap == null -> AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
                 else -> Image(
@@ -409,27 +430,44 @@ private fun PdfPreview(file: File) {
                             }
                         },
                 )
+                }
             }
         }
         if (pageCount > 1) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridMedium),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+            GlassSurface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = HertzDimensions.ScreenPadding, vertical = HertzDimensions.GridMedium),
+                shape = HertzShapes.Pill,
+                hazeState = hazeState,
+                shadowElevation = HertzDimensions.FloatingElevation,
             ) {
-                GlassCircleButton(
-                    icon = HertzIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.file_pdf_previous_page),
-                    onClick = { pageIndex = (pageIndex - 1 + pageCount) % pageCount },
-                    enabled = bitmap != null,
-                )
-                Text("${pageIndex + 1} / $pageCount", style = MaterialTheme.typography.labelLarge)
-                GlassCircleButton(
-                    icon = HertzIcons.ChevronRight,
-                    contentDescription = stringResource(R.string.file_pdf_next_page),
-                    onClick = { pageIndex = (pageIndex + 1) % pageCount },
-                    enabled = bitmap != null,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HertzDimensions.GridMedium, vertical = HertzDimensions.Grid),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassCircleButton(
+                        icon = HertzIcons.ChevronLeft,
+                        contentDescription = stringResource(R.string.file_pdf_previous_page),
+                        onClick = { pageIndex = (pageIndex - 1 + pageCount) % pageCount },
+                        enabled = bitmap != null,
+                    )
+                    Text(
+                        "${pageIndex + 1} / $pageCount",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium),
+                    )
+                    GlassCircleButton(
+                        icon = HertzIcons.ChevronRight,
+                        contentDescription = stringResource(R.string.file_pdf_next_page),
+                        onClick = { pageIndex = (pageIndex + 1) % pageCount },
+                        enabled = bitmap != null,
+                    )
+                }
             }
         }
     }
@@ -438,18 +476,25 @@ private fun PdfPreview(file: File) {
 @Composable
 private fun UnsupportedContent(name: String, reason: String, onOpenExternal: (() -> Unit)?, onDownload: (() -> Unit)?) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(HertzDimensions.DialogPadding),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = HertzDimensions.DialogPadding,
+                end = HertzDimensions.DialogPadding,
+                bottom = HertzDimensions.DialogPadding,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        // The icon/name/reason block scrolls when a long locale string would
-        // otherwise push the actions off screen; the actions stay visible.
+        // The icon/name/reason block scrolls under the glass bar when a long
+        // locale string needs it; actions stay visible at the bottom.
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(top = HertzDimensions.BarContentTop),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.InsertDriveFile,

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.db.ContactDao
+import cz.kuclab.hertzchat.data.db.ContactEntity
 import cz.kuclab.hertzchat.data.repository.FriendRequestSendStatus
 import cz.kuclab.hertzchat.data.repository.P2pChatService
 import cz.kuclab.hertzchat.network.p2p.HertzId
@@ -41,14 +42,16 @@ class ContactsViewModel @Inject constructor(
         .map { list -> list.filterNot { it.contactId == identityKeyManager.contactId() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Active and blocked contacts stay in one searchable list; [ContactEntity.blocked] drives the row treatment. */
+    val contactRows = contactDao.observeAllContacts()
+        .map { list -> list.filterNot { it.contactId == identityKeyManager.contactId() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun createGroup(name: String, memberContactIds: List<String>) {
         // Empty members are fine - that's a solo group (just me), members can be added later.
         if (name.isBlank()) return
         p2pChatService.createGroup(name.trim(), memberContactIds)
     }
-
-    val blockedContacts = contactDao.observeBlocked()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun unblock(contactId: String) = viewModelScope.launch { contactDao.setBlocked(contactId, false) }
 

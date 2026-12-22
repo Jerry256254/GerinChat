@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -90,6 +92,8 @@ import dev.chrisbanes.haze.haze
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
+internal fun contactRowKey(contactId: String) = "contact:$contactId"
+
 @Composable
 fun ContactsScreen(
     onBack: () -> Unit,
@@ -102,15 +106,15 @@ fun ContactsScreen(
     val addInfo by viewModel.addInfo.collectAsState()
     val addSending by viewModel.addSending.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
-    val blocked by viewModel.blockedContacts.collectAsState()
+    val contactRows by viewModel.contactRows.collectAsState()
 
     var pastedId by remember { mutableStateOf("") }
     var scannerOpen by remember { mutableStateOf(false) }
     var createGroupOpen by remember { mutableStateOf(false) }
     var contactSearch by remember { mutableStateOf("") }
-    val visibleContacts = remember(contacts, contactSearch) {
-        if (contactSearch.isBlank()) contacts
-        else contacts.filter { it.nickname.contains(contactSearch, ignoreCase = true) }
+    val visibleContacts = remember(contactRows, contactSearch) {
+        if (contactSearch.isBlank()) contactRows
+        else contactRows.filter { it.nickname.contains(contactSearch, ignoreCase = true) }
     }
     // The permanent Gerin assistant contact is a UI-only row: it is deliberately
     // NOT part of ContactsViewModel.contacts, so CreateGroupDialog can never pick
@@ -230,7 +234,7 @@ fun ContactsScreen(
                         if (visibleContacts.isEmpty()) {
                             Text(
                                 stringResource(
-                                    if (contacts.isEmpty()) R.string.contacts_empty else R.string.contacts_no_results,
+                                    if (contactRows.isEmpty()) R.string.contacts_empty else R.string.contacts_no_results,
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -277,10 +281,11 @@ fun ContactsScreen(
                 }
             }
 
-            // One lazy item per contact (stable key) instead of a forEach inside a
-            // single list item - long lists no longer compose all rows at once.
-            items(visibleContacts, key = { it.contactId }) { contact ->
-                AppCard(onClick = { onOpenChat(contact.contactId) }) {
+            // One ordered flow and one key space keep active and blocked rows from
+            // ever duplicating or disappearing during a block/unblock emission.
+            items(visibleContacts, key = { contactRowKey(it.contactId) }) { contact ->
+                val openChat: (() -> Unit)? = if (contact.blocked) null else ({ onOpenChat(contact.contactId) })
+                AppCard(onClick = openChat) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -291,15 +296,25 @@ fun ContactsScreen(
                             nickname = contact.nickname,
                             avatarPath = contact.avatarPath,
                             size = HertzDimensions.AvatarSize,
+                            modifier = Modifier.alpha(if (contact.blocked) 0.45f else 1f),
                         )
                         Text(
                             contact.nickname,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (contact.blocked) FontWeight.Normal else FontWeight.SemiBold,
+                            color = if (contact.blocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                            textDecoration = if (contact.blocked) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = HertzDimensions.GridLarge).weight(1f),
                         )
+                        if (contact.blocked) {
+                            GlassTextButton(
+                                text = stringResource(R.string.common_unblock),
+                                onClick = { viewModel.unblock(contact.contactId) },
+                                modifier = Modifier.padding(start = HertzDimensions.GridMedium),
+                            )
+                        }
                     }
                 }
             }
@@ -320,38 +335,6 @@ fun ContactsScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                     )
-                }
-            }
-
-            if (blocked.isNotEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.contacts_blocked_title),
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = HertzDimensions.Grid, top = HertzDimensions.GridMedium),
-                    )
-                }
-                items(blocked, key = { it.contactId }) { contact ->
-                    AppCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = HertzDimensions.GridXXLarge, end = HertzDimensions.GridMedium, top = HertzDimensions.Grid, bottom = HertzDimensions.Grid),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                contact.nickname,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(end = HertzDimensions.GridMedium),
-                            )
-                            GlassTextButton(
-                                text = stringResource(R.string.settings_unblock),
-                                onClick = { viewModel.unblock(contact.contactId) },
-                            )
-                        }
-                    }
                 }
             }
 

@@ -26,6 +26,7 @@
     <string name="settings_push_title">Activación de mensajes</string>
     <string name="settings_push_subtitle">Activación automática y sin configuración mediante ntfy (predeterminado: https://ntfy.sh). Solo se envían pings de activación vacíos, sin contenido de mensajes; el proveedor puede ver la dirección IP, el momento de las solicitudes y los metadatos del tema aleatorio. No se ofrece un diálogo de configuración del servidor; el código sigue respetando las URL personalizadas existentes.</string>
     <string name="common_save">Guardar</string>
+    <string name="common_undo">Deshacer</string>
     <string name="settings_section_privacy">Privacidad y red</string>
     <string name="settings_discoverable_title">Estar disponible</string>
     <string name="settings_discoverable_subtitle">Al desactivarlo se detiene por completo la red I2P y el servicio en segundo plano - nadie puede encontrarte, pero la app no consume batería extra.</string>
@@ -41,6 +42,7 @@
     <string name="settings_media_quality_balanced">Equilibrada</string>
     <string name="settings_media_storage_label">Multimedia almacenada en el dispositivo: %1$.1f MB</string>
     <string name="settings_media_clear">Borrar multimedia descargada</string>
+    <string name="settings_media_clear_confirm">Las fotos, los videos, los mensajes de voz y los archivos descargados se eliminarán permanentemente de este dispositivo. Los mensajes y los contactos se conservarán.</string>
     <string name="settings_section_blocked">Usuarios bloqueados</string>
     <string name="settings_unblock">Desbloquear</string>
     <string name="settings_section_updates">Actualizaciones</string>

@@ -35,7 +35,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** Keep the activity behind a dialog sharp and at its original brightness. */
 @Composable
-private fun ClearDialogWindowEffects() {
+internal fun ClearDialogWindowEffects() {
     val view = LocalView.current
     DisposableEffect(view) {
         val provider = (view as? DialogWindowProvider) ?: (view.parent as? DialogWindowProvider)

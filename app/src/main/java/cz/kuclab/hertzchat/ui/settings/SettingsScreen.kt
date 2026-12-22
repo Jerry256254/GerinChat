@@ -7,8 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,17 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -46,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.BuildConfig
 import cz.kuclab.hertzchat.R
@@ -60,6 +56,7 @@ import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.LanguagePickerRow
 import cz.kuclab.hertzchat.ui.common.glassClickable
@@ -75,12 +72,14 @@ import dev.chrisbanes.haze.haze
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenGerin: () -> Unit = {},
+    onOpenContacts: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsState()
     val mediaBytes by viewModel.mediaBytes.collectAsState()
     val updateCheckState by viewModel.updateCheckState.collectAsState()
     val context = LocalContext.current
+    var confirmClearMedia by remember { mutableStateOf(false) }
 
     val hazeState = remember { HazeState() }
     Scaffold { padding ->
@@ -89,19 +88,19 @@ fun SettingsScreen(
         GlassAmbientBackground()
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = HertzDimensions.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
             contentPadding = PaddingValues(
                 top = HertzDimensions.BarContentTop,
                 bottom = HertzDimensions.SectionSpace,
             ),
         ) {
-            item { SectionTitle(Icons.Filled.DarkMode, stringResource(R.string.settings_section_appearance)) }
+            item { SectionTitle(Icons.Filled.Language, stringResource(R.string.settings_section_language), top = HertzDimensions.NoSpace) }
             item {
                 SettingsCard {
                     LanguagePickerRow(
                         label = stringResource(R.string.settings_language_label),
                         currentCode = settings.languageCode,
                         onChange = viewModel::setLanguageCode,
+                        showIcon = false,
                     )
                 }
             }
@@ -110,7 +109,7 @@ fun SettingsScreen(
             item {
                 SettingsCard {
                     SettingsSwitchRow(
-                        icon = Icons.Filled.Notifications,
+                        icon = null,
                         title = stringResource(R.string.settings_notifications_title),
                         subtitle = stringResource(R.string.settings_notifications_subtitle),
                         checked = settings.notificationsEnabled,
@@ -118,7 +117,7 @@ fun SettingsScreen(
                     )
                     GlassDivider()
                     SettingsSwitchRow(
-                        icon = Icons.Filled.CloudQueue,
+                        icon = null,
                         title = stringResource(R.string.settings_push_title),
                         subtitle = stringResource(R.string.settings_push_subtitle),
                         checked = settings.pushWakeEnabled,
@@ -127,11 +126,11 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionTitle(Icons.Filled.Wifi, stringResource(R.string.settings_section_privacy)) }
+            item { SectionTitle(Icons.Filled.Lock, stringResource(R.string.settings_section_privacy)) }
             item {
                 SettingsCard {
                     SettingsSwitchRow(
-                        icon = Icons.Filled.Wifi,
+                        icon = null,
                         title = stringResource(R.string.settings_discoverable_title),
                         subtitle = stringResource(R.string.settings_discoverable_subtitle),
                         checked = settings.discoverable,
@@ -139,11 +138,18 @@ fun SettingsScreen(
                     )
                     GlassDivider()
                     SettingsSwitchRow(
-                        icon = Icons.Filled.PersonAdd,
+                        icon = null,
                         title = stringResource(R.string.settings_auto_accept_title),
                         subtitle = stringResource(R.string.settings_auto_accept_subtitle),
                         checked = settings.autoAcceptFriendRequests,
                         onCheckedChange = viewModel::setAutoAcceptFriendRequests,
+                    )
+                    GlassDivider()
+                    SettingsTapRow(
+                        icon = null,
+                        title = stringResource(R.string.settings_section_blocked),
+                        subtitle = null,
+                        onClick = onOpenContacts,
                     )
                 }
             }
@@ -152,7 +158,7 @@ fun SettingsScreen(
             item {
                 SettingsCard {
                     SettingsTapRow(
-                        icon = Icons.Filled.SmartToy,
+                        icon = null,
                         title = stringResource(R.string.settings_assistant_open),
                         subtitle = stringResource(R.string.settings_assistant_about),
                         onClick = onOpenGerin,
@@ -165,7 +171,7 @@ fun SettingsScreen(
                 SettingsCard {
                     MediaQualityRow(current = settings.mediaQuality, onChange = viewModel::setMediaQuality)
                     GlassDivider(modifier = Modifier.padding(vertical = HertzDimensions.GridMedium))
-                    StorageRow(bytes = mediaBytes, onClear = viewModel::clearMediaCache)
+                    StorageRow(bytes = mediaBytes, onClear = { confirmClearMedia = true })
                 }
             }
 
@@ -192,23 +198,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
                     ) {
-                        Row(
+                        Text(
+                            "Gerin Chat ${BuildConfig.VERSION_NAME}",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.Info,
-                                contentDescription = null,
-                                modifier = Modifier.padding(end = HertzDimensions.GridMedium),
-                            )
-                            Text(
-                                "Gerin Chat ${BuildConfig.VERSION_NAME}",
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        )
                         Text(
                             stringResource(R.string.settings_about_description),
                             style = MaterialTheme.typography.labelSmall,
@@ -232,6 +228,29 @@ fun SettingsScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
         }
+    }
+    if (confirmClearMedia) {
+        HertzAlertDialog(
+            onDismissRequest = { confirmClearMedia = false },
+            title = { Text(stringResource(R.string.settings_media_clear)) },
+            text = { Text(stringResource(R.string.settings_media_clear_confirm)) },
+            dismissButton = {
+                GlassTextButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { confirmClearMedia = false },
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = stringResource(R.string.settings_media_clear),
+                    onClick = {
+                        confirmClearMedia = false
+                        viewModel.clearMediaCache()
+                    },
+                    destructive = true,
+                )
+            },
+        )
     }
 }
 
@@ -283,10 +302,14 @@ private fun SettingsCard(content: @Composable androidx.compose.foundation.layout
 }
 
 @Composable
-private fun SectionTitle(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+private fun SectionTitle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    top: Dp = HertzDimensions.SectionSpace,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = HertzDimensions.SectionSpace, bottom = HertzDimensions.GridMedium, start = HertzDimensions.Grid),
+        modifier = Modifier.padding(top = top, bottom = HertzDimensions.GridMedium, start = HertzDimensions.Grid),
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
         Text(
@@ -344,12 +367,6 @@ private fun MediaQualityRow(current: String, onChange: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Filled.Image,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(HertzDimensions.IconSize),
-        )
         Text(
             stringResource(R.string.settings_media_quality_label),
             style = MaterialTheme.typography.bodyMedium,
@@ -370,7 +387,6 @@ private fun MediaQualityRow(current: String, onChange: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpdateCheckRow(
     currentVersion: String,
@@ -385,12 +401,6 @@ private fun UpdateCheckRow(
         horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Filled.SystemUpdate,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(HertzDimensions.IconSize),
-        )
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.settings_installed_version))
             Text(
@@ -451,28 +461,29 @@ private fun UpdateCheckRow(
                     modifier = Modifier.weight(1f),
                 )
             }
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = HertzDimensions.GridMedium),
-                maxItemsInEachRow = 2,
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
             ) {
                 val apkUrl = state.apkUrl
                 if (apkUrl != null) {
                     GlassTextButton(
                         text = stringResource(R.string.settings_open_release),
                         onClick = { onOpenRelease(state.url) },
+                        modifier = Modifier.weight(1f),
                     )
                     GlassPillButton(
                         text = stringResource(R.string.settings_download_install),
                         onClick = { onDownload(apkUrl, state.version) },
+                        modifier = Modifier.weight(1f),
                     )
                 } else {
                     GlassPillButton(
                         text = stringResource(R.string.settings_open_release),
                         onClick = { onOpenRelease(state.url) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -505,22 +516,22 @@ private fun UpdateCheckRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = HertzDimensions.GridMedium),
-                maxItemsInEachRow = 2,
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
             ) {
                 GlassPillButton(
                     text = stringResource(R.string.settings_download_install),
                     onClick = { onDownload(state.apkUrl, state.version) },
                     filled = false,
+                    modifier = Modifier.weight(1f),
                 )
                 GlassPillButton(
                     text = stringResource(R.string.settings_open_install_settings),
                     onClick = onOpenInstallSettings,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -542,28 +553,22 @@ private fun StorageRow(bytes: Long, onClear: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.Storage,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(HertzDimensions.IconSize),
-            )
             Text(
                 stringResource(R.string.settings_media_storage_label, mb),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         GlassPillButton(
             text = stringResource(R.string.settings_media_clear),
             onClick = onClear,
+            enabled = bytes > 0L,
             filled = false,
             icon = HertzIcons.Delete,
             modifier = Modifier
-                .align(Alignment.End)
+                .fillMaxWidth()
                 .padding(top = HertzDimensions.GridMedium),
         )
     }

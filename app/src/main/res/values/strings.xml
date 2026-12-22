@@ -28,6 +28,7 @@
     <string name="settings_push_title">Probouzení zpráv</string>
     <string name="settings_push_subtitle">Automatické probouzení bez konfigurace přes ntfy (výchozí https://ntfy.sh). Posílají se pouze prázdné signály bez obsahu zpráv; poskytovatel může vidět IP adresu, časování a metadata náhodného tématu. Dialog pro nastavení serveru se nenabízí; existující vlastní URL zůstávají v kódu respektovány.</string>
     <string name="common_save">Uložit</string>
+    <string name="common_undo">Vrátit zpět</string>
     <string name="settings_section_privacy">Soukromí a síť</string>
     <string name="settings_discoverable_title">Být dosažitelný</string>
     <string name="settings_discoverable_subtitle">Vypnutím se úplně zastaví síť I2P i služba na pozadí - nikdo tě nenajde ani ti nemůže poslat zprávu, ale appka nespotřebovává baterii navíc.</string>
@@ -43,6 +44,7 @@
     <string name="settings_media_quality_balanced">Vyvážená</string>
     <string name="settings_media_storage_label">Média uložená na zařízení: %1$.1f MB</string>
     <string name="settings_media_clear">Vymazat stažená média</string>
+    <string name="settings_media_clear_confirm">Stažené fotky, videa, hlasové zprávy a soubory se trvale odstraní z tohoto zařízení. Zprávy a kontakty zůstanou zachované.</string>
     <string name="settings_section_blocked">Blokovaní uživatelé</string>
     <string name="settings_unblock">Odblokovat</string>
     <string name="settings_section_updates">Aktualizace</string>

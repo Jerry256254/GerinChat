@@ -2,8 +2,8 @@
 schema_version: 1
 app_name: Gerin Chat
 package_id: cz.kuclab.gerinchat
-version_name: "0.46.7"
-version_code: 60
+version_name: "0.46.8"
+version_code: 61
 last_updated: 2026-12-22
 license: MIT
 category: Communication
@@ -44,6 +44,14 @@ download_url: https://github.com/Jerry256254/GerinChat/releases/latest
 logo: store/logo.png
 screenshots: []
 changelog:
+  - version: "0.46.8"
+    date: 2026-12-22
+    notes:
+      - "Keeps blocked contacts visible in the shared Contacts list with gray strikethrough styling and an explicit Unblock action."
+      - "Uses one stable contact key space and keeps blocked contacts out of group creation."
+      - "Tightens Settings spacing, removes duplicate header/row icons, adds blocked-users navigation, and makes media/update actions full width."
+      - "Adds confirmed Clear downloaded media with a disabled empty state and localized confirmation text."
+      - "Brings shared glass blur to the photo editor and file viewer, including scrolling text and frosted PDF page controls."
   - version: "0.46.7"
     date: 2026-12-22
     notes:
@@ -356,7 +364,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.7** (versionCode **60**)
+- Version: **0.46.8** (versionCode **61**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 
