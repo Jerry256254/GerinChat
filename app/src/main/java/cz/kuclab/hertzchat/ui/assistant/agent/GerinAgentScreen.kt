@@ -10,6 +10,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -113,6 +116,7 @@ fun GerinAgentScreen(
     oauthCallback: Uri? = null,
     onOAuthCallbackHandled: () -> Unit = {},
     viewModel: GerinAgentViewModel = hiltViewModel(),
+    featureViewModel: GerinFeaturesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -122,6 +126,7 @@ fun GerinAgentScreen(
     val draft by viewModel.draft.collectAsState()
     val pending by viewModel.pending.collectAsState()
     val authorizationUrl by viewModel.authorizationUrl.collectAsState()
+    val activeFeature by featureViewModel.activeFeature.collectAsState()
     val rows = remember(messages) { gerinAgentMessageRows(messages) }
     val currentProgress = state.progress
     val showTyping = state.hasLink && state.networkOnline &&
@@ -159,7 +164,23 @@ fun GerinAgentScreen(
         viewModel.stageAttachments(uris)
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler {
+        when {
+            activeFeature != null -> featureViewModel.close()
+            profileOpen -> {
+                profileOpen = false
+                featureViewModel.close()
+            }
+            else -> onBack()
+        }
+    }
+    LaunchedEffect(state.hasLink, state.status) {
+        if (!state.hasLink || state.status == GerinAgentStatus.REVOKED ||
+            state.status == GerinAgentStatus.PAIRING
+        ) {
+            featureViewModel.clearPrivateFeatureState()
+        }
+    }
     LaunchedEffect(oauthCallback) {
         if (oauthCallback != null) {
             viewModel.handleCallback(oauthCallback)
@@ -425,15 +446,31 @@ fun GerinAgentScreen(
     }
 
     if (profileOpen) {
-        HertzModalBottomSheet(onDismissRequest = { profileOpen = false }) {
-            GerinProfileContent(
-                state = state,
-                mascotState = mascotState,
-                onLogout = {
-                    profileOpen = false
-                    confirmRevoke = true
-                },
-            )
+        HertzModalBottomSheet(
+            onDismissRequest = {
+                profileOpen = false
+                featureViewModel.close()
+            },
+        ) {
+            val feature = activeFeature
+            if (feature == null) {
+                GerinProfileContent(
+                    state = state,
+                    mascotState = mascotState,
+                    onOpenFeature = featureViewModel::open,
+                    onLogout = {
+                        profileOpen = false
+                        featureViewModel.close()
+                        confirmRevoke = true
+                    },
+                )
+            } else {
+                GerinFeatureContent(
+                    feature = feature,
+                    viewModel = featureViewModel,
+                    onBack = featureViewModel::close,
+                )
+            }
         }
     }
 }
@@ -763,11 +800,14 @@ private fun AgentMessageRow(
 private fun GerinProfileContent(
     state: GerinAgentState,
     mascotState: GerinMascotState,
+    onOpenFeature: (GerinFeature) -> Unit,
     onLogout: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .fillMaxHeight(0.86f)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = HertzDimensions.GridXXLarge)
             .padding(bottom = HertzDimensions.SectionSpace),
     ) {
@@ -808,23 +848,36 @@ private fun GerinProfileContent(
                 title = stringResource(R.string.gerin_agent_soul),
                 startColor = GerinPalette.SoulTileStart,
                 endColor = GerinPalette.SoulTileEnd,
+                onClick = { onOpenFeature(GerinFeature.SOUL) },
             )
             GerinProfileTile(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.gerin_agent_memory),
                 startColor = GerinPalette.MemoryTileStart,
                 endColor = GerinPalette.MemoryTileEnd,
+                onClick = { onOpenFeature(GerinFeature.MEMORY) },
             )
         }
-        AppCard(modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridXLarge)) {
-            Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-                GerinProfileSoonRow(stringResource(R.string.gerin_agent_spaces))
-                GerinProfileSoonRow(
-                    stringResource(R.string.gerin_agent_password_manager),
-                    modifier = Modifier.padding(top = HertzDimensions.GridLarge),
-                )
-            }
-        }
+        GerinProfileActionCard(
+            title = stringResource(R.string.gerin_agent_spaces),
+            onClick = { onOpenFeature(GerinFeature.SPACES) },
+            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridXLarge),
+        )
+        GerinProfileActionCard(
+            title = stringResource(R.string.gerin_files_title),
+            onClick = { onOpenFeature(GerinFeature.FILES) },
+            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+        )
+        GerinProfileActionCard(
+            title = stringResource(R.string.gerin_gallery_title),
+            onClick = { onOpenFeature(GerinFeature.GALLERY) },
+            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+        )
+        GerinProfileActionCard(
+            title = stringResource(R.string.gerin_agent_password_manager),
+            onClick = { onOpenFeature(GerinFeature.VAULT) },
+            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+        )
         GlassPillButton(
             text = stringResource(R.string.gerin_agent_logout),
             onClick = onLogout,
@@ -841,6 +894,7 @@ private fun GerinProfileTile(
     title: String,
     startColor: Long,
     endColor: Long,
+    onClick: () -> Unit,
 ) {
     val tileColor = Color(GerinPalette.OnProfileTile)
     GlassSurface(
@@ -848,6 +902,7 @@ private fun GerinProfileTile(
         shape = HertzShapes.Card,
         fill = Color.Transparent,
         shadowElevation = HertzDimensions.NoElevation,
+        onClick = onClick,
     ) {
         Box(
             Modifier.matchParentSize().background(
@@ -873,18 +928,22 @@ private fun GerinProfileTile(
                 modifier = Modifier.padding(top = HertzDimensions.Grid),
             )
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(
                     HertzIcons.Heart,
                     contentDescription = null,
                     tint = tileColor,
                     modifier = Modifier.size(HertzDimensions.ProfileTileIconSize),
                 )
-                Text(
-                    stringResource(R.string.gerin_agent_soon),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tileColor,
-                    modifier = Modifier.padding(start = HertzDimensions.GridMedium),
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    HertzIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = tileColor,
+                    modifier = Modifier.size(HertzDimensions.ProfileTileIconSize),
                 )
             }
         }
@@ -892,21 +951,32 @@ private fun GerinProfileTile(
 }
 
 @Composable
-private fun GerinProfileSoonRow(title: String, modifier: Modifier = Modifier) {
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            stringResource(R.string.gerin_agent_soon),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = HertzDimensions.GridMedium),
-        )
+private fun GerinProfileActionCard(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AppCard(modifier = modifier, onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                HertzIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = HertzDimensions.GridMedium)
+                    .size(HertzDimensions.IconSize),
+            )
+        }
     }
 }
 

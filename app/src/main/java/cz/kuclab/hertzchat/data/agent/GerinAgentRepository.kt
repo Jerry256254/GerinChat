@@ -110,7 +110,7 @@ data class GerinAgentState(
 
 data class GerinAgentNotice(val code: String)
 
-private class NotPairedException : Exception()
+internal class NotPairedException : Exception()
 
 /**
  * Owns the native cloud-agent session. P2P service/settings are intentionally

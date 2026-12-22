@@ -67,10 +67,6 @@ class GerinAgentViewModel @Inject constructor(
         viewModelScope.launch { repository.beginPairing() }
     }
 
-    fun beginVaultPairing() {
-        viewModelScope.launch { repository.beginPairing(vaultRequested = true) }
-    }
-
     fun authorizationLaunched() = repository.authorizationLaunched()
 
     fun cancelPairing() = repository.cancelPairing()
