@@ -243,4 +243,47 @@ object HertzIcons {
             }
         }.build()
     }
+
+    /** Composer tool glyphs, drawn on the same 24 dp / 2 dp grid. */
+    val Photos: ImageVector by lazy {
+        strokeIcon(
+            "HertzPhotos",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+            "M3 16l5-5 4 4 3-3 6 6",
+            "M16 8h.01",
+        )
+    }
+    val Files: ImageVector by lazy {
+        strokeIcon("HertzFiles", "M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z")
+    }
+    val Spaces: ImageVector by lazy {
+        strokeIcon(
+            "HertzSpaces",
+            "M6 4H5a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1z",
+            "M18 4h-1a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1z",
+            "M6 13H5a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1z",
+            "M18 13h-1a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1z",
+        )
+    }
+    val MiniApps: ImageVector by lazy {
+        strokeIcon(
+            "HertzMiniApps",
+            "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z",
+            "M3 9h18M8 4v5M15 13h3M15 17h3",
+        )
+    }
+    val Office: ImageVector by lazy {
+        strokeIcon(
+            "HertzOffice",
+            "M6 3h8l4 4v14H6zM14 3v5h5M9 12h6M9 16h6",
+        )
+    }
+    val Video: ImageVector by lazy {
+        strokeIcon(
+            "HertzVideo",
+            "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z",
+            "M10 9l5 3-5 3zM8 4v3M16 4v3",
+        )
+    }
+    val Plus: ImageVector by lazy { strokeIcon("HertzPlus", "M12 5v14M5 12h14") }
 }

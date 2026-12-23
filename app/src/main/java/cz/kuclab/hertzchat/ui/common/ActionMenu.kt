@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -226,7 +229,11 @@ fun GlassMenu(
     }
 }
 
-/** The one menu row in the whole app: plain text in a modern list, no icons. */
+/**
+ * The one menu row in the whole app. Existing menus stay plain text; a host
+ * that explicitly needs a richer picker can supply a decorative icon and a
+ * secondary line without creating a second menu implementation.
+ */
 @Composable
 fun GlassMenuItem(
     text: String,
@@ -234,6 +241,8 @@ fun GlassMenuItem(
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
+    secondaryText: String? = null,
 ) {
     val contentColor = HertzGlass.contentOnGlass()
     val color = when {
@@ -256,14 +265,45 @@ fun GlassMenuItem(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = color,
-            modifier = Modifier.weight(1f),
-        )
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier
+                    .padding(end = HertzDimensions.GridLarge)
+                    .size(HertzDimensions.IconSizeMedium),
+            )
+        }
+        if (icon == null && secondaryText == null) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = color,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = color,
+                )
+                if (secondaryText != null) {
+                    Text(
+                        text = secondaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = color.copy(alpha = 0.68f),
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gerin_tools_title">Werkzeuge</string>
     <string name="gerin_tools_count">%1$d von %2$d</string>
@@ -13,4 +12,27 @@
     <string name="gerin_tools_added">Hinzugefügt</string>
     <string name="gerin_tools_remove">Werkzeug entfernen</string>
     <string name="gerin_tools_selected">Ausgewählte Werkzeuge</string>
+    <string name="gerin_tools_photos">Fotos</string>
+    <string name="gerin_tools_photos_desc">Bilder anhängen</string>
+    <string name="gerin_tools_files">Dateien</string>
+    <string name="gerin_tools_files_desc">Beliebige Datei anhängen</string>
+    <string name="gerin_tools_spaces">Spaces</string>
+    <string name="gerin_tools_spaces_desc">Verwende einen deiner Spaces</string>
+    <string name="gerin_tools_miniapps">Mini-Apps</string>
+    <string name="gerin_tools_miniapps_desc">Verwende eine Mini-App</string>
+    <string name="gerin_tools_office_desc">Word, Excel oder PowerPoint</string>
+    <string name="gerin_tools_video_desc">Motion-Graphics-Video erstellen</string>
+    <string name="gerin_tools_choose_space">Wähle einen Space</string>
+    <string name="gerin_tools_choose_miniapp">Wähle eine Mini-App</string>
+    <string name="gerin_tools_create_space">Neuen Space erstellen</string>
+    <string name="gerin_tools_create_space_desc">Lass Gerin einen erstellen</string>
+    <string name="gerin_tools_create_miniapp">Neue Mini-App erstellen</string>
+    <string name="gerin_tools_loading">Laden…</string>
+    <string name="gerin_tools_no_spaces">Noch keine Spaces.</string>
+    <string name="gerin_tools_spaces_error">Spaces konnten nicht geladen werden.</string>
+    <string name="gerin_tools_miniapps_unavailable">Vorhandene Mini-Apps erscheinen hier, sobald die native API verfügbar ist.</string>
+    <string name="gerin_tools_word_desc">Word-Dokument</string>
+    <string name="gerin_tools_excel_desc">Excel-Tabelle</string>
+    <string name="gerin_tools_powerpoint_desc">PowerPoint-Präsentation</string>
+    <string name="gerin_tools_unavailable">Kann nicht im Chat verwendet werden</string>
 </resources>

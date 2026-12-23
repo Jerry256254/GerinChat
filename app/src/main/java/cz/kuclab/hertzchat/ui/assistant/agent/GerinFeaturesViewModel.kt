@@ -144,6 +144,12 @@ class GerinFeaturesViewModel @Inject constructor(
         viewModelScope.launch { spacesRepository.load() }
     }
 
+    /** Explicit picker refresh: bypass the cache so a retry can recover an error. */
+    fun reloadSpaces() {
+        if (spacesRepository.busy.value) return
+        viewModelScope.launch { spacesRepository.load() }
+    }
+
     fun open(feature: GerinFeature) {
         val generation = ++lifecycleGeneration
         val current = _activeFeature.value

@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gerin_tools_title">Інструменти</string>
     <string name="gerin_tools_count">%1$d з %2$d</string>
@@ -13,4 +12,27 @@
     <string name="gerin_tools_added">Додано</string>
     <string name="gerin_tools_remove">Видалити інструмент</string>
     <string name="gerin_tools_selected">Вибрані інструменти</string>
+    <string name="gerin_tools_photos">Фото</string>
+    <string name="gerin_tools_photos_desc">Прикріпити зображення</string>
+    <string name="gerin_tools_files">Файли</string>
+    <string name="gerin_tools_files_desc">Прикріпити будь-який файл</string>
+    <string name="gerin_tools_spaces">Простори</string>
+    <string name="gerin_tools_spaces_desc">Використати ваш простір</string>
+    <string name="gerin_tools_miniapps">Міні-застосунки</string>
+    <string name="gerin_tools_miniapps_desc">Використати міні-застосунок</string>
+    <string name="gerin_tools_office_desc">Word, Excel або PowerPoint</string>
+    <string name="gerin_tools_video_desc">Створити motion-графіку</string>
+    <string name="gerin_tools_choose_space">Виберіть простір</string>
+    <string name="gerin_tools_choose_miniapp">Виберіть міні-застосунок</string>
+    <string name="gerin_tools_create_space">Створити новий простір</string>
+    <string name="gerin_tools_create_space_desc">Нехай Gerin створить його</string>
+    <string name="gerin_tools_create_miniapp">Створити новий міні-застосунок</string>
+    <string name="gerin_tools_loading">Завантаження…</string>
+    <string name="gerin_tools_no_spaces">Ще немає просторів.</string>
+    <string name="gerin_tools_spaces_error">Не вдалося завантажити простори.</string>
+    <string name="gerin_tools_miniapps_unavailable">Існуючі міні-застосунки з’являться тут, коли буде доступний нативний API.</string>
+    <string name="gerin_tools_word_desc">Документ Word</string>
+    <string name="gerin_tools_excel_desc">Таблиця Excel</string>
+    <string name="gerin_tools_powerpoint_desc">Презентація PowerPoint</string>
+    <string name="gerin_tools_unavailable">Не можна використовувати в чаті</string>
 </resources>

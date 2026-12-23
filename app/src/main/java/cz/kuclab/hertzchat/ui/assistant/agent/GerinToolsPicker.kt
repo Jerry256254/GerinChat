@@ -1,6 +1,5 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,104 +8,268 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.features.AgentSpace
 import cz.kuclab.hertzchat.network.agent.isValidAgentTool
+import cz.kuclab.hertzchat.ui.common.GlassMenuItem
 import cz.kuclab.hertzchat.ui.common.GlassSurface
+import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
-/**
- * Reusable dark-glass picker for structured composer tools (space, office,
- * video, miniapp). Pure UI: selection state lives in the ViewModel and every
- * candidate is validated by [isValidAgentTool] with the 8-tool cap, so the
- * picker can never build a payload the channel would reject. office/video
- * tools never carry an id; space/miniapp take an optional id.
- */
+/** Web-like attachment/tool menu pages. Photos and Files remain attachments. */
+enum class GerinToolMenuPage { ROOT, SPACES, MINIAPPS, OFFICE }
+
+/** Popup Back/outside dismissal returns from a subpage before closing ROOT. */
+internal fun agentToolMenuShouldCloseOnDismiss(page: GerinToolMenuPage): Boolean =
+    page == GerinToolMenuPage.ROOT
+
+internal const val NEW_SPACE_TOOL_NAME = "New Space"
+internal const val NEW_MINIAPP_TOOL_NAME = "New mini-app"
+
+internal fun newSpaceAgentTool(): AgentTool = AgentTool(type = "space", name = NEW_SPACE_TOOL_NAME)
+internal fun newMiniAppAgentTool(): AgentTool = AgentTool(type = "miniapp", name = NEW_MINIAPP_TOOL_NAME)
+internal fun agentSpaceTool(space: AgentSpace): AgentTool =
+    AgentTool(type = "space", name = space.name, id = space.id)
+
+/** Menu rows never silently add duplicates, invalid payloads or a ninth tool. */
+internal fun agentToolRowEnabled(selected: List<AgentTool>, candidate: AgentTool): Boolean =
+    selected.size < GerinAgentContract.MAX_TOOLS &&
+        !selected.contains(candidate) &&
+        isValidAgentTool(candidate)
+
 @Composable
 fun GerinToolsPicker(
+    page: GerinToolMenuPage,
+    onPageChange: (GerinToolMenuPage) -> Unit,
     selected: List<AgentTool>,
+    spaces: List<AgentSpace>,
+    spacesBusy: Boolean,
+    spacesError: String?,
     onToggle: (AgentTool) -> Unit,
+    onPickPhotos: () -> Unit,
+    onPickFiles: () -> Unit,
+    onLoadSpaces: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val limitReached = selected.size >= GerinAgentContract.MAX_TOOLS
-    GlassSurface(
-        modifier = modifier.fillMaxWidth(),
-        fill = HertzGlass.fillRaised(),
-    ) {
-        Column(
-            modifier = Modifier.padding(HertzDimensions.GridLarge),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.gerin_tools_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = HertzGlass.contentOnGlass(),
-                    modifier = Modifier.weight(1f),
+    Column(modifier = modifier.fillMaxWidth()) {
+        when (page) {
+            GerinToolMenuPage.ROOT -> {
+                if (selected.size >= GerinAgentContract.MAX_TOOLS) {
+                    ToolStatusText(stringResource(R.string.gerin_tools_limit_reached))
+                }
+                GlassMenuItem(
+                    text = stringResource(R.string.gerin_tools_photos),
+                    secondaryText = stringResource(R.string.gerin_tools_photos_desc),
+                    icon = HertzIcons.Photos,
+                    onClick = { onPickPhotos(); onDismiss() },
                 )
-                Text(
-                    text = stringResource(
-                        R.string.gerin_tools_count,
-                        selected.size,
-                        GerinAgentContract.MAX_TOOLS,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
+                GlassMenuItem(
+                    text = stringResource(R.string.gerin_tools_files),
+                    secondaryText = stringResource(R.string.gerin_tools_files_desc),
+                    icon = HertzIcons.Files,
+                    onClick = { onPickFiles(); onDismiss() },
+                )
+                GlassMenuItem(
+                    text = stringResource(R.string.gerin_tools_spaces),
+                    secondaryText = stringResource(R.string.gerin_tools_spaces_desc),
+                    icon = HertzIcons.Spaces,
+                    onClick = { onPageChange(GerinToolMenuPage.SPACES); onLoadSpaces() },
+                )
+                GlassMenuItem(
+                    text = stringResource(R.string.gerin_tools_miniapps),
+                    secondaryText = stringResource(R.string.gerin_tools_miniapps_desc),
+                    icon = HertzIcons.MiniApps,
+                    onClick = { onPageChange(GerinToolMenuPage.MINIAPPS) },
+                )
+                GlassMenuItem(
+                    text = stringResource(R.string.gerin_tools_office),
+                    secondaryText = stringResource(R.string.gerin_tools_office_desc),
+                    icon = HertzIcons.Office,
+                    onClick = { onPageChange(GerinToolMenuPage.OFFICE) },
+                )
+                ToolRow(
+                    tool = AgentTool(type = "video", name = GerinAgentContract.VIDEO_TOOL_NAME),
+                    title = stringResource(R.string.gerin_tools_video),
+                    subtitle = stringResource(R.string.gerin_tools_video_desc),
+                    icon = HertzIcons.Video,
+                    selected = selected,
+                    onToggle = onToggle,
+                    onDismiss = onDismiss,
                 )
             }
-            if (limitReached) {
-                Text(
-                    text = stringResource(R.string.gerin_tools_limit_reached),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+            GerinToolMenuPage.SPACES -> {
+                ToolMenuHeader(
+                    title = stringResource(R.string.gerin_tools_choose_space),
+                    onBack = { onPageChange(GerinToolMenuPage.ROOT) },
+                )
+                ToolRow(
+                    tool = newSpaceAgentTool(),
+                    title = stringResource(R.string.gerin_tools_create_space),
+                    subtitle = stringResource(R.string.gerin_tools_create_space_desc),
+                    icon = HertzIcons.Plus,
+                    selected = selected,
+                    onToggle = onToggle,
+                    onDismiss = onDismiss,
+                )
+                if (spacesBusy) ToolStatusText(stringResource(R.string.gerin_tools_loading))
+                if (spacesError != null) {
+                    ToolStatusText(stringResource(R.string.gerin_tools_spaces_error))
+                    GlassMenuItem(
+                        text = stringResource(R.string.common_retry),
+                        onClick = onLoadSpaces,
+                    )
+                }
+                if (!spacesBusy && spacesError == null && spaces.isEmpty()) {
+                    ToolStatusText(stringResource(R.string.gerin_tools_no_spaces))
+                }
+                spaces.forEach { space ->
+                    ToolRow(
+                        tool = agentSpaceTool(space),
+                        title = space.name,
+                        subtitle = stringResource(R.string.gerin_tools_space),
+                        icon = HertzIcons.Spaces,
+                        selected = selected,
+                        onToggle = onToggle,
+                        onDismiss = onDismiss,
+                    )
+                }
+            }
+            GerinToolMenuPage.MINIAPPS -> {
+                ToolMenuHeader(
+                    title = stringResource(R.string.gerin_tools_choose_miniapp),
+                    onBack = { onPageChange(GerinToolMenuPage.ROOT) },
+                )
+                ToolRow(
+                    tool = newMiniAppAgentTool(),
+                    title = stringResource(R.string.gerin_tools_create_miniapp),
+                    subtitle = stringResource(R.string.gerin_tools_create_space_desc),
+                    icon = HertzIcons.Plus,
+                    selected = selected,
+                    onToggle = onToggle,
+                    onDismiss = onDismiss,
+                )
+                ToolStatusText(stringResource(R.string.gerin_tools_miniapps_unavailable))
+            }
+            GerinToolMenuPage.OFFICE -> {
+                ToolMenuHeader(
+                    title = stringResource(R.string.gerin_tools_office),
+                    onBack = { onPageChange(GerinToolMenuPage.ROOT) },
+                )
+                OfficeToolRow(
+                    name = "Word",
+                    subtitle = stringResource(R.string.gerin_tools_word_desc),
+                    selected = selected,
+                    onToggle = onToggle,
+                    onDismiss = onDismiss,
+                )
+                OfficeToolRow(
+                    name = "Excel",
+                    subtitle = stringResource(R.string.gerin_tools_excel_desc),
+                    selected = selected,
+                    onToggle = onToggle,
+                    onDismiss = onDismiss,
+                )
+                OfficeToolRow(
+                    name = "PowerPoint",
+                    subtitle = stringResource(R.string.gerin_tools_powerpoint_desc),
+                    selected = selected,
+                    onToggle = onToggle,
+                    onDismiss = onDismiss,
                 )
             }
-            NamedToolRow(
-                type = "space",
-                label = stringResource(R.string.gerin_tools_space),
-                selected = selected,
-                onToggle = onToggle,
-                enabled = !limitReached,
-            )
-            NamedToolRow(
-                type = "miniapp",
-                label = stringResource(R.string.gerin_tools_miniapp),
-                selected = selected,
-                onToggle = onToggle,
-                enabled = !limitReached,
-            )
-            OfficeToolRow(selected = selected, onToggle = onToggle, enabled = !limitReached)
-            FixedToolRow(
-                tool = AgentTool(type = "video", name = GerinAgentContract.VIDEO_TOOL_NAME),
-                label = stringResource(R.string.gerin_tools_video),
-                selected = selected,
-                onToggle = onToggle,
-                enabled = !limitReached,
-            )
         }
     }
+}
+
+@Composable
+private fun ToolMenuHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = HertzGlass.contentOnGlass(),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = HertzDimensions.MenuHorizontalPadding),
+        )
+        GlassTextButton(text = stringResource(R.string.common_back), onClick = onBack)
+    }
+}
+
+@Composable
+private fun ToolStatusText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = HertzGlass.contentOnGlass().copy(alpha = 0.68f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = HertzDimensions.MenuHorizontalPadding,
+                vertical = HertzDimensions.GridMedium,
+            ),
+    )
+}
+
+@Composable
+private fun OfficeToolRow(
+    name: String,
+    subtitle: String,
+    selected: List<AgentTool>,
+    onToggle: (AgentTool) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ToolRow(
+        tool = AgentTool(type = "office", name = name),
+        title = name,
+        subtitle = subtitle,
+        icon = HertzIcons.Office,
+        selected = selected,
+        onToggle = onToggle,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun ToolRow(
+    tool: AgentTool,
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: List<AgentTool>,
+    onToggle: (AgentTool) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val alreadySelected = selected.contains(tool)
+    val valid = isValidAgentTool(tool)
+    GlassMenuItem(
+        text = title,
+        secondaryText = when {
+            alreadySelected -> stringResource(R.string.gerin_tools_added)
+            !valid -> stringResource(R.string.gerin_tools_unavailable)
+            else -> subtitle
+        },
+        icon = icon,
+        enabled = agentToolRowEnabled(selected, tool),
+        onClick = { onToggle(tool); onDismiss() },
+    )
 }
 
 /** Selected-tool chips rendered above the composer; tapping a chip removes it. */
@@ -137,150 +300,12 @@ fun GerinSelectedToolChips(
 }
 
 @Composable
-private fun NamedToolRow(
-    type: String,
-    label: String,
-    selected: List<AgentTool>,
-    onToggle: (AgentTool) -> Unit,
-    enabled: Boolean,
-) {
-    var name by rememberSaveable(type) { mutableStateOf("") }
-    var id by rememberSaveable(type + "Id") { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = HertzGlass.contentOnGlass(),
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ToolTextField(
-                value = name,
-                onValueChange = { if (it.length <= GerinAgentContract.MAX_TOOL_NAME_CHARS) name = it },
-                hint = stringResource(R.string.gerin_tools_name_hint),
-                modifier = Modifier.weight(1f),
-            )
-            ToolTextField(
-                value = id,
-                onValueChange = { if (it.length <= GerinAgentContract.MAX_TOOL_ID_CHARS) id = it },
-                hint = stringResource(R.string.gerin_tools_id_hint),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        val candidate = AgentTool(
-            type = type,
-            name = name.trim(),
-            id = id.trim().ifEmpty { null },
-        )
-        val alreadySelected = selected.contains(candidate)
-        TextButton(
-            onClick = {
-                onToggle(candidate)
-                name = ""
-                id = ""
-            },
-            enabled = enabled && !alreadySelected && isValidAgentTool(candidate),
-        ) {
-            Text(
-                text = stringResource(
-                    if (alreadySelected) R.string.gerin_tools_added else R.string.gerin_tools_add,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun OfficeToolRow(
-    selected: List<AgentTool>,
-    onToggle: (AgentTool) -> Unit,
-    enabled: Boolean,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid)) {
-        Text(
-            text = stringResource(R.string.gerin_tools_office),
-            style = MaterialTheme.typography.labelLarge,
-            color = HertzGlass.contentOnGlass(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium)) {
-            GerinAgentContract.OFFICE_TOOL_NAMES.forEach { name ->
-                val tool = AgentTool(type = "office", name = name)
-                ToolChip(
-                    tool = tool,
-                    selected = selected.contains(tool),
-                    onToggle = onToggle,
-                    enabled = enabled,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FixedToolRow(
-    tool: AgentTool,
-    label: String,
-    selected: List<AgentTool>,
-    onToggle: (AgentTool) -> Unit,
-    enabled: Boolean,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = HertzGlass.contentOnGlass(),
-        )
-        ToolChip(
-            tool = tool,
-            selected = selected.contains(tool),
-            onToggle = onToggle,
-            enabled = enabled,
-        )
-    }
-}
-
-@Composable
-private fun ToolChip(
-    tool: AgentTool,
-    selected: Boolean,
-    onToggle: (AgentTool) -> Unit,
-    enabled: Boolean,
-) {
-    Surface(
-        onClick = { onToggle(tool) },
-        enabled = enabled,
-        shape = RoundedCornerShape(50),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-        } else {
-            HertzGlass.fill()
-        },
-        border = BorderStroke(
-            HertzDimensions.Hairline,
-            if (selected) HertzGlass.accentText() else HertzGlass.stroke(),
-        ),
-    ) {
-        Text(
-            text = tool.name,
-            modifier = Modifier.padding(
-                horizontal = HertzDimensions.GridLarge,
-                vertical = HertzDimensions.GridMedium,
-            ),
-            style = MaterialTheme.typography.labelLarge,
-            color = HertzGlass.contentOnGlass(),
-        )
-    }
-}
-
-@Composable
 private fun SelectedToolChip(tool: AgentTool, onRemove: (AgentTool) -> Unit) {
-    Surface(
+    GlassSurface(
         onClick = { onRemove(tool) },
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-        border = BorderStroke(HertzDimensions.Hairline, HertzGlass.accentText()),
+        shape = HertzShapes.Pill,
+        fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+        shadowElevation = HertzDimensions.NoElevation,
     ) {
         Row(
             modifier = Modifier.padding(
@@ -301,36 +326,8 @@ private fun SelectedToolChip(tool: AgentTool, onRemove: (AgentTool) -> Unit) {
                 imageVector = HertzIcons.Close,
                 contentDescription = stringResource(R.string.gerin_tools_remove),
                 tint = HertzGlass.contentOnGlass(),
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(HertzDimensions.IconSizeSmall),
             )
         }
     }
-}
-
-@Composable
-private fun ToolTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    hint: String,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        singleLine = true,
-        placeholder = {
-            Text(text = hint, style = MaterialTheme.typography.bodySmall)
-        },
-        textStyle = MaterialTheme.typography.bodyMedium,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = HertzGlass.contentOnGlass(),
-            unfocusedTextColor = HertzGlass.contentOnGlass(),
-            focusedBorderColor = HertzGlass.accentText(),
-            unfocusedBorderColor = HertzGlass.stroke(),
-            focusedContainerColor = HertzGlass.fill(),
-            unfocusedContainerColor = HertzGlass.fill(),
-        ),
-    )
 }

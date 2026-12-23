@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gerin_tools_title">Herramientas</string>
     <string name="gerin_tools_count">%1$d de %2$d</string>
@@ -13,4 +12,27 @@
     <string name="gerin_tools_added">Añadido</string>
     <string name="gerin_tools_remove">Quitar herramienta</string>
     <string name="gerin_tools_selected">Herramientas seleccionadas</string>
+    <string name="gerin_tools_photos">Fotos</string>
+    <string name="gerin_tools_photos_desc">Adjuntar imágenes</string>
+    <string name="gerin_tools_files">Archivos</string>
+    <string name="gerin_tools_files_desc">Adjuntar cualquier archivo</string>
+    <string name="gerin_tools_spaces">Espacios</string>
+    <string name="gerin_tools_spaces_desc">Usa uno de tus Spaces</string>
+    <string name="gerin_tools_miniapps">Miniaplicaciones</string>
+    <string name="gerin_tools_miniapps_desc">Usa una miniaplicación</string>
+    <string name="gerin_tools_office_desc">Word, Excel o PowerPoint</string>
+    <string name="gerin_tools_video_desc">Crear un video de motion graphics</string>
+    <string name="gerin_tools_choose_space">Elegir un espacio</string>
+    <string name="gerin_tools_choose_miniapp">Elegir una miniaplicación</string>
+    <string name="gerin_tools_create_space">Crear nuevo espacio</string>
+    <string name="gerin_tools_create_space_desc">Deja que Gerin lo cree</string>
+    <string name="gerin_tools_create_miniapp">Crear nueva miniaplicación</string>
+    <string name="gerin_tools_loading">Cargando…</string>
+    <string name="gerin_tools_no_spaces">Aún no hay espacios.</string>
+    <string name="gerin_tools_spaces_error">No se pudieron cargar los espacios.</string>
+    <string name="gerin_tools_miniapps_unavailable">Las miniaplicaciones existentes aparecerán aquí cuando la API nativa esté disponible.</string>
+    <string name="gerin_tools_word_desc">Documento de Word</string>
+    <string name="gerin_tools_excel_desc">Hoja de cálculo de Excel</string>
+    <string name="gerin_tools_powerpoint_desc">Presentación de PowerPoint</string>
+    <string name="gerin_tools_unavailable">No se puede usar en el chat</string>
 </resources>

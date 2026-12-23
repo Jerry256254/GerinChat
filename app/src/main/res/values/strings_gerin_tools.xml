@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gerin_tools_title">Nástroje</string>
     <string name="gerin_tools_count">%1$d z %2$d</string>
@@ -13,4 +12,27 @@
     <string name="gerin_tools_added">Přidáno</string>
     <string name="gerin_tools_remove">Odebrat nástroj</string>
     <string name="gerin_tools_selected">Vybrané nástroje</string>
+    <string name="gerin_tools_photos">Fotky</string>
+    <string name="gerin_tools_photos_desc">Přiložit obrázky</string>
+    <string name="gerin_tools_files">Soubory</string>
+    <string name="gerin_tools_files_desc">Přiložit libovolný soubor</string>
+    <string name="gerin_tools_spaces">Spaces</string>
+    <string name="gerin_tools_spaces_desc">Použít jeden z tvých Spaces</string>
+    <string name="gerin_tools_miniapps">Mini-aplikace</string>
+    <string name="gerin_tools_miniapps_desc">Použít mini-aplikaci</string>
+    <string name="gerin_tools_office_desc">Word, Excel nebo PowerPoint</string>
+    <string name="gerin_tools_video_desc">Vytvořit motion-graphics video</string>
+    <string name="gerin_tools_choose_space">Vyber Space</string>
+    <string name="gerin_tools_choose_miniapp">Vyber mini-aplikaci</string>
+    <string name="gerin_tools_create_space">Vytvořit nový Space</string>
+    <string name="gerin_tools_create_space_desc">Nech ho vytvořit Gerina</string>
+    <string name="gerin_tools_create_miniapp">Vytvořit novou mini-aplikaci</string>
+    <string name="gerin_tools_loading">Načítání…</string>
+    <string name="gerin_tools_no_spaces">Zatím žádné Spaces.</string>
+    <string name="gerin_tools_spaces_error">Spaces se nepodařilo načíst.</string>
+    <string name="gerin_tools_miniapps_unavailable">Existující mini-aplikace se zde zobrazí, až bude dostupné nativní API.</string>
+    <string name="gerin_tools_word_desc">Word dokument</string>
+    <string name="gerin_tools_excel_desc">Excel tabulka</string>
+    <string name="gerin_tools_powerpoint_desc">PowerPoint prezentace</string>
+    <string name="gerin_tools_unavailable">Nelze použít v chatu</string>
 </resources>
