@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import cz.kuclab.hertzchat.ui.theme.GerinPalette
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
@@ -272,6 +274,8 @@ fun GlassCircleButton(
     modifier: Modifier = Modifier,
     shadowElevation: Dp = HertzDimensions.NoElevation,
     iconSize: Dp = HertzDimensions.IconSize,
+    /** Optical artwork correction; does not move the touch target or visual disc. */
+    iconOffset: DpOffset = DpOffset.Zero,
     contentColor: Color? = null,
     enabled: Boolean = true,
     /** Smaller visual disc inside the unchanged [size] touch target; null draws a full-size disc. */
@@ -327,7 +331,12 @@ fun GlassCircleButton(
                 .then(edge),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = contentDescription, tint = effectiveIconTint, modifier = Modifier.size(iconSize))
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = effectiveIconTint,
+                modifier = Modifier.offset(x = iconOffset.x, y = iconOffset.y).size(iconSize),
+            )
             if (press > 0f) {
                 Box(Modifier.matchParentSize().background(pressColor.copy(alpha = 0.10f * press), HertzShapes.Pill))
             }

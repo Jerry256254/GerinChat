@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">El uso automático está en pausa.</string>
     <string name="gerin_vault_always">Permitir siempre</string>
     <string name="gerin_vault_scope_missing_body">La vinculación actual no tiene el permiso gerin.agent.vault. Las demás funciones de Gerin siguen disponibles.</string>
+    <string name="gerin_feature_open">Abrir</string>
+    <string name="gerin_feature_copy_link">Copiar enlace</string>
+    <string name="gerin_feature_link_copied">Enlace copiado.</string>
+    <string name="gerin_feature_copy_failed">No se pudo copiar el enlace. Comprueba que el Space tenga un enlace público válido.</string>
+    <string name="gerin_feature_open_failed">No se pudo abrir el enlace. Comprueba el enlace público del Space y que haya un navegador disponible.</string>
+    <string name="gerin_feature_created_at">Creado: %1$s</string>
+    <string name="gerin_feature_updated_at">Actualizado: %1$s</string>
     <string name="gerin_feature_load_more">Cargar más</string>
+    <string name="gerin_devices_title">Dispositivos conectados</string>
+    <string name="gerin_devices_subtitle">Gestiona las apps y los dispositivos conectados a tu cuenta de Gerin.</string>
+    <string name="gerin_devices_empty">Todavía no hay dispositivos conectados.</string>
+    <string name="gerin_devices_current">Este dispositivo</string>
+    <string name="gerin_devices_last_seen">Última actividad: %1$s</string>
+    <string name="gerin_devices_revoke">Desconectar dispositivo</string>
+    <string name="gerin_devices_revoke_title">¿Desconectar dispositivo?</string>
+    <string name="gerin_devices_revoke_body">El dispositivo perderá acceso a tu cuenta de Gerin. El historial de mensajes en esta app se conservará. Si es el dispositivo actual, cerrarás sesión.</string>
+    <string name="gerin_devices_revoked">Dispositivo desconectado.</string>
 </resources>

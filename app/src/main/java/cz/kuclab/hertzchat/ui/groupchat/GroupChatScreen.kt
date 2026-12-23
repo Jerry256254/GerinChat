@@ -81,6 +81,7 @@ import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.MessageEntrance
+import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -421,14 +422,9 @@ fun GroupChatScreen(
                     placeholder = stringResource(R.string.group_message_placeholder),
                     leading = {
                         Box {
-                            GlassCircleButton(
-                                icon = HertzIcons.Attach,
+                            ChatInputAttachButton(
                                 contentDescription = stringResource(R.string.group_attach),
                                 onClick = { attachMenuOpen = true },
-                                size = HertzDimensions.TouchTarget,
-                                visualSize = HertzDimensions.ComposerControlVisualSize,
-                                iconSize = HertzDimensions.ComposerIconSize,
-                                showFocusRing = false,
                             )
                             AttachmentMenu(
                                 expanded = attachMenuOpen,

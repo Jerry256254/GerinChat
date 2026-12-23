@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
+import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
 import cz.kuclab.hertzchat.data.db.ContactDao
 import cz.kuclab.hertzchat.data.db.GroupDao
 import cz.kuclab.hertzchat.data.db.MessageDao
@@ -30,6 +31,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class ChatListItemKind { CONTACT, GROUP, GERIN }
+
+internal data class GerinRowState(
+    val pinState: GerinPinState,
+    val preview: GerinPreview?,
+)
 
 data class ChatListItem(
     val contactId: String,
@@ -59,6 +65,7 @@ class ChatListViewModel @Inject constructor(
     private val p2pServiceStarter: P2pServiceStarter,
     private val identityKeyManager: IdentityKeyManager,
     private val mediaStorage: MediaStorage,
+    private val agentRepository: GerinAgentRepository,
 ) : ViewModel() {
 
     val i2pState = p2pChatService.i2pState.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -108,6 +115,16 @@ class ChatListViewModel @Inject constructor(
     // state flow to take part in the same sorted items flow as real threads.
     private val gerinPrefs = context.getSharedPreferences(GERIN_PREFS_NAME, Context.MODE_PRIVATE)
     private val gerinPinState = MutableStateFlow(readGerinPinState())
+    private val gerinRowState = combine(
+        gerinPinState,
+        agentRepository.messages,
+    ) { pinState, messages ->
+        GerinRowState(pinState, latestGerinPreview(messages, currentPreviewLabels()))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        GerinRowState(gerinPinState.value, null),
+    )
 
     private fun readGerinPinState() = GerinPinState(
         pinned = gerinPrefs.getBoolean(GERIN_PREF_PINNED, false),
@@ -127,8 +144,8 @@ class ChatListViewModel @Inject constructor(
         groupDao.observeGroups(),
         messageDao.observeRecent(),
         messageDao.observeUnreadCounts(),
-        gerinPinState,
-    ) { contacts, groups, recent, unreadCounts, gerinPin ->
+        gerinRowState,
+    ) { contacts, groups, recent, unreadCounts, gerinRow ->
         val labels = currentPreviewLabels()
         val unreadByThread = unreadCounts.associate { it.threadId to it.unreadCount }
         // Newest logical message per thread. Batch items share one preview and one
@@ -172,15 +189,14 @@ class ChatListViewModel @Inject constructor(
             )
         }
 
-        // The permanent Gerin row joins the same sorted flow. It carries no
-        // message timestamp, so unpinned it sorts with the idle threads - placed
-        // first in the input so the stable sort keeps it above other equally idle
-        // rows, while any thread with actual activity still floats above it.
-        // The floating Gerin button above "Nový chat" stays unchanged.
+        // The permanent Gerin row uses its real local preview and timestamp in
+        // exactly the same recency sort as every other conversation. With no
+        // messages it stays idle and the shared UI shows the standard empty label.
         val gerinItem = gerinChatListItem(
             nickname = context.getString(R.string.settings_section_assistant),
-            subtitle = context.getString(R.string.gerin_agent_cloud_badge),
-            pinState = gerinPin,
+            subtitle = gerinRow.preview?.text,
+            pinState = gerinRow.pinState,
+            lastMessageAt = gerinRow.preview?.timestamp,
         )
 
         // Pinned first (in hand-set order), then most-recently-active (incoming or

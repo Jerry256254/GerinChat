@@ -43,6 +43,7 @@ import cz.kuclab.hertzchat.network.agent.agentMessageOriginAllowed
 import cz.kuclab.hertzchat.network.agent.agentRetentionFloor
 import cz.kuclab.hertzchat.network.agent.agentSyncRequestAfter
 import cz.kuclab.hertzchat.network.agent.isValidAgentAttachmentId
+import cz.kuclab.hertzchat.network.agent.isValidAgentLinkId
 import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import cz.kuclab.hertzchat.network.agent.GerinAgentApi
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
@@ -127,6 +128,7 @@ class GerinAgentRepository @Inject constructor(
     private val operationLock = Mutex()
     private val sessionLock = Mutex()
     private val restored = AtomicBoolean(false)
+    private val localRestored = AtomicBoolean(false)
     private val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
 
     private val _state = MutableStateFlow(GerinAgentState())
@@ -180,31 +182,32 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
+    /** Loads the local timeline for Home without scheduling any network sync. */
+    fun restoreLocal() {
+        // A full restore may already have connected the chat; a late Home
+        // initialization must not push it back to OFFLINE.
+        if (restored.get()) return
+        if (!localRestored.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                restoreLocalSession()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                handleFailure(error)
+            }
+        }
+    }
+
     fun restore() {
         if (!restored.compareAndSet(false, true)) return
         scope.launch {
             try {
-                val session = oauthStore.loadSession()
-                if (session == null) {
+                if (!restoreLocalSession()) {
                     _state.value = GerinAgentState(networkOnline = queryNetworkOnline())
                     return@launch
                 }
-                currentSession = session
                 GerinAgentSyncWorker.schedule(context)
-                val link = ensureLink(session)
-                currentLink = link
-                loadMessages(link.linkId)
-                val activeJobs = oauthStore.loadActiveJobs(link.linkId)
-                _state.update {
-                    it.copy(
-                        status = GerinAgentStatus.OFFLINE,
-                        accountLabel = link.accountLabel,
-                        deviceName = link.deviceName,
-                        notifyEnabled = link.notifyEnabled,
-                        activeJobs = activeJobs,
-                        busy = true,
-                    )
-                }
+                _state.update { it.copy(busy = true) }
                 syncNowInternal()
                 retryOutboxInternal()
                 ensureStreamStarted()
@@ -213,6 +216,26 @@ class GerinAgentRepository @Inject constructor(
                 handleFailure(error)
             }
         }
+    }
+
+    private suspend fun restoreLocalSession(): Boolean {
+        val session = oauthStore.loadSession() ?: return false
+        currentSession = session
+        val link = ensureLink(session)
+        currentLink = link
+        loadMessages(link.linkId)
+        val activeJobs = oauthStore.loadActiveJobs(link.linkId)
+        _state.update {
+            it.copy(
+                status = GerinAgentStatus.OFFLINE,
+                accountLabel = link.accountLabel,
+                deviceName = link.deviceName,
+                notifyEnabled = link.notifyEnabled,
+                activeJobs = activeJobs,
+                busy = false,
+            )
+        }
+        return true
     }
 
     suspend fun beginPairing(vaultRequested: Boolean = false): String? = withContext(Dispatchers.IO) {
@@ -350,14 +373,15 @@ class GerinAgentRepository @Inject constructor(
                     // Persist the credential first. NonCancellable keeps Room and
                     // token storage from being split by navigation-driven cancellation.
                     oauthStore.clearActiveJobs()
+                    // Re-pairing never deletes or archives local history. Pending rows
+                    // from an older link must fail closed instead of being retried under
+                    // a new credential and duplicating a message on the shared feed.
+                    // Do this before saving the replacement credential, including when
+                    // a server ever reuses the same linkId.
+                    dao.failAllPendingOutboxForPairing()
+                    dao.failAllOptimisticMessagesForPairing()
                     oauthStore.saveSession(session)
                     currentSession = session
-                    // A new pairing starts with an empty agent conversation, never
-                    // with the previous local chat or pending sends. P2P rows are untouched.
-                    dao.deleteMessages(session.linkId)
-                    dao.deleteOutboxForLink(session.linkId)
-                    dao.archivePreviousMessages(session.conversationId, session.linkId)
-                    dao.archivePreviousLinks(session.conversationId, session.linkId)
                     val link = AgentLinkEntity(
                         linkId = session.linkId,
                         conversationId = session.conversationId,
@@ -387,10 +411,11 @@ class GerinAgentRepository @Inject constructor(
                     currentLink = link
                     currentLimits = bootstrap.limits
                     GerinAgentSyncWorker.schedule(context)
-                    _messages.value = emptyList()
+                    loadMessages(session.linkId)
                     _state.update {
                         it.copy(
                             status = GerinAgentStatus.CONNECTED,
+                            hasLink = true,
                             busy = true,
                             accountLabel = bootstrap.accountLabel,
                             deviceName = bootstrap.deviceName,
@@ -648,6 +673,7 @@ class GerinAgentRepository @Inject constructor(
                     linkId = link.linkId,
                     messageId = clientMessageId,
                     clientMessageId = clientMessageId,
+                    sourceLinkId = link.linkId,
                     seq = 0L,
                     fromMe = true,
                     text = cleanText,
@@ -739,7 +765,10 @@ class GerinAgentRepository @Inject constructor(
 
     suspend fun downloadAttachment(message: AgentMessage, attachment: AgentAttachment): File = withContext(Dispatchers.IO) {
         val session = currentSession ?: throw NotPairedException()
-        if (message.linkId != session.linkId || message.deleted) throw AgentContractException("Attachment is not available")
+        val messageConversationId = dao.findLink(message.linkId)?.conversationId
+        if (messageConversationId != session.conversationId || message.deleted) {
+            throw AgentContractException("Attachment is not available")
+        }
         if (message.attachments.none { it.attachmentId == attachment.attachmentId }) {
             throw AgentContractException("Attachment does not belong to this message")
         }
@@ -771,7 +800,7 @@ class GerinAgentRepository @Inject constructor(
         )
         operationLock.withLock {
             dao.upsertMessage(updated.toEntity())
-            loadMessages(message.linkId)
+            loadMessages(session.linkId)
         }
         destination
     }
@@ -809,40 +838,70 @@ class GerinAgentRepository @Inject constructor(
     fun revoke() {
         scope.launch {
             val session = currentSession
+            if (session == null) {
+                operationLock.withLock { finishLocalRevocationLocked(null) }
+                return@launch
+            }
+            _state.update { it.copy(busy = true, errorCode = null) }
             try {
-                if (session != null) api.revoke(session.refreshToken)
+                api.revoke(session.refreshToken)
+                operationLock.withLock { finishLocalRevocationLocked(session.linkId) }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                _notices.tryEmit(GerinAgentNotice("REVOKE_SERVER_FAILED"))
-            } finally {
-                operationLock.withLock {
-                    runCatching { oauthStore.clearSession() }
-                    runCatching { oauthStore.clearPending() }
-                    GerinAgentSyncWorker.cancel(context)
-                    currentSession = null
-                    currentLink?.let { link ->
-                        val revoked = link.copy(
-                            status = "REVOKED",
-                            notifyEnabled = false,
-                            notifyTopic = null,
-                            lastSeenAtEpochMs = System.currentTimeMillis(),
-                        )
-                        dao.upsertLink(revoked)
-                        currentLink = revoked
-                    }
-                    stopForeground()
-                    _state.update {
-                        it.copy(
-                            status = GerinAgentStatus.REVOKED,
-                            busy = false,
-                            progress = null,
-                            activeJobs = emptyList(),
-                            stopInProgress = false,
-                            errorCode = null,
-                            notifyEnabled = false,
-                        )
-                    }
+                val definitivelyRevoked = error is AgentApiException &&
+                    (error.code in REVOKED_CODES || error.code == "E_LINK_NOT_FOUND" ||
+                        error.code == "E_UNAUTHENTICATED")
+                if (definitivelyRevoked) {
+                    operationLock.withLock { finishLocalRevocationLocked(session.linkId, error.code) }
+                } else {
+                    // Fail closed: an uncertain network/server result must not
+                    // destroy the only credential or make the device look logged out.
+                    val code = (error as? AgentApiException)?.code ?: "REVOKE_SERVER_FAILED"
+                    _state.update { it.copy(busy = false, errorCode = code) }
+                    _notices.tryEmit(GerinAgentNotice("REVOKE_SERVER_FAILED"))
                 }
+            }
+        }
+    }
+
+    private suspend fun finishLocalRevocationLocked(linkId: String?, errorCode: String? = null) {
+        runCatching { oauthStore.clearSession() }
+        runCatching { oauthStore.clearPending() }
+        GerinAgentSyncWorker.cancel(context)
+        currentSession = null
+        val link = currentLink?.takeIf { linkId == null || it.linkId == linkId } ?: currentLink
+        if (link != null) {
+            dao.failAllPendingOutboxForPairing()
+            dao.failAllOptimisticMessagesForPairing()
+            val revoked = link.copy(
+                status = "REVOKED",
+                notifyEnabled = false,
+                notifyTopic = null,
+                lastSeenAtEpochMs = System.currentTimeMillis(),
+            )
+            dao.upsertLink(revoked)
+            currentLink = revoked
+        }
+        stopForeground()
+        _state.update {
+            it.copy(
+                status = GerinAgentStatus.REVOKED,
+                busy = false,
+                progress = null,
+                activeJobs = emptyList(),
+                stopInProgress = false,
+                errorCode = errorCode,
+                notifyEnabled = false,
+            )
+        }
+        if (link != null) {
+            try {
+                loadMessages(link.linkId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                // The credential is already definitively revoked; a local render
+                // failure must not turn that into an uncertain logout result.
             }
         }
     }
@@ -912,7 +971,11 @@ class GerinAgentRepository @Inject constructor(
         val link = ensureLink(session)
         dao.retryableOutbox(link.linkId).forEach { row ->
             if (echoedOnly) {
-                val echoed = dao.findByClientMessageId(link.linkId, row.clientMessageId)
+                val echoed = dao.findByOriginClientMessageId(
+                    link.conversationId,
+                    link.linkId,
+                    row.clientMessageId,
+                )
                 if (!agentEchoNeedsReceipt(row.clientMessageId, echoed?.messageId, echoed?.seq)) {
                     return@forEach
                 }
@@ -928,6 +991,11 @@ class GerinAgentRepository @Inject constructor(
 
     private suspend fun sendOutboxRowLocked(clientMessageId: String) {
         val row = dao.findOutbox(clientMessageId) ?: return
+        if (row.state == "FAILED" && !isRetryableAgentOutbox(row.state, row.lastErrorCode)) {
+            // Terminal local isolation markers are not retryable, even if a
+            // future pairing ever reuses the same linkId.
+            return
+        }
         val session = currentSession ?: throw NotPairedException()
         if (row.linkId != session.linkId) {
             dao.upsertOutbox(row.copy(state = "FAILED", lastErrorCode = "ACCOUNT_ISOLATED"))
@@ -994,8 +1062,19 @@ class GerinAgentRepository @Inject constructor(
                 throw AgentContractException("Receipt attachment metadata is not allowed")
             }
         }
-        val optimistic = dao.findByClientMessageId(row.linkId, row.clientMessageId)
-        val remote = dao.findMessage(row.linkId, receipt.messageId)
+        val conversationId = dao.findLink(row.linkId)?.conversationId
+            ?: currentLink?.conversationId
+            ?: throw AgentContractException("Receipt has no conversation")
+        val optimistic = dao.findByOriginClientMessageId(
+            conversationId,
+            row.linkId,
+            row.clientMessageId,
+        )
+        val remote = dao.conversationMessageCopies(conversationId, receipt.messageId)
+            .maxWithOrNull(compareBy<AgentMessageEntity> { it.seq }.thenBy { it.revision })
+        if (remote != null && (!remote.fromMe || (remote.sourceLinkId ?: remote.linkId) != row.linkId)) {
+            throw AgentContractException("Receipt message identity belongs to another origin")
+        }
         if (remote != null) {
             val current = remote.toModel()
             val localForMerge = if (current.attachments.size == receipt.attachments.size) {
@@ -1005,6 +1084,7 @@ class GerinAgentRepository @Inject constructor(
             }
             val updated = current.copy(
                 clientMessageId = row.clientMessageId,
+                sourceLinkId = row.linkId,
                 createdAtEpochMs = if (current.createdAtEpochMs > 0L) {
                     current.createdAtEpochMs
                 } else {
@@ -1014,10 +1094,10 @@ class GerinAgentRepository @Inject constructor(
                 attachments = mergeReceiptAttachments(receipt.attachments, localForMerge),
             )
             dao.upsertMessage(updated.toEntity())
-            dao.deleteOtherMessagesByClientMessageId(row.linkId, row.clientMessageId, receipt.messageId)
         } else if (optimistic != null) {
             val updated = optimistic.toModel().copy(
                 messageId = receipt.messageId,
+                sourceLinkId = row.linkId,
                 seq = receipt.seq,
                 createdAtEpochMs = receipt.createdAtEpochMs,
                 revision = AGENT_RECEIPT_REVISION,
@@ -1025,13 +1105,13 @@ class GerinAgentRepository @Inject constructor(
                 attachments = canonicalAttachments,
             )
             dao.upsertMessage(updated.toEntity())
-            dao.deleteOtherMessagesByClientMessageId(row.linkId, row.clientMessageId, receipt.messageId)
         } else {
             dao.upsertMessage(
                 AgentMessage(
                     linkId = row.linkId,
                     messageId = receipt.messageId,
                     clientMessageId = row.clientMessageId,
+                    sourceLinkId = row.linkId,
                     seq = receipt.seq,
                     fromMe = true,
                     text = row.text,
@@ -1042,6 +1122,12 @@ class GerinAgentRepository @Inject constructor(
                 ).toEntity(),
             )
         }
+        dao.deleteOtherMessagesByOriginClientMessageId(
+            conversationId,
+            row.linkId,
+            row.clientMessageId,
+            receipt.messageId,
+        )
         val existingJobs = oauthStore.loadActiveJobs(row.linkId)
         val preservedRetry = existingJobs.firstOrNull { it.jobId == receipt.jobId }?.stopUnconfirmed == true
         val wasCurrent = existingJobs.currentStopJob()?.jobId == receipt.jobId
@@ -1093,8 +1179,52 @@ class GerinAgentRepository @Inject constructor(
         return wasCurrent
     }
 
-    /** Reconciles every retained job; progress done itself is never treated as terminal. */
+    /** Reconciles the shared queue, falling back to per-job GETs on older servers. */
     private suspend fun refreshActiveJobsLocked(linkId: String) {
+        val link = currentLink?.takeIf { it.linkId == linkId } ?: dao.findLink(linkId)
+            ?: throw AgentContractException("Jobs have no active link")
+        val snapshots = try {
+            authorized { api.jobs(it.accessToken) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: AgentContractException) {
+            // A malformed successful response must never partially reconcile state.
+            throw error
+        } catch (error: AgentApiException) {
+            if (error.code in REVOKED_CODES || error.httpStatus == 410) throw error
+            refreshActiveJobsIndividuallyLocked(linkId)
+            return
+        } catch (error: Exception) {
+            refreshActiveJobsIndividuallyLocked(linkId)
+            return
+        }
+        val retained = oauthStore.loadActiveJobs(linkId)
+        val messageSeqs = HashMap<String, Long>()
+        snapshots.forEach { snapshot ->
+            messageSeqs[snapshot.messageId] = dao.conversationMessageCopies(
+                link.conversationId,
+                snapshot.messageId,
+            ).maxOfOrNull { it.seq } ?: 0L
+        }
+        val reconciled = reconcileSharedAgentJobs(
+            localLinkId = linkId,
+            conversationId = link.conversationId,
+            retained = retained,
+            snapshots = snapshots,
+        ) { messageId -> messageSeqs[messageId] ?: 0L }
+        setActiveJobsLocked(linkId, reconciled)
+        val current = reconciled.currentStopJob()
+        if (current == null) {
+            _state.update { it.copy(progress = null) }
+        } else if (!current.stopUnconfirmed && current.state in GerinAgentContract.ACTIVE_JOB_STATES) {
+            _state.update {
+                it.copy(progress = it.progress ?: AgentProgress("thinking"))
+            }
+        }
+    }
+
+    /** Reconciles every retained job; progress done itself is never treated as terminal. */
+    private suspend fun refreshActiveJobsIndividuallyLocked(linkId: String) {
         val (targets, nextCursor) = oauthStore.loadActiveJobs(linkId)
             .reconciliationTargets(jobReconcileCursor)
         jobReconcileCursor = nextCursor
@@ -1309,6 +1439,9 @@ class GerinAgentRepository @Inject constructor(
         when (event) {
             is AgentMessageEvent -> applyMessageEvent(event, linkId)
             is AgentProgressEvent -> {
+                if (event.conversationId != null && event.conversationId != currentLink?.conversationId) {
+                    throw AgentContractException("Progress belongs to a different conversation")
+                }
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val current = jobs.currentStopJob()
                 if (event.jobId == null || event.jobId == current?.jobId) {
@@ -1338,31 +1471,47 @@ class GerinAgentRepository @Inject constructor(
                 }
             }
             is AgentDeletedEvent -> {
+                val conversationId = currentLink?.conversationId
+                    ?: throw AgentContractException("Deletion has no active conversation")
+                if (event.conversationId != null && event.conversationId != conversationId) {
+                    throw AgentContractException("Deletion belongs to a different conversation")
+                }
                 if (event.origin !in setOf("agent", "app")) {
                     throw AgentContractException("Deletion origin is not visible to this link")
                 }
-                if (event.sourceLinkId != null && event.sourceLinkId != linkId) {
-                    throw AgentContractException("Deletion belongs to a different link")
+                if (event.sourceLinkId != null && !isValidAgentLinkId(event.sourceLinkId)) {
+                    throw AgentContractException("Invalid deletion origin link")
                 }
-                val existing = dao.findMessage(linkId, event.messageId)
-                existing?.let { row ->
+                // appLinkId identifies the originating device, not the link that
+                // happens to be observing this event. Null is the legacy own-link form.
+                val sourceLinkId = event.sourceLinkId ?: if (event.origin == "app") linkId else null
+                val existingCopies = dao.conversationMessageCopies(conversationId, event.messageId)
+                existingCopies.forEach { row ->
                     decodeAttachments(row.attachmentsJson).forEach { attachment ->
                         attachment.localPath?.let { runCatching { File(it).delete() } }
                     }
-                    dao.tombstoneMessage(linkId, event.messageId)
-                } ?: dao.upsertMessage(
-                    AgentMessage(
-                        linkId = linkId,
-                        messageId = event.messageId,
-                        seq = event.seq,
-                        fromMe = event.origin == "app",
-                        createdAtEpochMs = event.deletedAtEpochMs,
-                        deleted = true,
-                        isFinal = false, // hidden tombstone for a row not previously visible
-                    ).toEntity(),
-                )
+                }
+                if (existingCopies.isNotEmpty()) {
+                    dao.tombstoneMessageInConversation(conversationId, event.messageId)
+                } else {
+                    dao.upsertMessage(
+                        AgentMessage(
+                            linkId = linkId,
+                            messageId = event.messageId,
+                            seq = event.seq,
+                            fromMe = event.origin == "app",
+                            sourceLinkId = sourceLinkId,
+                            createdAtEpochMs = event.deletedAtEpochMs,
+                            deleted = true,
+                            isFinal = false, // hidden tombstone for a row not previously visible
+                        ).toEntity(),
+                    )
+                }
             }
             is AgentErrorEvent -> {
+                if (event.conversationId != null && event.conversationId != currentLink?.conversationId) {
+                    throw AgentContractException("Error belongs to a different conversation")
+                }
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = event.jobId?.let { id -> jobs.firstOrNull { it.jobId == id } }
                 when {
@@ -1393,18 +1542,49 @@ class GerinAgentRepository @Inject constructor(
     }
 
     private suspend fun applyMessageEvent(event: AgentMessageEvent, linkId: String) {
+        // Origin is checked before any local clientMessageId lookup. In particular,
+        // a web user message can never become visible by colliding with a local key.
+        if (!agentMessageOriginAllowed(event)) {
+            throw AgentContractException("Message origin is not visible to this link")
+        }
         val message = event.message
-        val localEcho = if (message.fromMe && !message.clientMessageId.isNullOrBlank()) {
-            dao.findByClientMessageId(linkId, message.clientMessageId)
+        if (message.seq != event.seq || message.linkId != linkId) {
+            throw AgentContractException("Message envelope identity mismatch")
+        }
+        val conversationId = currentLink?.conversationId
+            ?: throw AgentContractException("Event has no active conversation")
+        if (event.conversationId != null && event.conversationId != conversationId) {
+            throw AgentContractException("Message belongs to a different conversation")
+        }
+        if (event.sourceLinkId != null && message.sourceLinkId != null &&
+            event.sourceLinkId != message.sourceLinkId
+        ) {
+            throw AgentContractException("Conflicting app origin links")
+        }
+        val rawSourceLinkId = event.sourceLinkId ?: message.sourceLinkId
+        if (rawSourceLinkId != null && !isValidAgentLinkId(rawSourceLinkId)) {
+            throw AgentContractException("Invalid app origin link")
+        }
+        val clientMessageId = message.clientMessageId
+        val localEcho = if (message.fromMe && !clientMessageId.isNullOrBlank()) {
+            if (rawSourceLinkId != null) {
+                dao.findByOriginClientMessageId(conversationId, rawSourceLinkId, clientMessageId)
+            } else {
+                // Legacy own-link echoes had no appLinkId. Foreign app messages
+                // without an origin are not allowed to use this fallback.
+                dao.findByClientMessageId(linkId, clientMessageId)
+            }
         } else {
             null
         }
-        val matchingLocalClientMessage = message.fromMe && localEcho != null
-        if (!agentMessageOriginAllowed(event, matchingLocalClientMessage)) {
-            throw AgentContractException("Message origin is not visible to this link")
-        }
-        if (event.sourceLinkId != null && event.sourceLinkId != linkId) {
-            throw AgentContractException("App message belongs to a different link")
+        val sourceLinkId = if (message.fromMe) {
+            val legacyOwnEcho = localEcho?.takeIf {
+                it.fromMe && it.linkId == linkId && (it.sourceLinkId == null || it.sourceLinkId == linkId)
+            }
+            rawSourceLinkId ?: legacyOwnEcho?.linkId
+                ?: throw AgentContractException("App message origin link is missing")
+        } else {
+            null
         }
         if (message.text.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
         if (message.replyToOrigin != null && message.replyToOrigin !in setOf("web", "app")) {
@@ -1442,12 +1622,11 @@ class GerinAgentRepository @Inject constructor(
                 }
             }
         }
-        if (message.fromMe && message.clientMessageId != null) {
-            // An echo has no jobId in the real payload. Never delete the only retry
-            // before applySendReceipt has durably stored the receipt and its job.
-            dao.deleteOtherMessagesByClientMessageId(linkId, message.clientMessageId, message.messageId)
-        }
-        val existing = dao.findMessage(linkId, message.messageId)
+        val existingCopies = dao.conversationMessageCopies(conversationId, message.messageId)
+        if (existingCopies.any { it.deleted }) return
+        val existing = existingCopies.maxWithOrNull(
+            compareBy<AgentMessageEntity> { it.seq }.thenBy { it.revision },
+        )
         if (!shouldApplyAgentMessageRevision(
                 existingSeq = existing?.seq,
                 existingRevision = existing?.revision,
@@ -1455,10 +1634,22 @@ class GerinAgentRepository @Inject constructor(
                 incomingSeq = message.seq,
                 incomingRevision = message.revision,
                 incomingFinal = message.fromMe || event.final,
-                existingDeleted = existing?.deleted == true,
+                existingDeleted = false,
             )
         ) {
             return
+        }
+        if (message.fromMe && clientMessageId != null) {
+            // Remove only aliases from the same originating app link. The same
+            // clientMessageId generated on another device is a distinct message.
+            val originLinkId = sourceLinkId
+                ?: throw AgentContractException("App message origin link is missing")
+            dao.deleteOtherMessagesByOriginClientMessageId(
+                conversationId,
+                originLinkId,
+                clientMessageId,
+                message.messageId,
+            )
         }
         val localAttachments = existing?.let { decodeAttachments(it.attachmentsJson) }
             ?: localEcho?.let { decodeAttachments(it.attachmentsJson) }
@@ -1475,10 +1666,19 @@ class GerinAgentRepository @Inject constructor(
         }
         dao.upsertMessage(
             canonicalMessage.copy(
+                linkId = linkId,
+                sourceLinkId = sourceLinkId,
                 isFinal = message.fromMe || event.final,
                 deliveryState = AgentDeliveryState.SENT,
             ).toEntity(),
         )
+        if (message.fromMe) {
+            val active = oauthStore.loadActiveJobs(linkId)
+                .firstOrNull { it.messageId == message.messageId }
+            if (active != null && active.messageSeq != message.seq) {
+                upsertActiveJobLocked(active.copy(messageSeq = message.seq))
+            }
+        }
     }
 
     private suspend fun updateCursor(
@@ -1558,7 +1758,21 @@ class GerinAgentRepository @Inject constructor(
         // Room suspends its query, but JSON decoding and full-history mapping
         // must also stay off the main thread when called by UI-facing code.
         val mapped = withContext(Dispatchers.IO) {
-            dao.messages(linkId).map { it.toModel() }
+            val link = dao.findLink(linkId) ?: return@withContext emptyList()
+            val messages = dedupeConversationMessages(
+                dao.conversationMessages(link.conversationId).map { it.toModel() },
+                preferredLinkId = linkId,
+            )
+            val retryableClientIds = dao.outbox(linkId)
+                .filter { isRetryableAgentOutbox(it.state, it.lastErrorCode) }
+                .mapTo(HashSet()) { it.clientMessageId }
+            messages.map { message ->
+                message.copy(
+                    retryAvailable = message.fromMe &&
+                        (message.sourceLinkId ?: message.linkId) == linkId &&
+                        message.clientMessageId in retryableClientIds,
+                )
+            }
         }
         _messages.value = mapped
     }
@@ -1589,6 +1803,15 @@ class GerinAgentRepository @Inject constructor(
         oauthStore.saveSession(refreshed)
         currentSession = refreshed
         return refreshed
+    }
+
+    /** Teardown after a native device-management DELETE confirmed the current link revoke. */
+    internal suspend fun completeCurrentLinkRevocation(expectedLinkId: String? = null) {
+        operationLock.withLock {
+            val activeLinkId = currentSession?.linkId
+            if (expectedLinkId != null && activeLinkId != expectedLinkId) return@withLock
+            finishLocalRevocationLocked(activeLinkId ?: currentLink?.linkId, "E_LINK_REVOKED")
+        }
     }
 
     /**
@@ -1640,32 +1863,11 @@ class GerinAgentRepository @Inject constructor(
                 )
             }
             error.code in REVOKED_CODES -> {
-                runCatching { oauthStore.clearSession() }
-                runCatching { oauthStore.clearPending() }
-                GerinAgentSyncWorker.cancel(context)
-                currentSession = null
-                currentLink?.let { link ->
-                    val revoked = link.copy(
-                        status = "REVOKED",
-                        notifyEnabled = false,
-                        notifyTopic = null,
-                        lastSeenAtEpochMs = System.currentTimeMillis(),
-                    )
-                    dao.upsertLink(revoked)
-                    currentLink = revoked
-                }
-                stopForeground()
-                _state.update {
-                    it.copy(
-                        status = GerinAgentStatus.REVOKED,
-                        busy = false,
-                        progress = null,
-                        activeJobs = emptyList(),
-                        stopInProgress = false,
-                        errorCode = error.code,
-                        notifyEnabled = false,
-                    )
-                }
+                // Do not acquire operationLock here: sync callers already hold it.
+                finishLocalRevocationLocked(
+                    currentSession?.linkId ?: currentLink?.linkId,
+                    error.code,
+                )
             }
             else -> _state.update {
                 it.copy(status = GerinAgentStatus.OFFLINE, busy = false, errorCode = error.code)

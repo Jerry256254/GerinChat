@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 /**
@@ -67,6 +68,7 @@ object HertzDimensions {
     val CardPadding = 16.dp
     val DialogPadding = 24.dp
     val DialogMaxWidth = 420.dp
+    val DialogContentMaxHeight = 360.dp
     val CrashReportMaxHeight = 420.dp
     val SheetHandleWidth = 40.dp
     val SheetHandleHeight = 4.dp
@@ -145,12 +147,16 @@ object HertzDimensions {
     val ComposerBarHeight = 56.dp
     val ComposerControlVisualSize = ControlVisualSize
     val ComposerIconSize = ControlIconSize
+    val ComposerRowHorizontalPadding = Grid
+    /** Alpha-centroid corrections measured from the supplied SVG artwork at 20 dp. */
+    val ComposerSendIconOffset = DpOffset((-1.25).dp, 1.5.dp)
+    val ComposerAttachIconOffset = DpOffset(0.dp, (-0.25).dp)
     val VoiceCompactHeight = 32.dp
     val VoiceWaveHeight = 24.dp
     val VoiceBarWidth = 3.dp
     val VoiceBarGap = 3.dp
     val VoiceBarMinHeight = 4.dp
-    val HomeGerinAvatarSize = 72.dp
+    val HomeGerinAvatarSize = 56.dp
     val ProfileTileHeight = 150.dp
     val ProfileTileIconSize = 20.dp
     val TypingBubbleMinWidth = 64.dp

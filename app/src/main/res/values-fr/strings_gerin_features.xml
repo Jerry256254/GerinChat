@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">L\'utilisation automatique est en pause.</string>
     <string name="gerin_vault_always">Toujours autoriser</string>
     <string name="gerin_vault_scope_missing_body">L\'appairage actuel ne dispose pas de l\'autorisation gerin.agent.vault. Les autres fonctions de Gerin restent disponibles.</string>
+    <string name="gerin_feature_open">Ouvrir</string>
+    <string name="gerin_feature_copy_link">Copier le lien</string>
+    <string name="gerin_feature_link_copied">Lien copié.</string>
+    <string name="gerin_feature_copy_failed">Impossible de copier le lien. Vérifie que le Space possède un lien public valide.</string>
+    <string name="gerin_feature_open_failed">Impossible d\'ouvrir le lien. Vérifie le lien public du Space et qu\'un navigateur est disponible.</string>
+    <string name="gerin_feature_created_at">Créé : %1$s</string>
+    <string name="gerin_feature_updated_at">Mis à jour : %1$s</string>
     <string name="gerin_feature_load_more">Charger plus</string>
+    <string name="gerin_devices_title">Appareils connectés</string>
+    <string name="gerin_devices_subtitle">Gère les applis et les appareils connectés à ton compte Gerin.</string>
+    <string name="gerin_devices_empty">Aucun appareil connecté pour le moment.</string>
+    <string name="gerin_devices_current">Cet appareil</string>
+    <string name="gerin_devices_last_seen">Dernière activité : %1$s</string>
+    <string name="gerin_devices_revoke">Déconnecter l\'appareil</string>
+    <string name="gerin_devices_revoke_title">Déconnecter l\'appareil ?</string>
+    <string name="gerin_devices_revoke_body">L\'appareil perdra l\'accès à ton compte Gerin. L\'historique des messages dans cette appli reste conservé. S\'il s\'agit de l\'appareil actuel, tu seras déconnecté.</string>
+    <string name="gerin_devices_revoked">Appareil déconnecté.</string>
 </resources>

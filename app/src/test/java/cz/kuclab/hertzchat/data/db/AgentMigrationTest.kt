@@ -8,7 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentMigrationTest {
-    private fun recordSql(): List<String> {
+    private fun recordSql(
+        migration: androidx.room.migration.Migration = MIGRATION_16_17,
+    ): List<String> {
         val statements = mutableListOf<String>()
         val db = Proxy.newProxyInstance(
             SupportSQLiteDatabase::class.java.classLoader,
@@ -27,7 +29,7 @@ class AgentMigrationTest {
                 else -> null
             }
         } as SupportSQLiteDatabase
-        MIGRATION_16_17.migrate(db)
+        migration.migrate(db)
         return statements
     }
 
@@ -61,6 +63,28 @@ class AgentMigrationTest {
         assertFalse(sql.contains("DROP TABLE"))
         assertFalse(sql.contains("DELETE FROM"))
         assertFalse(sql.contains("ALTER TABLE"))
+        assertFalse(sql.contains("UPDATE contacts"))
+        assertFalse(sql.contains("UPDATE messages"))
+    }
+
+    @Test
+    fun `migration spans versions 17 to 18 and database uses schema 18`() {
+        assertEquals(17, MIGRATION_17_18.startVersion)
+        assertEquals(18, MIGRATION_17_18.endVersion)
+        // Room's @Database annotation has CLASS retention, so it is not
+        // available through runtime reflection in a JVM test.
+        assertEquals(AgentDao::class.java, AppDatabase::class.java.getMethod("agentDao").returnType)
+    }
+
+    @Test
+    fun `migration adds origin without deleting history and declares the matching index`() {
+        val sql = recordSql(MIGRATION_17_18).joinToString("\n")
+        assertTrue(sql.contains("ALTER TABLE agent_messages ADD COLUMN sourceLinkId TEXT"))
+        assertTrue(sql.contains("UPDATE agent_messages SET sourceLinkId = linkId WHERE fromMe = 1"))
+        assertTrue(sql.contains("index_agent_messages_linkId_sourceLinkId_clientMessageId"))
+        assertTrue(sql.contains("ON agent_messages(linkId, sourceLinkId, clientMessageId)"))
+        assertFalse(sql.contains("DROP TABLE"))
+        assertFalse(sql.contains("DELETE FROM"))
         assertFalse(sql.contains("UPDATE contacts"))
         assertFalse(sql.contains("UPDATE messages"))
     }

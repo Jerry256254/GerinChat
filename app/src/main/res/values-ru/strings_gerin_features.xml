@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">Автоматическое использование приостановлено.</string>
     <string name="gerin_vault_always">Всегда разрешать</string>
     <string name="gerin_vault_scope_missing_body">В текущем подключении нет разрешения gerin.agent.vault. Остальные функции Gerin остаются доступны.</string>
+    <string name="gerin_feature_open">Открыть</string>
+    <string name="gerin_feature_copy_link">Копировать ссылку</string>
+    <string name="gerin_feature_link_copied">Ссылка скопирована.</string>
+    <string name="gerin_feature_copy_failed">Не удалось скопировать ссылку. Проверь, что у Space есть действительная публичная ссылка.</string>
+    <string name="gerin_feature_open_failed">Не удалось открыть ссылку. Проверь публичную ссылку Space и доступность браузера.</string>
+    <string name="gerin_feature_created_at">Создано: %1$s</string>
+    <string name="gerin_feature_updated_at">Обновлено: %1$s</string>
     <string name="gerin_feature_load_more">Загрузить ещё</string>
+    <string name="gerin_devices_title">Подключённые устройства</string>
+    <string name="gerin_devices_subtitle">Управляй приложениями и устройствами, подключёнными к твоему аккаунту Gerin.</string>
+    <string name="gerin_devices_empty">Пока нет подключённых устройств.</string>
+    <string name="gerin_devices_current">Это устройство</string>
+    <string name="gerin_devices_last_seen">Последняя активность: %1$s</string>
+    <string name="gerin_devices_revoke">Отключить устройство</string>
+    <string name="gerin_devices_revoke_title">Отключить устройство?</string>
+    <string name="gerin_devices_revoke_body">Устройство потеряет доступ к аккаунту Gerin. История сообщений в этом приложении сохранится. Если это текущее устройство, ты выйдешь из аккаунта.</string>
+    <string name="gerin_devices_revoked">Устройство отключено.</string>
 </resources>

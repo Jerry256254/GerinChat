@@ -116,6 +116,12 @@ data class AgentMessage(
     val deliveryState: AgentDeliveryState = AgentDeliveryState.SENT,
     val attachments: List<AgentAttachment> = emptyList(),
     val isFinal: Boolean = true,
+    /** Origin app link; linkId above is only the local storage/sync link. */
+    val sourceLinkId: String? = null,
+    /** Local legacy visibility flag; conversation rendering intentionally includes it. */
+    val archived: Boolean = false,
+    /** UI-only: backed by a retryable row in the current local outbox. */
+    val retryAvailable: Boolean = false,
 )
 
 data class AgentMessageEvent(
@@ -125,25 +131,17 @@ data class AgentMessageEvent(
     val final: Boolean,
     val sourceLinkId: String? = null,
     val jobId: String? = null,
+    val conversationId: String? = null,
 ) : AgentChannelEvent
 
 /**
- * Defense-in-depth visibility rule used by the repository and JVM tests.
- * A mislabeled own echo is accepted only when the random clientMessageId already
- * exists locally and appLinkId identifies this exact link. Ordinary web messages
- * have neither proof and remain rejected.
+ * Agent answers are visible for every known trigger origin. User messages are
+ * accepted only from the app channel; web-origin user messages stay private even
+ * when a local clientMessageId happens to match.
  */
-fun agentMessageOriginAllowed(
-    event: AgentMessageEvent,
-    matchingLocalClientMessage: Boolean = false,
-): Boolean {
-    // agent.message is already the agent's answer, whichever client triggered it.
-    // Known trigger origins must not hide that answer; user.message stays strict below.
+fun agentMessageOriginAllowed(event: AgentMessageEvent): Boolean {
     if (!event.message.fromMe) return event.origin in setOf("agent", "web", "app")
-    if (event.origin == "app") return true
-    return matchingLocalClientMessage &&
-        !event.message.clientMessageId.isNullOrBlank() &&
-        event.sourceLinkId == event.message.linkId
+    return event.origin == "app"
 }
 
 /** True when a canonical echo exists but its POST receipt/job still needs idempotent recovery. */
@@ -219,11 +217,14 @@ fun isValidAgentAttachmentId(value: String): Boolean =
 
 fun isValidAgentJobId(value: String): Boolean = isValidAgentAttachmentId(value)
 
+fun isValidAgentLinkId(value: String): Boolean = isValidAgentAttachmentId(value)
+
 data class AgentProgressEvent(
     override val seq: Long,
     val progress: AgentProgress,
     val jobId: String? = null,
     val messageId: String? = null,
+    val conversationId: String? = null,
 ) : AgentChannelEvent
 
 /** A stop confirmation for exactly one job; it never cancels the rest of the queue. */
@@ -241,6 +242,7 @@ data class AgentDeletedEvent(
     val deletedAtEpochMs: Long,
     val origin: String?,
     val sourceLinkId: String? = null,
+    val conversationId: String? = null,
 ) : AgentChannelEvent
 
 data class AgentErrorEvent(
@@ -248,6 +250,7 @@ data class AgentErrorEvent(
     val code: String,
     val jobId: String? = null,
     val messageId: String? = null,
+    val conversationId: String? = null,
 ) : AgentChannelEvent
 
 data class AgentInputRequiredEvent(

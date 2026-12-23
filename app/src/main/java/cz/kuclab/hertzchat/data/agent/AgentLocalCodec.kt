@@ -8,6 +8,7 @@ import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -125,6 +126,7 @@ object AgentLocalCodec {
         linkId = linkId,
         messageId = messageId,
         clientMessageId = clientMessageId,
+        sourceLinkId = sourceLinkId,
         seq = seq,
         fromMe = fromMe,
         text = text,
@@ -132,6 +134,7 @@ object AgentLocalCodec {
         revision = revision,
         replyToOrigin = replyToOrigin,
         deleted = deleted,
+        archived = archived,
         deliveryState = runCatching { AgentDeliveryState.valueOf(deliveryState) }
             .getOrDefault(AgentDeliveryState.FAILED),
         attachments = decodeAttachments(attachmentsJson),
@@ -142,6 +145,7 @@ object AgentLocalCodec {
         linkId = linkId,
         messageId = messageId,
         clientMessageId = clientMessageId,
+        sourceLinkId = sourceLinkId,
         seq = seq,
         fromMe = fromMe,
         text = text,
@@ -149,15 +153,18 @@ object AgentLocalCodec {
         revision = revision,
         replyToOrigin = replyToOrigin,
         deleted = deleted,
-        archived = false,
+        archived = archived,
         deliveryState = deliveryState.name,
         attachmentsJson = encodeAttachments(attachments),
         isFinal = isFinal,
     )
 
-    private fun JsonObject.string(key: String): String? =
-        (this[key] as? JsonPrimitive)?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+    private fun JsonObject.string(key: String): String? {
+        val primitive = this[key] as? JsonPrimitive ?: return null
+        if (primitive == JsonNull) return null
+        return runCatching { primitive.jsonPrimitive.content }.getOrNull()
             ?.takeIf { it.isNotBlank() }
+    }
 
     private fun JsonObject.long(key: String): Long? =
         (this[key] as? JsonPrimitive)?.let { runCatching { it.jsonPrimitive.content.toLong() }.getOrNull() }

@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">Automatické použití je pozastavené.</string>
     <string name="gerin_vault_always">Vždy povolit</string>
     <string name="gerin_vault_scope_missing_body">Stávající párování nemá oprávnění gerin.agent.vault. Ostatní funkce Gerina zůstávají dostupné.</string>
+    <string name="gerin_feature_open">Otevřít</string>
+    <string name="gerin_feature_copy_link">Kopírovat odkaz</string>
+    <string name="gerin_feature_link_copied">Odkaz byl zkopírován.</string>
+    <string name="gerin_feature_copy_failed">Odkaz se nepodařilo zkopírovat. Zkontroluj platný veřejný odkaz Space.</string>
+    <string name="gerin_feature_open_failed">Odkaz se nepodařilo otevřít. Zkontroluj platný veřejný odkaz Space a dostupný prohlížeč.</string>
+    <string name="gerin_feature_created_at">Vytvořeno: %1$s</string>
+    <string name="gerin_feature_updated_at">Upraveno: %1$s</string>
     <string name="gerin_feature_load_more">Načíst další</string>
+    <string name="gerin_devices_title">Připojená zařízení</string>
+    <string name="gerin_devices_subtitle">Správa aplikací a zařízení připojených k tvému Gerin účtu.</string>
+    <string name="gerin_devices_empty">Zatím nejsou připojená žádná zařízení.</string>
+    <string name="gerin_devices_current">Toto zařízení</string>
+    <string name="gerin_devices_last_seen">Naposledy aktivní: %1$s</string>
+    <string name="gerin_devices_revoke">Odpojit zařízení</string>
+    <string name="gerin_devices_revoke_title">Odpojit zařízení?</string>
+    <string name="gerin_devices_revoke_body">Zařízení ztratí přístup k Gerin účtu. Historie zpráv v této aplikaci zůstane zachovaná. U aktuálního zařízení se odhlásíš.</string>
+    <string name="gerin_devices_revoked">Zařízení bylo odpojeno.</string>
 </resources>

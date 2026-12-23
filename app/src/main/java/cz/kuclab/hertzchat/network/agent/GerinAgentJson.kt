@@ -140,6 +140,7 @@ object GerinAgentJson {
                 progress = parseProgress(source),
                 jobId = source.optionalJobId(),
                 messageId = source.string("messageId", "message_id"),
+                conversationId = source.string("conversationId", "conversation_id"),
             )
             "agent.stopped" -> {
                 val conversationId = source.string("conversationId", "conversation_id")
@@ -167,6 +168,7 @@ object GerinAgentJson {
                     origin = source.string("origin")
                         ?: throw AgentContractException("Deletion origin is missing"),
                     sourceLinkId = source.string("appLinkId", "app_link_id"),
+                    conversationId = source.string("conversationId", "conversation_id"),
                 )
             }
             "agent.error" -> AgentErrorEvent(
@@ -174,6 +176,7 @@ object GerinAgentJson {
                 code = source.string("code", "errorCode", "error_code") ?: "AGENT_ERROR",
                 jobId = source.optionalJobId(),
                 messageId = source.string("messageId", "message_id"),
+                conversationId = source.string("conversationId", "conversation_id"),
             )
             "agent.input_required", "input_required" -> AgentInputRequiredEvent(seq)
             else -> AgentUnknownEvent(
@@ -215,6 +218,22 @@ object GerinAgentJson {
             state = state,
             idempotent = root.bool("idempotent") ?: false,
         )
+    }
+
+    fun parseJobList(body: String): List<AgentJobSnapshot> {
+        val root = objectBody(body).let { it.obj("data") ?: it }
+        val array = root["jobs"] as? JsonArray
+            ?: throw AgentContractException("Jobs array is missing")
+        if (array.size > 200) throw AgentContractException("Too many jobs")
+        val jobs = array.map { element ->
+            val obj = element as? JsonObject
+                ?: throw AgentContractException("Invalid job snapshot")
+            parseJobSnapshot(obj.toString())
+        }
+        if (jobs.map { it.jobId }.distinct().size != jobs.size) {
+            throw AgentContractException("Duplicate job id")
+        }
+        return jobs
     }
 
     fun parseJobSnapshot(body: String, requireStopResponse: Boolean = false): AgentJobSnapshot {
@@ -306,10 +325,13 @@ object GerinAgentJson {
         if (type == "agent.message" && finalValue == null) {
             throw AgentContractException("Agent message final flag is missing")
         }
+        val sourceLinkId = messageSource.string("appLinkId", "app_link_id")
+            ?: source.string("appLinkId", "app_link_id")
         val message = AgentMessage(
             linkId = linkId,
             messageId = messageId,
             clientMessageId = messageSource.string("clientMessageId", "client_message_id"),
+            sourceLinkId = sourceLinkId,
             seq = seq,
             fromMe = type == "user.message",
             text = messageSource.string("text") ?: "",
@@ -324,9 +346,10 @@ object GerinAgentJson {
             message = message,
             origin = origin,
             final = finalValue ?: true,
-            sourceLinkId = messageSource.string("appLinkId", "app_link_id")
-                ?: source.string("appLinkId", "app_link_id"),
+            sourceLinkId = sourceLinkId,
             jobId = messageSource.optionalJobId() ?: source.optionalJobId(),
+            conversationId = messageSource.string("conversationId", "conversation_id")
+                ?: source.string("conversationId", "conversation_id"),
         )
     }
 
@@ -381,6 +404,9 @@ object GerinAgentJson {
     private fun JsonObject.string(vararg keys: String): String? {
         keys.forEach { key ->
             val element = this[key] as? JsonPrimitive ?: return@forEach
+            // JsonNull is also a JsonPrimitive; its content is the literal
+            // string "null", which must never become an id/origin/code value.
+            if (element == JsonNull) return@forEach
             val value = runCatching { element.jsonPrimitive.content }.getOrNull() ?: return@forEach
             if (value.isNotBlank()) return value
         }
@@ -439,8 +465,10 @@ object GerinAgentJson {
     private fun JsonObject.stringSet(vararg keys: String): Set<String>? {
         keys.forEach { key ->
             val element = this[key] as? JsonArray ?: return@forEach
-            return element.mapNotNull { (it as? JsonPrimitive)?.jsonPrimitive?.content }
-                .filter { it.isNotBlank() }.toCollection(linkedSetOf())
+            return element.mapNotNull { item ->
+                val primitive = item as? JsonPrimitive ?: return@mapNotNull null
+                if (primitive == JsonNull) null else primitive.jsonPrimitive.content
+            }.filter { it.isNotBlank() }.toCollection(linkedSetOf())
         }
         return null
     }

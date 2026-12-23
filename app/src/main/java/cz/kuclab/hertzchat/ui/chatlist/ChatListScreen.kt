@@ -121,43 +121,20 @@ fun ChatListScreen(
 
     Scaffold(
         floatingActionButton = {
-            // Gerin is the supplied mascot with his name underneath, not another
-            // pill. The whole avatar/name area opens the same native chat; the
-            // new-chat action keeps its bounded width and single-line label.
+            // The floating Gerin action is a small blurred circle aligned with
+            // the right edge of New chat. Its 48 dp minimum touch target and
+            // content description remain intact even without a visible label.
             Column(
                 modifier = Modifier.width(IntrinsicSize.Max).onSizeChanged { actionsHeightPx = it.height },
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
             ) {
-                GlassSurface(
-                    shape = HertzShapes.Control,
-                    fill = Color.Transparent,
-                    showEdge = false,
-                    shadowElevation = HertzDimensions.NoElevation,
+                GerinContactAvatar(
+                    size = HertzDimensions.HomeGerinAvatarSize,
+                    contentDescription = stringResource(R.string.settings_section_assistant),
                     onClick = onOpenAssistant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = HertzDimensions.Grid),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        GerinContactAvatar(
-                            size = HertzDimensions.HomeGerinAvatarSize,
-                            contentDescription = stringResource(R.string.settings_section_assistant),
-                        )
-                        Text(
-                            stringResource(R.string.settings_section_assistant),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = HertzGlass.contentOnGlass(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = HertzDimensions.Grid),
-                        )
-                    }
-                }
+                    hazeState = hazeState,
+                )
                 GlassSurface(
                     shape = HertzShapes.Pill,
                     fill = MaterialTheme.colorScheme.primary,

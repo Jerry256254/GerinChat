@@ -32,8 +32,10 @@ class GerinAgentDurryContractTest {
         val user = page.events[0] as AgentMessageEvent
         assertEquals("app", user.origin)
         assertEquals("link-1", user.sourceLinkId)
+        assertEquals("link-1", user.message.sourceLinkId)
+        assertEquals("conversation-1", user.conversationId)
         assertEquals("payload-capture-a1", user.message.clientMessageId)
-        assertTrue(agentMessageOriginAllowed(user, matchingLocalClientMessage = true))
+        assertTrue(agentMessageOriginAllowed(user))
         val reply = page.events[3] as AgentMessageEvent
         assertEquals("agent", reply.origin)
         assertEquals("PONG", reply.message.text)
@@ -65,6 +67,8 @@ class GerinAgentDurryContractTest {
         )
         assertTrue(active.active)
         assertFalse(active.stopped)
+        assertNull(active.code)
+        assertNull(active.resultMessageId)
 
         val stopped = GerinAgentJson.parseJobSnapshot(
             """{"jobId":"job-1","conversationId":"conversation-1","messageId":"user-message-1","state":"chyba","code":"E_ZRUSENO","resultMessageId":null,"stopped":true,"terminal":true,"createdAt":"2026-12-22T21:57:47.988Z","updatedAt":"2026-12-22T21:58:00.000Z","alreadyTerminal":false}""",

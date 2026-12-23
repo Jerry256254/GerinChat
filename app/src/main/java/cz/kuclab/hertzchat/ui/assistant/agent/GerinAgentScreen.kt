@@ -100,6 +100,7 @@ import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
+import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
 import cz.kuclab.hertzchat.ui.common.rememberSharedAtomAngle
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -351,7 +352,7 @@ fun GerinAgentScreen(
                             }
                         }
                     }
-                    items(rows, key = { row -> "${row.message.linkId}:${row.message.messageId}" }) { row ->
+                    items(rows, key = { row -> row.message.messageId }) { row ->
                         AgentMessageRow(
                             row = row,
                             sharedPendingAngle = sharedPendingAngle,
@@ -373,15 +374,38 @@ fun GerinAgentScreen(
                 title = "Gerin",
                 hazeState = hazeState,
                 onBack = onBack,
-                leading = {
-                    GerinContactAvatar(
-                        size = HertzDimensions.AvatarSize,
-                        contentDescription = stringResource(R.string.gerin_agent_profile_open),
-                        state = mascotState,
-                        onClick = { profileOpen = true },
-                    )
-                },
                 onTitleClick = { profileOpen = true },
+                titleContent = {
+                    // One connected contact pill like ordinary chats, mirrored:
+                    // the 48 dp mascot caps the right end opposite Back.
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(start = HertzDimensions.GridXLarge),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Gerin",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HertzGlass.contentOnGlass(),
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = HertzDimensions.GridMedium),
+                        )
+                        GerinContactAvatar(
+                            size = HertzDimensions.TouchTarget,
+                            contentDescription = stringResource(R.string.gerin_agent_profile_open),
+                            state = mascotState,
+                            onClick = { profileOpen = true },
+                            hazeState = hazeState,
+                        )
+                    }
+                },
                 modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { chromeHeightPx = it.height },
             )
 
@@ -645,14 +669,9 @@ private fun AgentComposer(
             placeholder = stringResource(R.string.gerin_agent_message_placeholder),
             leading = {
                 Box {
-                    GlassCircleButton(
-                        icon = HertzIcons.Attach,
+                    ChatInputAttachButton(
                         contentDescription = stringResource(R.string.chat_attach),
                         onClick = { onAttachMenuChange(true) },
-                        size = HertzDimensions.TouchTarget,
-                        visualSize = HertzDimensions.ComposerControlVisualSize,
-                        iconSize = HertzDimensions.ComposerIconSize,
-                        showFocusRing = false,
                         hazeState = hazeState,
                     )
                     GlassMenu(
@@ -727,14 +746,6 @@ private fun AgentMessageRow(
 ) {
     val message = row.message
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (message.replyToOrigin == "web") {
-            Text(
-                stringResource(R.string.gerin_agent_reply_web),
-                style = MaterialTheme.typography.labelSmall,
-                color = HertzGlass.accentText(),
-                modifier = Modifier.padding(bottom = HertzDimensions.Grid),
-            )
-        }
         val group = row.group
         if (group == null) {
             Box(
@@ -786,11 +797,13 @@ private fun AgentMessageRow(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GlassTextButton(
-                    stringResource(R.string.common_retry),
-                    onClick = onRetryOutbox,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (message.retryAvailable) {
+                    GlassTextButton(
+                        stringResource(R.string.common_retry),
+                        onClick = onRetryOutbox,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -874,6 +887,11 @@ private fun GerinProfileContent(
             modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
         )
         GerinProfileActionCard(
+            title = stringResource(R.string.gerin_devices_title),
+            onClick = { onOpenFeature(GerinFeature.DEVICES) },
+            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+        )
+        GerinProfileActionCard(
             title = stringResource(R.string.gerin_agent_password_manager),
             onClick = { onOpenFeature(GerinFeature.VAULT) },
             modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
@@ -932,12 +950,6 @@ private fun GerinProfileTile(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    HertzIcons.Heart,
-                    contentDescription = null,
-                    tint = tileColor,
-                    modifier = Modifier.size(HertzDimensions.ProfileTileIconSize),
-                )
                 Spacer(Modifier.weight(1f))
                 Icon(
                     HertzIcons.ChevronRight,

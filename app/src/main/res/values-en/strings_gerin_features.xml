@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">Automatic use is paused.</string>
     <string name="gerin_vault_always">Always allow</string>
     <string name="gerin_vault_scope_missing_body">The current pairing lacks the gerin.agent.vault permission. Other Gerin features remain available.</string>
+    <string name="gerin_feature_open">Open</string>
+    <string name="gerin_feature_copy_link">Copy link</string>
+    <string name="gerin_feature_link_copied">Link copied.</string>
+    <string name="gerin_feature_copy_failed">Could not copy the link. Check that the Space has a valid public link.</string>
+    <string name="gerin_feature_open_failed">Could not open the link. Check the public Space link and that a browser is available.</string>
+    <string name="gerin_feature_created_at">Created: %1$s</string>
+    <string name="gerin_feature_updated_at">Updated: %1$s</string>
     <string name="gerin_feature_load_more">Load more</string>
+    <string name="gerin_devices_title">Connected devices</string>
+    <string name="gerin_devices_subtitle">Manage apps and devices connected to your Gerin account.</string>
+    <string name="gerin_devices_empty">No devices are connected yet.</string>
+    <string name="gerin_devices_current">This device</string>
+    <string name="gerin_devices_last_seen">Last active: %1$s</string>
+    <string name="gerin_devices_revoke">Disconnect device</string>
+    <string name="gerin_devices_revoke_title">Disconnect device?</string>
+    <string name="gerin_devices_revoke_body">The device will lose access to your Gerin account. Message history in this app stays intact. If this is the current device, you will be logged out.</string>
+    <string name="gerin_devices_revoked">Device disconnected.</string>
 </resources>

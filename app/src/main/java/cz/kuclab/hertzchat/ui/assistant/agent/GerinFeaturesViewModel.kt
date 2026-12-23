@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.data.agent.features.GerinDevicesRepository
+import cz.kuclab.hertzchat.data.agent.features.GerinDevicesState
 import cz.kuclab.hertzchat.data.agent.features.GerinFilesRepository
 import cz.kuclab.hertzchat.data.agent.features.GerinGalleryPagination
 import cz.kuclab.hertzchat.data.agent.features.GerinGalleryRepository
@@ -30,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Native, API-only sections reachable from the Gerin profile. No WebView is involved. */
-enum class GerinFeature { MEMORY, SOUL, SPACES, FILES, GALLERY, VAULT }
+enum class GerinFeature { MEMORY, SOUL, SPACES, FILES, GALLERY, DEVICES, VAULT }
 
 @HiltViewModel
 class GerinFeaturesViewModel @Inject constructor(
@@ -39,6 +41,7 @@ class GerinFeaturesViewModel @Inject constructor(
     private val spacesRepository: GerinSpacesRepository,
     private val galleryRepository: GerinGalleryRepository,
     private val filesRepository: GerinFilesRepository,
+    private val devicesRepository: GerinDevicesRepository,
     private val vaultRepository: GerinVaultRepository,
     private val mediaStorage: MediaStorage,
 ) : ViewModel() {
@@ -67,6 +70,8 @@ class GerinFeaturesViewModel @Inject constructor(
     val filesHasMore: StateFlow<Boolean> = filesRepository.hasMore
     val filesUsedBytes: StateFlow<Long> = filesRepository.usedBytes
     val filesQuotaBytes: StateFlow<Long> = filesRepository.quotaBytes
+
+    val devicesState: StateFlow<GerinDevicesState> = devicesRepository.state
 
     val vaultCredentials: StateFlow<List<VaultCredentialMetadata>> = vaultRepository.credentials
     val vaultLocked: StateFlow<Boolean> = vaultRepository.locked
@@ -105,11 +110,16 @@ class GerinFeaturesViewModel @Inject constructor(
         _activeFeature.value = null
         _noticeCode.value = null
         vaultRepository.lock()
+        devicesRepository.reset()
         resetJob = viewModelScope.launch {
             memorySoulRepository.reset()
             spacesRepository.reset()
             filesRepository.reset()
         }
+    }
+
+    fun showNotice(code: String) {
+        _noticeCode.value = code
     }
 
     fun refreshActive() {
@@ -129,6 +139,7 @@ class GerinFeaturesViewModel @Inject constructor(
             GerinFeature.SPACES -> spacesRepository.load()
             GerinFeature.FILES -> filesRepository.load()
             GerinFeature.GALLERY -> galleryRepository.load()
+            GerinFeature.DEVICES -> devicesRepository.load()
             GerinFeature.VAULT -> vaultRepository.list()
         }
     }
@@ -236,6 +247,15 @@ class GerinFeaturesViewModel @Inject constructor(
             val success = result.isSuccess
             _noticeCode.value = if (success) "DELETED" else "ACTION_FAILED"
             onResult(success)
+        }
+    }
+
+    fun revokeDevice(linkId: String, onResult: (Boolean) -> Unit = {}) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val revoked = devicesRepository.revoke(linkId)
+            if (revoked) _noticeCode.value = "DEVICE_REVOKED"
+            onResult(revoked)
         }
     }
 

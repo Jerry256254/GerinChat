@@ -12,63 +12,73 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Real SQLCipher + Room validation; unlike the JVM proxy test this executes Room's schema checks. */
+/** Real SQLCipher + Room validation; these tests require an Android runtime. */
 @RunWith(AndroidJUnit4::class)
 class AgentRoomMigrationTest {
-    @Test
-    fun migration16To17CreatesAgentTablesAndPreservesOtherSchema() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val dbName = "agent-migration-${System.nanoTime()}.db"
-        SQLiteDatabase.loadLibs(context)
-        // SupportFactory clears its passphrase after the first close. Every
-        // reopen therefore needs a fresh factory with the same test passphrase.
-        fun newFactory() = SupportFactory(ByteArray(32) { 0x42 })
+    private fun newFactory() = SupportFactory(ByteArray(32) { 0x42 })
 
-        fun roomDatabase() = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+    private fun roomDatabase(context: android.content.Context, dbName: String) =
+        Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .openHelperFactory(newFactory())
-            .addMigrations(MIGRATION_16_17)
+            .addMigrations(MIGRATION_16_17, MIGRATION_17_18)
             .build()
 
+    private fun rawHelper(context: android.content.Context, dbName: String): SupportSQLiteOpenHelper {
+        val callback = object : SupportSQLiteOpenHelper.Callback(18) {
+            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
+            override fun onUpgrade(
+                db: androidx.sqlite.db.SupportSQLiteDatabase,
+                oldVersion: Int,
+                newVersion: Int,
+            ) = Unit
+            override fun onDowngrade(
+                db: androidx.sqlite.db.SupportSQLiteDatabase,
+                oldVersion: Int,
+                newVersion: Int,
+            ) = Unit
+        }
+        return newFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build(),
+        )
+    }
+
+    private fun createCurrentSchema(context: android.content.Context, dbName: String) {
+        val initial = roomDatabase(context, dbName)
+        initial.openHelper.writableDatabase
+        initial.close()
+    }
+
+    @Test
+    fun migration16To18CreatesAgentTablesAndPreservesOtherSchema() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dbName = "agent-migration-16-${System.nanoTime()}.db"
+        SQLiteDatabase.loadLibs(context)
+        var rawHelper: SupportSQLiteOpenHelper? = null
         var migrated: AppDatabase? = null
         try {
-            // Create the complete current schema first. Version 16 differs only by
-            // the four agent tables, so removing them gives a realistic v16 DB
-            // without requiring exported schema JSON (the app deliberately has none).
-            val initial = roomDatabase()
-            initial.openHelper.writableDatabase
-            initial.close()
-            val callback = object : SupportSQLiteOpenHelper.Callback(17) {
-                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
-                override fun onUpgrade(
-                    db: androidx.sqlite.db.SupportSQLiteDatabase,
-                    oldVersion: Int,
-                    newVersion: Int,
-                ) = Unit
-            }
-            val helper = newFactory().create(
-                SupportSQLiteOpenHelper.Configuration.builder(context)
-                    .name(dbName)
-                    .callback(callback)
-                    .build(),
-            )
+            createCurrentSchema(context, dbName)
+            val helper = rawHelper(context, dbName).also { rawHelper = it }
             val raw = helper.writableDatabase
-            check(raw.version == 17)
+            check(raw.version == 18)
             listOf("agent_outbox", "agent_messages", "agent_sync_state", "agent_links").forEach {
                 raw.execSQL("DROP TABLE IF EXISTS $it")
             }
             raw.version = 16
             helper.close()
+            rawHelper = null
 
-            val migratedDb = roomDatabase()
+            val migratedDb = roomDatabase(context, dbName)
             migrated = migratedDb
             val db = migratedDb.openHelper.writableDatabase
-            assertEquals(17, db.version)
+            assertEquals(18, db.version)
             val tables = mutableSetOf<String>()
             db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'agent_%'").use { cursor ->
                 while (cursor.moveToNext()) tables += cursor.getString(0)
             }
             assertTrue(tables.containsAll(setOf("agent_links", "agent_sync_state", "agent_messages", "agent_outbox")))
-
             runBlocking {
                 val dao = migratedDb.agentDao()
                 dao.upsertLink(
@@ -84,16 +94,6 @@ class AgentRoomMigrationTest {
                         notifyEnabled = false,
                         createdAtEpochMs = 1L,
                         lastSeenAtEpochMs = 1L,
-                    ),
-                )
-                dao.upsertSyncState(
-                    AgentSyncStateEntity(
-                        linkId = "link",
-                        afterSeq = 0L,
-                        oldestSeq = 0L,
-                        latestSeq = 0L,
-                        lastSyncAtEpochMs = 1L,
-                        lastErrorCode = null,
                     ),
                 )
                 dao.upsertMessage(
@@ -113,9 +113,74 @@ class AgentRoomMigrationTest {
                     ),
                 )
                 assertEquals("migrated", dao.findMessage("link", "message")?.text)
-                assertEquals("link", dao.findLink("link")?.linkId)
             }
         } finally {
+            rawHelper?.close()
+            migrated?.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration17To18AddsOriginBackfillsHistoryAndCreatesIndex() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dbName = "agent-migration-17-${System.nanoTime()}.db"
+        SQLiteDatabase.loadLibs(context)
+        var rawHelper: SupportSQLiteOpenHelper? = null
+        var migrated: AppDatabase? = null
+        try {
+            createCurrentSchema(context, dbName)
+            val helper = rawHelper(context, dbName).also { rawHelper = it }
+            val raw = helper.writableDatabase
+            check(raw.version == 18)
+            raw.execSQL("DROP TABLE IF EXISTS agent_messages")
+            raw.execSQL(
+                """
+                CREATE TABLE agent_messages (
+                    linkId TEXT NOT NULL,
+                    messageId TEXT NOT NULL,
+                    clientMessageId TEXT,
+                    seq INTEGER NOT NULL,
+                    fromMe INTEGER NOT NULL,
+                    text TEXT NOT NULL,
+                    timestamp INTEGER NOT NULL,
+                    revision INTEGER NOT NULL,
+                    replyToOrigin TEXT,
+                    deleted INTEGER NOT NULL,
+                    archived INTEGER NOT NULL,
+                    deliveryState TEXT NOT NULL,
+                    attachmentsJson TEXT NOT NULL,
+                    isFinal INTEGER NOT NULL DEFAULT 1,
+                    PRIMARY KEY(linkId, messageId)
+                )
+                """.trimIndent(),
+            )
+            raw.execSQL("CREATE INDEX index_agent_messages_linkId_timestamp_seq ON agent_messages(linkId, timestamp, seq)")
+            raw.execSQL("CREATE INDEX index_agent_messages_linkId_clientMessageId ON agent_messages(linkId, clientMessageId)")
+            raw.execSQL(
+                "INSERT INTO agent_messages (linkId, messageId, clientMessageId, seq, fromMe, text, timestamp, revision, replyToOrigin, deleted, archived, deliveryState, attachmentsJson, isFinal) " +
+                    "VALUES ('link', 'message', 'client', 1, 1, 'keep me', 1, 0, NULL, 0, 0, 'SENT', '[]', 1)",
+            )
+            raw.version = 17
+            helper.close()
+            rawHelper = null
+
+            val migratedDb = roomDatabase(context, dbName)
+            migrated = migratedDb
+            val db = migratedDb.openHelper.writableDatabase
+            assertEquals(18, db.version)
+            runBlocking {
+                val message = migratedDb.agentDao().findMessage("link", "message")
+                assertEquals("keep me", message?.text)
+                assertEquals("link", message?.sourceLinkId)
+            }
+            var indexFound = false
+            db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_agent_messages_linkId_sourceLinkId_clientMessageId'").use { cursor ->
+                indexFound = cursor.moveToFirst()
+            }
+            assertTrue(indexFound)
+        } finally {
+            rawHelper?.close()
             migrated?.close()
             context.deleteDatabase(dbName)
         }

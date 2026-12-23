@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">Автоматичне використання призупинено.</string>
     <string name="gerin_vault_always">Завжди дозволяти</string>
     <string name="gerin_vault_scope_missing_body">Поточному підключенню бракує дозволу gerin.agent.vault. Інші функції Gerin залишаються доступними.</string>
+    <string name="gerin_feature_open">Відкрити</string>
+    <string name="gerin_feature_copy_link">Копіювати посилання</string>
+    <string name="gerin_feature_link_copied">Посилання скопійовано.</string>
+    <string name="gerin_feature_copy_failed">Не вдалося скопіювати посилання. Перевір, чи має Space дійсне публічне посилання.</string>
+    <string name="gerin_feature_open_failed">Не вдалося відкрити посилання. Перевір публічне посилання Space і доступність браузера.</string>
+    <string name="gerin_feature_created_at">Створено: %1$s</string>
+    <string name="gerin_feature_updated_at">Оновлено: %1$s</string>
     <string name="gerin_feature_load_more">Завантажити ще</string>
+    <string name="gerin_devices_title">Підключені пристрої</string>
+    <string name="gerin_devices_subtitle">Керуй застосунками й пристроями, підключеними до твого облікового запису Gerin.</string>
+    <string name="gerin_devices_empty">Поки немає підключених пристроїв.</string>
+    <string name="gerin_devices_current">Цей пристрій</string>
+    <string name="gerin_devices_last_seen">Остання активність: %1$s</string>
+    <string name="gerin_devices_revoke">Відключити пристрій</string>
+    <string name="gerin_devices_revoke_title">Відключити пристрій?</string>
+    <string name="gerin_devices_revoke_body">Пристрій втратить доступ до облікового запису Gerin. Історія повідомлень у цьому застосунку збережеться. Якщо це поточний пристрій, ти вийдеш з облікового запису.</string>
+    <string name="gerin_devices_revoked">Пристрій відключено.</string>
 </resources>

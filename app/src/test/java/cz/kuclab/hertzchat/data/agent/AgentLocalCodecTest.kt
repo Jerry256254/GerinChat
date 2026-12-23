@@ -5,10 +5,14 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeOutgoing
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeOutgoing
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.mergeReceiptAttachments
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toEntity
+import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
+import cz.kuclab.hertzchat.data.db.AgentMessageEntity
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AgentLocalCodecTest {
@@ -105,6 +109,38 @@ class AgentLocalCodecTest {
         } catch (expected: AgentContractException) {
             // expected
         }
+    }
+
+    @Test
+    fun `message origin and legacy archived flag round trip without being cleared`() {
+        val entity = AgentMessageEntity(
+            linkId = "storage",
+            messageId = "message",
+            clientMessageId = "client",
+            seq = 4L,
+            fromMe = true,
+            text = "text",
+            timestamp = 4L,
+            revision = 1L,
+            replyToOrigin = null,
+            deleted = false,
+            archived = true,
+            deliveryState = "SENT",
+            attachmentsJson = "[]",
+            sourceLinkId = "origin",
+        )
+        val model = with(AgentLocalCodec) { entity.toModel() }
+        assertEquals("origin", model.sourceLinkId)
+        assertEquals(true, model.archived)
+        assertEquals(entity, with(AgentLocalCodec) { model.toEntity() })
+    }
+
+    @Test
+    fun `JSON null local path stays absent rather than becoming a path`() {
+        val attachment = decodeAttachments(
+            """[{"attachmentId":"a","fileName":"a.txt","mimeType":"text/plain","sizeBytes":1,"localPath":null}]""",
+        ).single()
+        assertNull(attachment.localPath)
     }
 
     @Test

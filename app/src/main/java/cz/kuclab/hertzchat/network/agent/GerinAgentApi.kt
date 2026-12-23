@@ -130,12 +130,25 @@ class GerinAgentApi internal constructor(
         val response = executeJson(
             authorized(GerinAgentContract.CHANNEL_BASE_PATH + "/messages", accessToken, jsonPost(body)),
         )
-        if (response.code != 202) throw AgentContractException("Send message expected HTTP 202")
+        if (response.code !in setOf(200, 202)) {
+            throw AgentContractException("Send message expected HTTP 202 or idempotent HTTP 200")
+        }
         val receipt = GerinAgentJson.parseSendReceipt(response.body)
+        if (response.code == 200 && !receipt.idempotent) {
+            throw AgentContractException("HTTP 200 send replay was not idempotent")
+        }
         if (receipt.clientMessageId != clientMessageId) {
             throw AgentContractException("Send receipt clientMessageId mismatch")
         }
         return receipt
+    }
+
+    suspend fun jobs(accessToken: String): List<AgentJobSnapshot> {
+        val response = executeJson(
+            authorized(GerinAgentContract.CHANNEL_BASE_PATH + "/jobs", accessToken),
+        )
+        if (response.code != 200) throw AgentContractException("Jobs list expected HTTP 200")
+        return GerinAgentJson.parseJobList(response.body)
     }
 
     suspend fun job(accessToken: String, jobId: String): AgentJobSnapshot {

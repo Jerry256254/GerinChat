@@ -1,5 +1,8 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,26 +33,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cz.kuclab.hertzchat.R
+import cz.kuclab.hertzchat.network.agent.features.AgentDeviceLink
 import cz.kuclab.hertzchat.network.agent.features.AgentFileMeta
 import cz.kuclab.hertzchat.network.agent.features.AgentGallerySpace
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
 import cz.kuclab.hertzchat.network.agent.features.GerinMemorySoulContract
 import cz.kuclab.hertzchat.network.agent.features.GerinSpacesGalleryContract
 import cz.kuclab.hertzchat.network.agent.features.VaultCredentialMetadata
+import cz.kuclab.hertzchat.network.agent.features.heygerinSpaceActionUrlOrNull
 import cz.kuclab.hertzchat.network.agent.features.isValidVaultOrigin
 import cz.kuclab.hertzchat.ui.common.AppCard
+import cz.kuclab.hertzchat.ui.common.GlassDivider
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
+import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
+import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,6 +79,7 @@ fun GerinFeatureContent(
         GerinFeature.SPACES -> SpacesFeature(viewModel, noticeCode, onBack)
         GerinFeature.FILES -> FilesFeature(viewModel, noticeCode, onBack)
         GerinFeature.GALLERY -> GalleryFeature(viewModel, noticeCode, onBack)
+        GerinFeature.DEVICES -> DevicesFeature(viewModel, noticeCode, onBack)
         GerinFeature.VAULT -> VaultFeature(viewModel, noticeCode, onBack)
     }
 }
@@ -332,12 +347,15 @@ private fun SpacesFeature(
     noticeCode: String?,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val spaces by viewModel.spaces.collectAsState()
     val busy by viewModel.spacesBusy.collectAsState()
     val errorCode by viewModel.spacesError.collectAsState()
     val pagination by viewModel.spacesPagination.collectAsState()
     var editor by remember { mutableStateOf<SpaceEditor?>(null) }
     var deleteId by remember { mutableStateOf<String?>(null) }
+    var detailSpace by remember { mutableStateOf<AgentSpace?>(null) }
     FeaturePage(
         title = stringResource(R.string.gerin_agent_spaces),
         subtitle = stringResource(R.string.gerin_spaces_subtitle),
@@ -346,6 +364,15 @@ private fun SpacesFeature(
         errorCode = errorCode,
         noticeCode = noticeCode,
     ) {
+        item(key = "create") {
+            GlassPillButton(
+                text = stringResource(R.string.gerin_spaces_create_title),
+                onClick = { editor = SpaceEditor(null, "") },
+                enabled = !busy && pagination.total < GerinSpacesGalleryContract.MAX_SPACES_PER_ACCOUNT,
+                icon = Icons.Filled.Add,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (spaces.isEmpty() && !busy) item(key = "empty") {
             FeatureEmpty(stringResource(R.string.gerin_spaces_empty))
         }
@@ -353,16 +380,16 @@ private fun SpacesFeature(
             SpaceCard(
                 space = space,
                 busy = busy,
+                onOpen = { detailSpace = space },
+                onOpenExternal = {
+                    if (!openPublicSpaceLink(context, space.url)) viewModel.showNotice("OPEN_FAILED")
+                },
+                onCopy = {
+                    val copied = copyPublicSpaceLink(clipboard, space.url)
+                    viewModel.showNotice(if (copied) "LINK_COPIED" else "COPY_FAILED")
+                },
                 onRename = { editor = SpaceEditor(space.id, space.name) },
                 onDelete = { deleteId = space.id },
-            )
-        }
-        item(key = "create") {
-            GlassPillButton(
-                text = stringResource(R.string.gerin_spaces_create_title),
-                onClick = { editor = SpaceEditor(null, "") },
-                enabled = !busy && pagination.total < GerinSpacesGalleryContract.MAX_SPACES_PER_ACCOUNT,
-                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (pagination.hasMore) {
@@ -457,6 +484,21 @@ private fun SpacesFeature(
             },
         )
     }
+    val currentDetail = detailSpace
+    if (currentDetail != null) {
+        SpaceDetailDialog(
+            name = currentDetail.name,
+            title = currentDetail.title,
+            description = currentDetail.description,
+            url = currentDetail.url,
+            createdAtEpochMs = currentDetail.createdAtEpochMs,
+            updatedAtEpochMs = currentDetail.updatedAtEpochMs,
+            onDismiss = { detailSpace = null },
+            onOpen = {
+                if (!openPublicSpaceLink(context, currentDetail.url)) viewModel.showNotice("OPEN_FAILED")
+            },
+        )
+    }
 }
 
 private data class SpaceEditor(val id: String?, val initial: String)
@@ -465,12 +507,30 @@ private data class SpaceEditor(val id: String?, val initial: String)
 private fun SpaceCard(
     space: AgentSpace,
     busy: Boolean,
+    onOpen: () -> Unit,
+    onOpenExternal: () -> Unit,
+    onCopy: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+    val actionUrl = heygerinSpaceActionUrlOrNull(space.url)
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-            Text(text = space.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            ) {
+                Text(
+                    text = space.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (space.isPublic) PublicBadge()
+            }
             if (!space.title.isNullOrBlank() && space.title != space.name) {
                 Text(
                     text = space.title,
@@ -486,42 +546,170 @@ private fun SpaceCard(
                     modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
-            Text(
-                text = stringResource(R.string.gerin_feature_public),
-                style = MaterialTheme.typography.labelSmall,
-                color = HertzGlass.accentText(),
-                modifier = Modifier.padding(top = HertzDimensions.Grid),
-            )
-            if (!space.url.isNullOrBlank()) {
-                Text(
-                    text = space.url,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-            }
+            OpenCopyActions(onOpen = onOpenExternal, onCopy = onCopy)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                 horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
             ) {
-                GlassTextButton(
+                GlassPillButton(
                     text = stringResource(R.string.gerin_feature_edit),
                     onClick = onRename,
                     enabled = !busy,
+                    filled = false,
                     modifier = Modifier.weight(1f),
                 )
-                GlassTextButton(
+                GlassPillButton(
                     text = stringResource(R.string.common_delete),
                     onClick = onDelete,
                     enabled = !busy,
+                    filled = false,
                     destructive = true,
                     modifier = Modifier.weight(1f),
                 )
             }
+            if (actionUrl != null) {
+                GlassDivider(
+                    modifier = Modifier.padding(
+                        top = HertzDimensions.GridMedium,
+                        bottom = HertzDimensions.GridMedium,
+                    ),
+                )
+                Text(
+                    text = actionUrl,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun PublicBadge() {
+    GlassSurface(
+        shape = HertzShapes.Pill,
+        fill = MaterialTheme.colorScheme.primaryContainer,
+        showEdge = false,
+        shadowElevation = HertzDimensions.NoElevation,
+    ) {
+        Text(
+            text = stringResource(R.string.gerin_feature_public),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(
+                horizontal = HertzDimensions.GridMedium,
+                vertical = HertzDimensions.Grid,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun OpenCopyActions(onOpen: () -> Unit, onCopy: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+    ) {
+        GlassPillButton(
+            text = stringResource(R.string.gerin_feature_open),
+            onClick = onOpen,
+            filled = false,
+            modifier = Modifier.weight(1f),
+        )
+        GlassPillButton(
+            text = stringResource(R.string.gerin_feature_copy_link),
+            onClick = onCopy,
+            filled = false,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun SpaceDetailDialog(
+    name: String,
+    title: String?,
+    description: String?,
+    url: String?,
+    createdAtEpochMs: Long,
+    updatedAtEpochMs: Long,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val actionUrl = heygerinSpaceActionUrlOrNull(url)
+    HertzAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title?.takeIf { it.isNotBlank() } ?: name) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = HertzDimensions.DialogContentMaxHeight)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            ) {
+                if (!title.isNullOrBlank() && title != name) {
+                    Text(text = name, style = MaterialTheme.typography.labelSmall, color = HertzGlass.accentText())
+                }
+                if (!description.isNullOrBlank()) {
+                    Text(text = description, style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    text = stringResource(R.string.gerin_feature_public),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HertzGlass.accentText(),
+                )
+                if (actionUrl != null) {
+                    SelectionContainer {
+                        Text(text = actionUrl, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        R.string.gerin_feature_created_at,
+                        formatTimestamp(createdAtEpochMs),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.gerin_feature_updated_at,
+                        formatTimestamp(updatedAtEpochMs),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        dismissButton = {
+            GlassTextButton(stringResource(R.string.common_close), onClick = onDismiss)
+        },
+        confirmButton = {
+            GlassPillButton(
+                text = stringResource(R.string.gerin_feature_open),
+                onClick = {
+                    onOpen()
+                    onDismiss()
+                },
+            )
+        },
+    )
+}
+
+private fun copyPublicSpaceLink(clipboard: ClipboardManager, url: String?): Boolean {
+    val actionUrl = heygerinSpaceActionUrlOrNull(url) ?: return false
+    clipboard.setText(AnnotatedString(actionUrl))
+    return true
+}
+
+private fun openPublicSpaceLink(context: Context, url: String?): Boolean {
+    val actionUrl = heygerinSpaceActionUrlOrNull(url) ?: return false
+    return runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(actionUrl)))
+    }.isSuccess
 }
 
 @Composable
@@ -530,11 +718,14 @@ private fun GalleryFeature(
     noticeCode: String?,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val spaces by viewModel.gallery.collectAsState()
     val busy by viewModel.galleryBusy.collectAsState()
     val errorCode by viewModel.galleryError.collectAsState()
     val pagination by viewModel.galleryPagination.collectAsState()
     var query by remember { mutableStateOf("") }
+    var detailSpace by remember { mutableStateOf<AgentGallerySpace?>(null) }
     FeaturePage(
         title = stringResource(R.string.gerin_gallery_title),
         subtitle = stringResource(R.string.gerin_gallery_subtitle),
@@ -564,7 +755,19 @@ private fun GalleryFeature(
         if (spaces.isEmpty() && !busy) item(key = "empty") {
             FeatureEmpty(stringResource(R.string.gerin_gallery_empty))
         }
-        items(spaces, key = { it.id }) { space -> GalleryCard(space) }
+        items(spaces, key = { it.id }) { space ->
+            GalleryCard(
+                space = space,
+                onOpen = { detailSpace = space },
+                onOpenExternal = {
+                    if (!openPublicSpaceLink(context, space.url)) viewModel.showNotice("OPEN_FAILED")
+                },
+                onCopy = {
+                    val copied = copyPublicSpaceLink(clipboard, space.url)
+                    viewModel.showNotice(if (copied) "LINK_COPIED" else "COPY_FAILED")
+                },
+            )
+        }
         if (pagination.hasMore) {
             item(key = "more") {
                 GlassTextButton(
@@ -583,38 +786,79 @@ private fun GalleryFeature(
             )
         }
     }
+    val currentDetail = detailSpace
+    if (currentDetail != null) {
+        SpaceDetailDialog(
+            name = currentDetail.name,
+            title = currentDetail.title,
+            description = currentDetail.description,
+            url = currentDetail.url,
+            createdAtEpochMs = currentDetail.createdAtEpochMs,
+            updatedAtEpochMs = currentDetail.updatedAtEpochMs,
+            onDismiss = { detailSpace = null },
+            onOpen = {
+                if (!openPublicSpaceLink(context, currentDetail.url)) viewModel.showNotice("OPEN_FAILED")
+            },
+        )
+    }
 }
 
 @Composable
-private fun GalleryCard(space: AgentGallerySpace) {
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+private fun GalleryCard(
+    space: AgentGallerySpace,
+    onOpen: () -> Unit,
+    onOpenExternal: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    val actionUrl = heygerinSpaceActionUrlOrNull(space.url)
+    val displayTitle = space.title?.takeIf { it.isNotBlank() } ?: space.name
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-            Text(
-                text = space.title?.takeIf { it.isNotBlank() } ?: space.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = space.name,
-                style = MaterialTheme.typography.labelSmall,
-                color = HertzGlass.accentText(),
-                modifier = Modifier.padding(top = HertzDimensions.Grid),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            ) {
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                PublicBadge()
+            }
+            if (displayTitle != space.name) {
+                Text(
+                    text = space.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HertzGlass.accentText(),
+                    modifier = Modifier.padding(top = HertzDimensions.Grid),
+                )
+            }
             if (!space.description.isNullOrBlank()) {
                 Text(
                     text = space.description,
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
-            if (!space.url.isNullOrBlank()) {
+            OpenCopyActions(onOpen = onOpenExternal, onCopy = onCopy)
+            if (actionUrl != null) {
+                GlassDivider(
+                    modifier = Modifier.padding(
+                        top = HertzDimensions.GridMedium,
+                        bottom = HertzDimensions.GridMedium,
+                    ),
+                )
                 Text(
-                    text = space.url,
+                    text = actionUrl,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
         }
@@ -748,6 +992,118 @@ private fun FileCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DevicesFeature(
+    viewModel: GerinFeaturesViewModel,
+    noticeCode: String?,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.devicesState.collectAsState()
+    var pendingRevoke by remember { mutableStateOf<AgentDeviceLink?>(null) }
+    FeaturePage(
+        title = stringResource(R.string.gerin_devices_title),
+        subtitle = stringResource(R.string.gerin_devices_subtitle),
+        onBack = onBack,
+        busy = state.busy,
+        errorCode = state.errorCode,
+        noticeCode = noticeCode,
+    ) {
+        if (!state.busy && state.links.isEmpty() && state.errorCode == null) {
+            item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_devices_empty)) }
+        }
+        items(state.links, key = { it.linkId }) { link ->
+            AppCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                    ) {
+                        Text(
+                            text = link.deviceName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (link.current) {
+                            Text(
+                                text = stringResource(R.string.gerin_devices_current),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HertzGlass.accentText(),
+                            )
+                        }
+                    }
+                    Text(
+                        text = link.appVersion,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.gerin_devices_last_seen,
+                            formatTimestamp(link.lastSeenAtEpochMs),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    )
+                    Text(
+                        text = link.scopes.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    )
+                    GlassTextButton(
+                        text = stringResource(R.string.gerin_devices_revoke),
+                        onClick = { pendingRevoke = link },
+                        enabled = !state.busy,
+                        destructive = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+                    )
+                }
+            }
+        }
+    }
+    val pending = pendingRevoke
+    if (pending != null) {
+        HertzAlertDialog(
+            onDismissRequest = { pendingRevoke = null },
+            title = { Text(stringResource(R.string.gerin_devices_revoke_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = HertzDimensions.DialogContentMaxHeight)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(stringResource(R.string.gerin_devices_revoke_body))
+                }
+            },
+            dismissButton = {
+                GlassTextButton(stringResource(R.string.common_cancel), onClick = { pendingRevoke = null })
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = stringResource(R.string.gerin_devices_revoke),
+                    onClick = {
+                        viewModel.revokeDevice(pending.linkId) { pendingRevoke = null }
+                    },
+                    enabled = !state.busy,
+                    destructive = true,
+                )
+            },
+        )
     }
 }
 
@@ -1114,7 +1470,11 @@ private fun featureNoticeText(code: String): String = stringResource(
         "FILE_DOWNLOADED" -> R.string.gerin_files_downloaded
         "VAULT_SAVED" -> R.string.gerin_vault_saved
         "VAULT_REVOKED" -> R.string.gerin_vault_revoked
+        "DEVICE_REVOKED" -> R.string.gerin_devices_revoked
         "MEMORY_CONFLICT" -> R.string.gerin_memory_version_conflict
+        "LINK_COPIED" -> R.string.gerin_feature_link_copied
+        "COPY_FAILED" -> R.string.gerin_feature_copy_failed
+        "OPEN_FAILED" -> R.string.gerin_feature_open_failed
         else -> R.string.gerin_feature_action_failed
     },
 )

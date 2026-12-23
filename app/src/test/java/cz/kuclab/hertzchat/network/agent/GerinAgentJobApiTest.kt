@@ -101,7 +101,7 @@ class GerinAgentJobApiTest {
     }
 
     @Test
-    fun `send rejects a non 202 status even with a valid body`() = runBlocking {
+    fun `send rejects a non-idempotent HTTP 200 even with a valid body`() = runBlocking {
         val api = api(
             200,
             """{"messageId":"user-message-1","seq":57,"createdAt":"2026-12-22T21:57:47.988Z","attachments":[],"clientMessageId":"expected-id","jobId":"job-1","state":"ceka"}""",
@@ -110,8 +110,16 @@ class GerinAgentJobApiTest {
             api.sendMessage("access-token", "expected-id", "PING", emptyList())
             throw AssertionError("accepted wrong receipt status")
         } catch (expected: AgentContractException) {
-            assertEquals("Send message expected HTTP 202", expected.message)
+            assertEquals("HTTP 200 send replay was not idempotent", expected.message)
         }
+    }
+
+    @Test
+    fun `idempotent HTTP 200 replay is accepted as the original receipt`() = runBlocking {
+        val body = """{"messageId":"user-message-1","seq":57,"createdAt":"2026-12-22T21:57:47.988Z","attachments":[],"clientMessageId":"expected-id","jobId":"job-1","state":"ceka","idempotent":true}"""
+        val receipt = api(200, body).sendMessage("access-token", "expected-id", "PING", emptyList())
+        assertEquals("user-message-1", receipt.messageId)
+        assertTrue(receipt.idempotent)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package cz.kuclab.hertzchat.data.agent
 
 import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentJobSnapshot
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.isValidAgentJobId
 import kotlinx.serialization.json.Json
@@ -39,6 +40,65 @@ fun List<ActiveAgentJob>.applyReceiptJob(receiptJob: ActiveAgentJob): List<Activ
     } else {
         remaining
     }
+}
+
+/**
+ * Reconciles the shared queue onto the link that is observing it locally.
+ * A successful GET /jobs is authoritative for ordinary jobs; an explicit
+ * unconfirmed Stop is retained until its own retry succeeds.
+ */
+fun reconcileSharedAgentJobs(
+    localLinkId: String,
+    conversationId: String,
+    retained: List<ActiveAgentJob>,
+    snapshots: List<AgentJobSnapshot>,
+    messageSeqFor: (String) -> Long,
+): List<ActiveAgentJob> {
+    if (snapshots.map { it.jobId }.distinct().size != snapshots.size) {
+        throw AgentContractException("Duplicate shared job id")
+    }
+    snapshots.forEach { snapshot ->
+        if (snapshot.conversationId != conversationId || snapshot.messageId.isBlank() ||
+            !isValidAgentJobId(snapshot.jobId)
+        ) {
+            throw AgentContractException("Shared job belongs to a different conversation")
+        }
+    }
+    val previousById = retained.associateBy { it.jobId }
+    val snapshotIds = snapshots.mapTo(HashSet()) { it.jobId }
+    val reconciled = snapshots.mapNotNull { snapshot ->
+        val previous = previousById[snapshot.jobId]
+        val seq = maxOf(previous?.messageSeq ?: 0L, messageSeqFor(snapshot.messageId))
+        when {
+            previous?.stopUnconfirmed == true -> previous.copy(
+                linkId = localLinkId,
+                messageSeq = seq,
+                state = if (snapshot.state == "chyba" && snapshot.code == "E_ZRUSENO") {
+                    snapshot.state
+                } else {
+                    previous.state
+                },
+                code = if (snapshot.state == "chyba" && snapshot.code == "E_ZRUSENO") {
+                    snapshot.code
+                } else {
+                    previous.code
+                },
+            )
+            snapshot.active -> ActiveAgentJob(
+                linkId = localLinkId,
+                jobId = snapshot.jobId,
+                messageId = snapshot.messageId,
+                messageSeq = seq,
+                state = snapshot.state,
+                code = snapshot.code,
+            )
+            else -> null
+        }
+    }
+    val unconfirmedMissing = retained.filter { it.stopUnconfirmed && it.jobId !in snapshotIds }
+    return (reconciled + unconfirmedMissing).sortedWith(
+        compareBy<ActiveAgentJob> { it.messageSeq }.thenBy { it.jobId },
+    )
 }
 
 /** At most two GETs: current job first, then a rotating peer so failures cannot starve the queue. */

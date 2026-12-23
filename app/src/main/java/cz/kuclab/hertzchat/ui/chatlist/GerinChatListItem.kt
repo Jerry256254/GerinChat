@@ -1,5 +1,7 @@
 package cz.kuclab.hertzchat.ui.chatlist
 
+import cz.kuclab.hertzchat.network.agent.AgentMessage
+
 /**
  * The permanent Gerin assistant contact.
  *
@@ -22,20 +24,21 @@ internal data class GerinPinState(
     val pinOrder: Int = 0,
 )
 
+/** Real local Gerin preview used by the same row layout and recency sort as other chats. */
+internal data class GerinPreview(
+    val text: String,
+    val timestamp: Long,
+)
+
 /** True for the namespaced id of the permanent Gerin contact - never blockable. */
 internal fun isGerinContactId(contactId: String): Boolean = contactId == GERIN_CONTACT_ID
 
-/**
- * Builds the chat-list row for the permanent Gerin assistant contact. The
- * subtitle takes the place of a last-message preview: Gerin has no P2P message
- * thread and the row opens the native agent channel. There is no avatarPath -
- * the mascot drawable is rendered by GerinContactAvatar. Pure so
- * [GerinChatListItemTest] can pin the contract.
- */
+/** Builds the permanent row with a real local preview, never an assistant badge substitute. */
 internal fun gerinChatListItem(
     nickname: String,
-    subtitle: String,
+    subtitle: String?,
     pinState: GerinPinState = GerinPinState(),
+    lastMessageAt: Long? = null,
 ): ChatListItem = ChatListItem(
     contactId = GERIN_CONTACT_ID,
     nickname = nickname,
@@ -43,9 +46,51 @@ internal fun gerinChatListItem(
     pinned = pinState.pinned,
     pinOrder = pinState.pinOrder,
     lastMessagePreview = subtitle,
-    lastMessageAt = null,
+    lastMessageAt = lastMessageAt,
     kind = ChatListItemKind.GERIN,
 )
+
+private val GERIN_PREVIEW_IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp")
+
+/** Latest visible local message formatted by the same labels as ordinary chat previews. */
+internal fun latestGerinPreview(
+    messages: List<AgentMessage>,
+    labels: ChatListPreviewLabels,
+): GerinPreview? {
+    val latest = messages.asSequence()
+        .filter {
+            it.isFinal && !it.deleted && (it.text.isNotBlank() || it.attachments.isNotEmpty())
+        }
+        .maxWithOrNull(
+            compareBy<AgentMessage>({ it.createdAtEpochMs }, { it.seq }, { it.messageId }),
+        ) ?: return null
+    val text = latest.text.lines().firstOrNull().orEmpty()
+    val attachments = latest.attachments
+    val body = when {
+        text.isNotBlank() && attachments.isNotEmpty() ->
+            String.format(labels.textPlusAttachmentsFormat, text, attachments.size)
+        text.isNotBlank() -> text
+        attachments.size > 1 && attachments.all {
+            it.localPath != null && it.mimeType in GERIN_PREVIEW_IMAGE_MIMES
+        } ->
+            String.format(labels.photosCountFormat, attachments.size)
+        attachments.size > 1 -> String.format(labels.attachmentsCountFormat, attachments.size)
+        attachments.size == 1 -> attachments.single().let { attachment ->
+            if (attachment.localPath != null && attachment.mimeType in GERIN_PREVIEW_IMAGE_MIMES) {
+                labels.photo
+            } else {
+                attachment.fileName.ifBlank { labels.file }
+            }
+        }
+        else -> ""
+    }
+    val preview = if (latest.fromMe && body.isNotBlank()) {
+        String.format(labels.fromMeFormat, body)
+    } else {
+        body
+    }
+    return GerinPreview(preview, latest.createdAtEpochMs)
+}
 
 /**
  * Real threads only - the permanent Gerin row must not count as a chat for the

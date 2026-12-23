@@ -46,6 +46,18 @@ class GerinAgentJsonTest {
     }
 
     @Test
+    fun `JSON null never becomes a literal null identifier or origin`() {
+        val event = GerinAgentJson.parseEventJson(
+            """{"seq":11,"type":"agent.message","origin":"agent","messageId":"m-null","text":"answer","final":true,"replyToOrigin":null,"appLinkId":null,"clientMessageId":null}""",
+            "link",
+        ) as AgentMessageEvent
+        assertNull(event.sourceLinkId)
+        assertNull(event.message.sourceLinkId)
+        assertNull(event.message.clientMessageId)
+        assertNull(event.message.replyToOrigin)
+    }
+
+    @Test
     fun `progress is allowlisted and never carries freeform step text`() {
         val event = GerinAgentJson.parseEventJson(
             """{"seq":3,"type":"agent.progress","phase":"thinking","tool":"browser","step":"private model text"}""",

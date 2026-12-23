@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Dp
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
+import dev.chrisbanes.haze.HazeState
 
 /** Gerin's local profile picture and Durry's official activity mascots; no network lookup is needed. */
 @Composable
@@ -21,6 +22,7 @@ fun GerinContactAvatar(
     contentDescription: String? = null,
     state: GerinMascotState = GerinMascotState.IDLE,
     onClick: (() -> Unit)? = null,
+    hazeState: HazeState? = null,
 ) {
     GlassSurface(
         modifier = modifier.size(size),
@@ -29,6 +31,7 @@ fun GerinContactAvatar(
         showEdge = false,
         shadowElevation = HertzDimensions.NoElevation,
         onClick = onClick,
+        hazeState = hazeState,
     ) {
         Image(
             painter = painterResource(

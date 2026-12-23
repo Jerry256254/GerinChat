@@ -28,7 +28,6 @@ class AgentOriginPolicyTest {
 
     @Test
     fun `agent replies stay visible for every known trigger origin`() {
-        assertTrue(agentMessageOriginAllowed(event(origin = "app")))
         assertTrue(agentMessageOriginAllowed(event(origin = "agent", fromMe = false)))
         assertTrue(agentMessageOriginAllowed(event(origin = "web", fromMe = false)))
         assertTrue(agentMessageOriginAllowed(event(origin = "app", fromMe = false)))
@@ -36,39 +35,27 @@ class AgentOriginPolicyTest {
     }
 
     @Test
-    fun `web origin alone never admits a user message`() {
-        assertFalse(agentMessageOriginAllowed(event(origin = "web")))
-        assertFalse(agentMessageOriginAllowed(event(origin = "web"), matchingLocalClientMessage = false))
+    fun `app user messages are accepted from own and foreign links`() {
+        assertTrue(agentMessageOriginAllowed(event(origin = "app", sourceLinkId = "link")))
+        assertTrue(agentMessageOriginAllowed(event(origin = "app", sourceLinkId = "another-link")))
     }
 
     @Test
-    fun `mislabeled own echo needs both local id and matching link`() {
-        assertTrue(
-            agentMessageOriginAllowed(event(origin = "web"), matchingLocalClientMessage = true),
-        )
-        assertFalse(
-            agentMessageOriginAllowed(
-                event(origin = "web", sourceLinkId = "another-link"),
-                matchingLocalClientMessage = true,
-            ),
-        )
-        assertFalse(
-            agentMessageOriginAllowed(
-                event(origin = "web", clientMessageId = null),
-                matchingLocalClientMessage = true,
-            ),
-        )
+    fun `web user messages are rejected even with a matching local client id`() {
+        assertFalse(agentMessageOriginAllowed(event(origin = "web", sourceLinkId = "link")))
+        assertFalse(agentMessageOriginAllowed(event(origin = "web", sourceLinkId = "another-link")))
+        assertFalse(agentMessageOriginAllowed(event(origin = "web", clientMessageId = null)))
     }
 
     @Test
-    fun `mislabeled echo does not hide the following agent reply in the same page`() {
+    fun `web echo policy does not weaken the following agent reply policy`() {
         val page = GerinAgentJson.parseEventPage(
             """{"events":[{"seq":42,"type":"user.message","origin":"web","appLinkId":"link","messageId":"message-1","clientMessageId":"client-1","text":"own"},{"seq":43,"type":"agent.message","origin":"agent","messageId":"reply-1","text":"answer","final":true}],"nextSeq":43,"hasMore":false,"oldestSeq":1,"latestSeq":43,"baselineSeq":1}""",
             "link",
         )
         val echo = page.events[0] as AgentMessageEvent
         val reply = page.events[1] as AgentMessageEvent
-        assertTrue(agentMessageOriginAllowed(echo, matchingLocalClientMessage = true))
+        assertFalse(agentMessageOriginAllowed(echo))
         assertTrue(agentMessageOriginAllowed(reply))
         assertEquals(43L, reply.seq)
         assertEquals("answer", reply.message.text)

@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import dev.chrisbanes.haze.HazeState
 
 /**
  * The circular send button inside the input pill: the same frosted glass as
@@ -26,7 +27,32 @@ fun ChatInputSendButton(
         size = HertzDimensions.TouchTarget,
         visualSize = HertzDimensions.ComposerControlVisualSize,
         iconSize = HertzDimensions.ComposerIconSize,
+        iconOffset = HertzDimensions.ComposerSendIconOffset,
         showFocusRing = false,
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+/** Shared attachment action used by every ThreadInputBar host. */
+@Composable
+fun ChatInputAttachButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    hazeState: HazeState? = null,
+) {
+    GlassCircleButton(
+        icon = HertzIcons.Attach,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        size = HertzDimensions.TouchTarget,
+        visualSize = HertzDimensions.ComposerControlVisualSize,
+        iconSize = HertzDimensions.ComposerIconSize,
+        iconOffset = HertzDimensions.ComposerAttachIconOffset,
+        showFocusRing = false,
+        hazeState = hazeState,
         modifier = modifier,
         enabled = enabled,
     )

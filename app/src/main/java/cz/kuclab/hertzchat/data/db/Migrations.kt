@@ -155,6 +155,17 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
  * new tables contain no OAuth tokens; those stay in Keystore-backed prefs.
  * No existing row is altered or deleted by this migration.
  */
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE agent_messages ADD COLUMN sourceLinkId TEXT")
+        db.execSQL("UPDATE agent_messages SET sourceLinkId = linkId WHERE fromMe = 1 AND sourceLinkId IS NULL")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_agent_messages_linkId_sourceLinkId_clientMessageId " +
+                "ON agent_messages(linkId, sourceLinkId, clientMessageId)",
+        )
+    }
+}
+
 val MIGRATION_16_17 = object : Migration(16, 17) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(

@@ -83,6 +83,7 @@ import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzModalBottomSheet
 import cz.kuclab.hertzchat.ui.common.MessageEntrance
+import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -375,14 +376,9 @@ fun ChatScreen(
                 placeholder = stringResource(R.string.chat_message_placeholder),
                 leading = {
                     Box {
-                        GlassCircleButton(
-                            icon = HertzIcons.Attach,
+                        ChatInputAttachButton(
                             contentDescription = stringResource(R.string.chat_attach),
                             onClick = { attachMenuOpen = true },
-                            size = HertzDimensions.TouchTarget,
-                            visualSize = HertzDimensions.ComposerControlVisualSize,
-                            iconSize = HertzDimensions.ComposerIconSize,
-                            showFocusRing = false,
                         )
                         AttachmentMenu(
                             expanded = attachMenuOpen,

@@ -95,5 +95,21 @@
     <string name="gerin_vault_automatic_paused">Die automatische Verwendung ist pausiert.</string>
     <string name="gerin_vault_always">Immer erlauben</string>
     <string name="gerin_vault_scope_missing_body">Der aktuellen Kopplung fehlt die Berechtigung gerin.agent.vault. Andere Gerin-Funktionen bleiben verfügbar.</string>
+    <string name="gerin_feature_open">Öffnen</string>
+    <string name="gerin_feature_copy_link">Link kopieren</string>
+    <string name="gerin_feature_link_copied">Link kopiert.</string>
+    <string name="gerin_feature_copy_failed">Der Link konnte nicht kopiert werden. Prüfe, ob der Space einen gültigen öffentlichen Link hat.</string>
+    <string name="gerin_feature_open_failed">Der Link konnte nicht geöffnet werden. Prüfe den öffentlichen Space-Link und einen verfügbaren Browser.</string>
+    <string name="gerin_feature_created_at">Erstellt: %1$s</string>
+    <string name="gerin_feature_updated_at">Aktualisiert: %1$s</string>
     <string name="gerin_feature_load_more">Weitere laden</string>
+    <string name="gerin_devices_title">Verbundene Geräte</string>
+    <string name="gerin_devices_subtitle">Verwalte Apps und Geräte, die mit deinem Gerin-Konto verbunden sind.</string>
+    <string name="gerin_devices_empty">Es sind noch keine Geräte verbunden.</string>
+    <string name="gerin_devices_current">Dieses Gerät</string>
+    <string name="gerin_devices_last_seen">Zuletzt aktiv: %1$s</string>
+    <string name="gerin_devices_revoke">Gerät trennen</string>
+    <string name="gerin_devices_revoke_title">Gerät trennen?</string>
+    <string name="gerin_devices_revoke_body">Das Gerät verliert den Zugriff auf dein Gerin-Konto. Der Nachrichtenverlauf in dieser App bleibt erhalten. Wenn dies das aktuelle Gerät ist, wirst du abgemeldet.</string>
+    <string name="gerin_devices_revoked">Gerät getrennt.</string>
 </resources>

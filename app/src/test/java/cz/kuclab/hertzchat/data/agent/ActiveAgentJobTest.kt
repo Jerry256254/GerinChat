@@ -1,6 +1,7 @@
 package cz.kuclab.hertzchat.data.agent
 
 import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentJobSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,6 +90,59 @@ class ActiveAgentJobTest {
         val (nextTargets, _) = jobs.reconciliationTargets(nextCursor)
         assertEquals(listOf(current, second), nextTargets)
         assertTrue(nextTargets.size <= 2)
+    }
+
+    @Test
+    fun `shared jobs map to the observing link and preserve unconfirmed stop`() {
+        val retry = job("job-retry", 58L, state = "chyba", code = "E_ZRUSENO", unconfirmed = true)
+        val snapshots = listOf(
+            AgentJobSnapshot(
+                jobId = "job-foreign",
+                conversationId = "conversation-1",
+                messageId = "message-foreign",
+                state = "ceka",
+                stopped = false,
+                terminal = false,
+            ),
+            AgentJobSnapshot(
+                jobId = "job-retry",
+                conversationId = "conversation-1",
+                messageId = retry.messageId,
+                state = "bezi",
+                stopped = false,
+                terminal = false,
+            ),
+        )
+        val result = reconcileSharedAgentJobs(
+            localLinkId = "link-local",
+            conversationId = "conversation-1",
+            retained = listOf(job("job-old", 1L), retry),
+            snapshots = snapshots,
+        ) { messageId -> if (messageId == "message-foreign") 99L else 58L }
+        val foreign = result.first { it.jobId == "job-foreign" }
+        assertEquals("link-local", foreign.linkId)
+        assertEquals(99L, foreign.messageSeq)
+        assertEquals(null, result.firstOrNull { it.jobId == "job-old" })
+        assertEquals(true, result.first { it.jobId == "job-retry" }.stopUnconfirmed)
+        assertEquals("chyba", result.first { it.jobId == "job-retry" }.state)
+    }
+
+    @Test
+    fun `shared jobs reject another conversation before changing the queue`() {
+        val snapshot = AgentJobSnapshot(
+            jobId = "job-foreign",
+            conversationId = "conversation-2",
+            messageId = "message-foreign",
+            state = "bezi",
+            stopped = false,
+            terminal = false,
+        )
+        try {
+            reconcileSharedAgentJobs("link-1", "conversation-1", emptyList(), listOf(snapshot)) { 1L }
+            throw AssertionError("accepted cross-conversation job")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
     }
 
     @Test

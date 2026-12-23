@@ -107,3 +107,15 @@ fun isValidHeygerinPublicUrl(value: String): Boolean {
     if (uri.port != -1 && uri.port != 443) return false
     return true
 }
+
+private val SPACE_ACTION_PATH = Regex("^/app/spaces/([A-Za-z0-9._-]{1,128})/?$")
+
+/** Only the frozen public Space root may leave the app through an external Intent. */
+fun heygerinSpaceActionUrlOrNull(value: String?): String? {
+    if (value == null || !isValidHeygerinPublicUrl(value)) return null
+    val uri = runCatching { URI(value) }.getOrNull() ?: return null
+    if (uri.rawQuery != null || uri.rawFragment != null) return null
+    val match = SPACE_ACTION_PATH.matchEntire(uri.rawPath.orEmpty()) ?: return null
+    if (!isValidAgentSpaceId(match.groupValues[1])) return null
+    return value
+}

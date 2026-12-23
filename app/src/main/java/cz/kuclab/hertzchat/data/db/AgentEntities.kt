@@ -56,6 +56,10 @@ data class AgentSyncStateEntity(
             value = ["linkId", "clientMessageId"],
             name = "index_agent_messages_linkId_clientMessageId",
         ),
+        Index(
+            value = ["linkId", "sourceLinkId", "clientMessageId"],
+            name = "index_agent_messages_linkId_sourceLinkId_clientMessageId",
+        ),
     ],
 )
 data class AgentMessageEntity(
@@ -76,6 +80,7 @@ data class AgentMessageEntity(
     /** Non-final streaming revisions are retained for upsert but hidden from UI. */
     @ColumnInfo(defaultValue = "1")
     val isFinal: Boolean = true,
+    val sourceLinkId: String? = null,
 )
 
 @Entity(
@@ -136,6 +141,13 @@ interface AgentDao {
     @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND archived = 0 AND isFinal = 1 ORDER BY timestamp ASC, seq ASC, messageId ASC")
     suspend fun messages(linkId: String): List<AgentMessageEntity>
 
+    /** Includes legacy archived rows; conversationId is the cross-account isolation boundary. */
+    @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.isFinal = 1 ORDER BY m.timestamp ASC, m.seq ASC, m.messageId ASC")
+    suspend fun conversationMessages(conversationId: String): List<AgentMessageEntity>
+
+    @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.messageId = :messageId")
+    suspend fun conversationMessageCopies(conversationId: String, messageId: String): List<AgentMessageEntity>
+
     @Query("SELECT * FROM agent_messages WHERE linkId = :linkId")
     suspend fun allMessagesIncludingArchived(linkId: String): List<AgentMessageEntity>
 
@@ -147,6 +159,13 @@ interface AgentDao {
 
     @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND clientMessageId = :clientMessageId LIMIT 1")
     suspend fun findByClientMessageId(linkId: String, clientMessageId: String): AgentMessageEntity?
+
+    @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.fromMe = 1 AND m.clientMessageId = :clientMessageId AND (m.sourceLinkId = :sourceLinkId OR (m.sourceLinkId IS NULL AND m.linkId = :sourceLinkId)) ORDER BY m.seq DESC, m.revision DESC LIMIT 1")
+    suspend fun findByOriginClientMessageId(
+        conversationId: String,
+        sourceLinkId: String,
+        clientMessageId: String,
+    ): AgentMessageEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessage(message: AgentMessageEntity)
@@ -164,6 +183,14 @@ interface AgentDao {
         exceptMessageId: String,
     )
 
+    @Query("DELETE FROM agent_messages WHERE fromMe = 1 AND clientMessageId = :clientMessageId AND messageId <> :exceptMessageId AND linkId IN (SELECT linkId FROM agent_links WHERE conversationId = :conversationId) AND (sourceLinkId = :sourceLinkId OR (sourceLinkId IS NULL AND linkId = :sourceLinkId))")
+    suspend fun deleteOtherMessagesByOriginClientMessageId(
+        conversationId: String,
+        sourceLinkId: String,
+        clientMessageId: String,
+        exceptMessageId: String,
+    )
+
     @Query("UPDATE agent_messages SET deliveryState = :state, seq = :seq, messageId = :messageId WHERE linkId = :linkId AND clientMessageId = :clientMessageId")
     suspend fun updateOptimisticReceipt(
         linkId: String,
@@ -176,6 +203,9 @@ interface AgentDao {
     @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', replyToOrigin = NULL WHERE linkId = :linkId AND messageId = :messageId")
     suspend fun tombstoneMessage(linkId: String, messageId: String)
 
+    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', replyToOrigin = NULL WHERE messageId = :messageId AND linkId IN (SELECT linkId FROM agent_links WHERE conversationId = :conversationId)")
+    suspend fun tombstoneMessageInConversation(conversationId: String, messageId: String)
+
     @Query("UPDATE agent_messages SET archived = 1 WHERE linkId = :linkId")
     suspend fun archiveMessages(linkId: String)
 
@@ -185,7 +215,7 @@ interface AgentDao {
     @Query("SELECT * FROM agent_outbox WHERE linkId = :linkId ORDER BY createdAtEpochMs ASC")
     suspend fun outbox(linkId: String): List<AgentOutboxEntity>
 
-    @Query("SELECT * FROM agent_outbox WHERE linkId = :linkId AND state IN ('PENDING', 'SENDING', 'FAILED') ORDER BY createdAtEpochMs ASC")
+    @Query("SELECT * FROM agent_outbox WHERE linkId = :linkId AND (state IN ('PENDING', 'SENDING') OR (state = 'FAILED' AND (lastErrorCode IS NULL OR lastErrorCode NOT IN ('LINK_REPLACED', 'ACCOUNT_ISOLATED')))) ORDER BY createdAtEpochMs ASC")
     suspend fun retryableOutbox(linkId: String): List<AgentOutboxEntity>
 
     @Query("SELECT * FROM agent_outbox WHERE clientMessageId = :clientMessageId")
@@ -208,6 +238,12 @@ interface AgentDao {
 
     @Query("DELETE FROM agent_outbox WHERE linkId = :linkId")
     suspend fun deleteOutboxForLink(linkId: String)
+
+    @Query("UPDATE agent_outbox SET state = 'FAILED', lastErrorCode = 'LINK_REPLACED' WHERE state IN ('PENDING', 'SENDING', 'FAILED')")
+    suspend fun failAllPendingOutboxForPairing()
+
+    @Query("UPDATE agent_messages SET deliveryState = 'FAILED' WHERE seq = 0 AND EXISTS (SELECT 1 FROM agent_outbox o WHERE o.clientMessageId = agent_messages.clientMessageId AND o.linkId = agent_messages.linkId AND o.lastErrorCode = 'LINK_REPLACED')")
+    suspend fun failAllOptimisticMessagesForPairing()
 
     @Query("DELETE FROM agent_sync_state WHERE linkId = :linkId")
     suspend fun deleteSyncState(linkId: String)

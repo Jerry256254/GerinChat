@@ -3,6 +3,7 @@ package cz.kuclab.hertzchat.ui.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
+import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withContext
 class RootViewModel @Inject constructor(
     private val identityKeyManager: IdentityKeyManager,
     private val updateChecker: cz.kuclab.hertzchat.update.UpdateChecker,
+    private val agentRepository: GerinAgentRepository,
 ) : ViewModel() {
 
     private val _startDestination = MutableStateFlow<String?>(null)
@@ -25,6 +27,9 @@ class RootViewModel @Inject constructor(
     val startupUpdate: StateFlow<cz.kuclab.hertzchat.update.UpdateInfo?> = _startupUpdate
 
     init {
+        // Load the local Gerin timeline at app start so Home can show its real
+        // preview without adding a network sync before the Gerin screen opens.
+        agentRepository.restoreLocal()
         viewModelScope.launch {
             val hasIdentity = withContext(Dispatchers.IO) { identityKeyManager.hasIdentity }
             _startDestination.value = if (hasIdentity) Routes.CHAT_LIST else Routes.ONBOARDING

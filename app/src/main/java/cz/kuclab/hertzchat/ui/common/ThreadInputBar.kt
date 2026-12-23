@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -40,7 +41,7 @@ import java.io.File
  * behind it. The row is fully symmetric - a 48dp touch target on each end
  * (attach left, send/mic right) around a smaller visual circle, with the text
  * in the middle. The island is 56dp tall: 48dp touch targets stay fixed around
- * 40dp visual discs, with an 8dp breathing inset from the outer pill. Only the
+ * 40dp visual discs, with a 4dp touch inset (8dp visual inset) from the pill. Only the
  * center swaps between the text field, the recording indicator and the voice preview; the action slot is the same
  * composition in every mode, so a press-and-hold recording survives the
  * center swapping underneath the finger instead of being disposed mid-press.
@@ -102,9 +103,8 @@ fun ThreadInputBar(
             ),
         )
         // The scroll-down dot lives in this column (not in a Scaffold FAB slot),
-        // so it always rides exactly above the send circle - same 48dp glass,
-        // same blur, same x (16dp + half the dot = the centered send disc's center) -
-        // and lifts with the island above the keyboard instead of sinking under it.
+        // so it rides exactly above the send circle using the same measured
+        // center geometry, and lifts with the island above the keyboard.
         AnimatedVisibility(
             visible = scrollDownVisible && onScrollDown != null,
             enter = fadeIn(animationSpec = HertzMotion.overlayEnterSpec()) +
@@ -116,7 +116,7 @@ fun ThreadInputBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        end = HertzDimensions.BarHorizontalPadding,
+                        end = composerScrollDownEndPadding(),
                         bottom = HertzDimensions.BarVerticalPadding,
                     ),
                 horizontalArrangement = Arrangement.End,
@@ -149,7 +149,7 @@ fun ThreadInputBar(
                 modifier = Modifier
                     .heightIn(min = HertzDimensions.ComposerBarHeight)
                     .padding(
-                        horizontal = HertzDimensions.GridMedium,
+                        horizontal = HertzDimensions.ComposerRowHorizontalPadding,
                         vertical = HertzDimensions.Grid,
                     ),
                 verticalAlignment = Alignment.Bottom,
@@ -163,7 +163,8 @@ fun ThreadInputBar(
                         Box(modifier = Modifier.size(HertzDimensions.GridMedium))
                     }
                 }
-                // Breathing room so the first glyphs never touch the attach circle.
+                // Outer padding shrinks by 4dp and this inner gap grows by 4dp:
+                // side icons move outward while the text keeps its exact position.
                 // The only child that stays centered: the circles around it are
                 // bottom-anchored, so this override keeps single-line text sitting
                 // in the pill's middle while paragraphs fill the grown sheet.
@@ -171,7 +172,7 @@ fun ThreadInputBar(
                     modifier = Modifier
                         .weight(1f)
                         .align(Alignment.CenterVertically)
-                        .padding(start = if (voiceMode) HertzDimensions.Grid else HertzDimensions.GridMedium),
+                        .padding(start = if (voiceMode) HertzDimensions.GridMedium else HertzDimensions.GridLarge),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     // The field stays composed (and focused) in every mode - it is
@@ -221,7 +222,7 @@ fun ThreadInputBar(
                 }
                 Box(
                     modifier = Modifier
-                        .padding(start = HertzDimensions.GridMedium)
+                        .padding(start = HertzDimensions.GridLarge)
                         .size(HertzDimensions.TouchTarget),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -246,3 +247,12 @@ fun ThreadInputBar(
  * pinned by IslandShapeTest.
  */
 internal fun isSheetIsland(draft: String): Boolean = draft.contains('\n') || draft.length > 60
+
+/** Distance from the screen edge to a composer side icon's logical touch center. */
+internal fun composerSideIconCenterFromEdge(rowHorizontalPadding: Dp): Dp =
+    HertzDimensions.BarHorizontalPadding + rowHorizontalPadding + HertzDimensions.TouchTarget / 2
+
+/** Keeps scroll-down exactly above send after the side icons move outward. */
+internal fun composerScrollDownEndPadding(): Dp =
+    composerSideIconCenterFromEdge(HertzDimensions.ComposerRowHorizontalPadding) -
+        HertzDimensions.TouchTarget / 2
