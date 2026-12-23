@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -130,19 +129,23 @@ fun GerinAgentScreen(
     val activeFeature by featureViewModel.activeFeature.collectAsState()
     val rows = remember(messages) { gerinAgentMessageRows(messages) }
     val currentProgress = state.progress
-    val showTyping = state.hasLink && state.networkOnline &&
-        state.status == GerinAgentStatus.CONNECTED &&
-        currentProgress?.phase in setOf("thinking", "using_tools")
+    val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
+    val activityPhase = gerinActivePhase(
+        connected = state.networkOnline && state.status == GerinAgentStatus.CONNECTED,
+        hasLink = state.hasLink,
+        phase = currentProgress?.phase,
+        errorCode = state.errorCode,
+        stopped = stopUnconfirmed,
+    )
+    val showTyping = activityPhase != null && isGerinTypingPhase(currentProgress?.phase)
     var doneMascotVisible by remember { mutableStateOf(false) }
-    var donePhaseVisible by remember { mutableStateOf(false) }
     val mascotState = gerinMascotState(
         connected = state.networkOnline && state.status == GerinAgentStatus.CONNECTED,
         hasLink = state.hasLink,
         phase = currentProgress?.phase,
         errorCode = state.errorCode,
-        stopped = state.activeJobs.currentStopJob()?.stopUnconfirmed == true,
+        stopped = stopUnconfirmed,
         doneMessageVisible = doneMascotVisible,
-        donePhaseVisible = donePhaseVisible,
     )
     val latestMessageId = rows.lastOrNull()?.message?.messageId
     var previousMessageId by remember { mutableStateOf(latestMessageId) }
@@ -220,18 +223,6 @@ fun GerinAgentScreen(
             } catch (error: Throwable) {
                 snackbar.showSnackbar(context.getString(R.string.gerin_agent_download_failed))
             }
-        }
-    }
-    LaunchedEffect(currentProgress?.phase, state.hasLink) {
-        if (state.hasLink && currentProgress?.phase == "done") {
-            donePhaseVisible = true
-            try {
-                delay(1_200L)
-            } finally {
-                donePhaseVisible = false
-            }
-        } else {
-            donePhaseVisible = false
         }
     }
     LaunchedEffect(latestMessageId) {
@@ -376,21 +367,32 @@ fun GerinAgentScreen(
                 onBack = onBack,
                 onTitleClick = { profileOpen = true },
                 titleContent = {
-                    // One connected contact pill like ordinary chats, mirrored:
-                    // the 48 dp mascot caps the right end opposite Back.
+                    val activityLabel = when (activityPhase) {
+                        "thinking" -> stringResource(R.string.gerin_agent_activity_thinking)
+                        "using_tools" -> stringResource(R.string.gerin_agent_activity_using_tools)
+                        "done" -> stringResource(R.string.gerin_agent_activity_done)
+                        else -> null
+                    }
+                    // Gerin and the short activity stay left as requested; the
+                    // transparent mascot sits slightly in from the right edge.
                     Row(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth()
-                            .padding(start = HertzDimensions.GridXLarge),
+                            .padding(start = HertzDimensions.GridXLarge)
+                            .padding(end = HertzDimensions.GridMedium),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Gerin",
+                            text = if (activityLabel == null) {
+                                "Gerin"
+                            } else {
+                                stringResource(R.string.gerin_agent_activity_format, activityLabel)
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = HertzGlass.contentOnGlass(),
-                            textAlign = TextAlign.End,
+                            textAlign = TextAlign.Start,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -402,7 +404,6 @@ fun GerinAgentScreen(
                             contentDescription = stringResource(R.string.gerin_agent_profile_open),
                             state = mascotState,
                             onClick = { profileOpen = true },
-                            hazeState = hazeState,
                         )
                     }
                 },
@@ -830,7 +831,7 @@ private fun GerinProfileContent(
         ) {
             GerinContactAvatar(
                 size = HertzDimensions.DetailsAvatarSize,
-                contentDescription = stringResource(R.string.gerin_agent_profile_open),
+                contentDescription = null,
                 state = mascotState,
             )
             Text(
@@ -916,7 +917,7 @@ private fun GerinProfileTile(
 ) {
     val tileColor = Color(GerinPalette.OnProfileTile)
     GlassSurface(
-        modifier = modifier.height(HertzDimensions.ProfileTileHeight),
+        modifier = modifier.heightIn(min = HertzDimensions.ProfileTileMinHeight),
         shape = HertzShapes.Card,
         fill = Color.Transparent,
         shadowElevation = HertzDimensions.NoElevation,
@@ -928,36 +929,36 @@ private fun GerinProfileTile(
                 HertzShapes.Card,
             ),
         )
-        Column(modifier = Modifier.fillMaxSize().padding(HertzDimensions.CardPadding)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = tileColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stringResource(R.string.gerin_agent_handle_with_care),
-                style = MaterialTheme.typography.labelSmall,
-                color = tileColor.copy(alpha = 0.88f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = HertzDimensions.Grid),
-            )
-            Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    HertzIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = tileColor,
-                    modifier = Modifier.size(HertzDimensions.ProfileTileIconSize),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = tileColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(R.string.gerin_agent_handle_with_care),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tileColor.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
+            Icon(
+                HertzIcons.ChevronRight,
+                contentDescription = null,
+                tint = tileColor,
+                modifier = Modifier
+                    .padding(start = HertzDimensions.GridMedium)
+                    .size(HertzDimensions.ProfileTileIconSize),
+            )
         }
     }
 }

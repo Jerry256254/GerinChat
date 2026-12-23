@@ -121,9 +121,8 @@ fun ChatListScreen(
 
     Scaffold(
         floatingActionButton = {
-            // The floating Gerin action is a small blurred circle aligned with
-            // the right edge of New chat. Its 48 dp minimum touch target and
-            // content description remain intact even without a visible label.
+            // The floating transparent Gerin action aligns with the right edge
+            // of New chat. Its touch target and content description remain intact.
             Column(
                 modifier = Modifier.width(IntrinsicSize.Max).onSizeChanged { actionsHeightPx = it.height },
                 horizontalAlignment = Alignment.End,
@@ -133,7 +132,6 @@ fun ChatListScreen(
                     size = HertzDimensions.HomeGerinAvatarSize,
                     contentDescription = stringResource(R.string.settings_section_assistant),
                     onClick = onOpenAssistant,
-                    hazeState = hazeState,
                 )
                 GlassSurface(
                     shape = HertzShapes.Pill,
@@ -715,7 +713,7 @@ private fun ChatListRow(
                 // instead of initials - it has no photo to transfer.
                 GerinContactAvatar(
                     size = HertzDimensions.AvatarSizeLarge,
-                    contentDescription = item.nickname,
+                    contentDescription = null,
                 )
             } else {
                 GlassAvatar(

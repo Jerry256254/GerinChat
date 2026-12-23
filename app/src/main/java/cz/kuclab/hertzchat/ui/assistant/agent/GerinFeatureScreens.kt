@@ -59,10 +59,13 @@ import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
 
@@ -92,56 +95,74 @@ private fun FeaturePage(
     busy: Boolean,
     errorCode: String?,
     noticeCode: String?,
+    compact: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f),
-        contentPadding = PaddingValues(
-            horizontal = HertzDimensions.GridXXLarge,
-            vertical = HertzDimensions.GridLarge,
+    Column(
+        modifier = Modifier.fillMaxWidth().then(
+            if (compact) Modifier else Modifier.fillMaxHeight(0.86f),
         ),
-        verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
     ) {
-        item(key = "header") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GlassTextButton(
-                    text = stringResource(R.string.gerin_feature_back_to_profile),
-                    onClick = onBack,
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
+        GlassPillButton(
+            text = stringResource(R.string.gerin_feature_back_to_profile),
+            onClick = onBack,
+            filled = false,
+            icon = HertzIcons.Back,
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = HertzDimensions.GridXXLarge,
+                vertical = HertzDimensions.GridLarge,
+            ),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().then(
+                if (compact) {
+                    Modifier.heightIn(max = HertzDimensions.FeatureCompactMaxHeight)
+                } else {
+                    Modifier.weight(1f)
+                },
+            ),
+            contentPadding = PaddingValues(
+                horizontal = HertzDimensions.GridXXLarge,
+                vertical = HertzDimensions.GridLarge,
+            ),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+        ) {
+            item(key = "header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    )
+                }
             }
-        }
-        if (busy) {
-            item(key = "busy") {
-                Text(
-                    text = stringResource(R.string.gerin_feature_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HertzGlass.accentText(),
-                )
+            if (busy) {
+                item(key = "busy") {
+                    Text(
+                        text = stringResource(R.string.gerin_feature_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HertzGlass.accentText(),
+                    )
+                }
             }
-        }
-        if (noticeCode != null) {
-            item(key = "notice") {
-                FeatureMessage(text = featureNoticeText(noticeCode), error = false)
+            if (noticeCode != null) {
+                item(key = "notice") {
+                    FeatureMessage(text = featureNoticeText(noticeCode), error = false)
+                }
             }
-        }
-        if (errorCode != null) {
-            item(key = "error") {
-                FeatureMessage(text = featureErrorText(errorCode), error = true)
+            if (errorCode != null) {
+                item(key = "error") {
+                    FeatureMessage(text = featureErrorText(errorCode), error = true)
+                }
             }
+            content()
         }
-        content()
     }
 }
 
@@ -183,6 +204,7 @@ private fun MemoryFeature(
         busy = state.busy,
         errorCode = state.errorCode,
         noticeCode = noticeCode,
+        compact = true,
     ) {
         if (!state.ready && !state.busy) {
             item(key = "not-ready") { FeatureEmpty(stringResource(R.string.gerin_memory_not_ready)) }
@@ -315,6 +337,7 @@ private fun SoulFeature(
         busy = state.busy,
         errorCode = state.errorCode,
         noticeCode = noticeCode,
+        compact = true,
     ) {
         item(key = "read-only") {
             FeatureMessage(text = stringResource(R.string.gerin_soul_read_only), error = false)
@@ -901,12 +924,22 @@ private fun FilesFeature(
             )
         }
         item(key = "quota") {
-            Text(
-                text = "${stringResource(R.string.gerin_files_quota_label)}: " +
-                    "${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val fraction = storageQuotaFraction(usedBytes, quotaBytes)
+            val percent = NumberFormat.getPercentInstance().format(fraction)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "${stringResource(R.string.gerin_files_quota_label)}: " +
+                        "${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)} " +
+                        "($percent)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HertzLinearProgressIndicator(
+                    progress = fraction,
+                    trackColor = HertzGlass.stroke(),
+                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+                )
+            }
         }
         if (files.isEmpty() && !busy) item(key = "empty") {
             FeatureEmpty(stringResource(R.string.gerin_files_empty))

@@ -2,6 +2,7 @@ package cz.kuclab.hertzchat.ui.assistant.agent
 
 import cz.kuclab.hertzchat.ui.common.GerinMascotState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GerinMascotPolicyTest {
@@ -17,7 +18,7 @@ class GerinMascotPolicyTest {
         )
         assertEquals(
             GerinMascotState.DONE,
-            gerinMascotState(true, true, "done", null, false, false, donePhaseVisible = true),
+            gerinMascotState(true, true, "done", null, false, false),
         )
         assertEquals(
             GerinMascotState.DONE,
@@ -53,11 +54,38 @@ class GerinMascotPolicyTest {
         )
         assertEquals(
             GerinMascotState.IDLE,
-            gerinMascotState(true, true, "done", null, false, false),
+            gerinMascotState(true, true, "unknown", null, false, false),
         )
         assertEquals(
             GerinMascotState.IDLE,
-            gerinMascotState(true, true, "unknown", null, false, false),
+            gerinMascotState(true, true, null, null, false, false),
         )
+    }
+
+    @Test
+    fun `short top bar activity includes done while typing remains a distinct state`() {
+        assertEquals("thinking", gerinActivePhase(true, true, "thinking", null, false))
+        assertEquals("using_tools", gerinActivePhase(true, true, "using_tools", null, false))
+        assertEquals("done", gerinActivePhase(true, true, "done", null, false))
+        assertNull(gerinActivePhase(true, true, "waiting_for_user", null, false))
+        assertNull(gerinActivePhase(true, true, "unknown", null, false))
+        assertNull(gerinActivePhase(true, true, null, null, false))
+    }
+
+    @Test
+    fun `short activity fails closed for offline error stopped and missing link`() {
+        assertNull(gerinActivePhase(false, true, "thinking", null, false))
+        assertNull(gerinActivePhase(true, false, "thinking", null, false))
+        assertNull(gerinActivePhase(true, true, "thinking", "E_AGENT", false))
+        assertNull(gerinActivePhase(true, true, "thinking", null, true))
+    }
+
+    @Test
+    fun `typing animation runs only for thinking and tools not done`() {
+        assertEquals(true, isGerinTypingPhase("thinking"))
+        assertEquals(true, isGerinTypingPhase("using_tools"))
+        assertEquals(false, isGerinTypingPhase("done"))
+        assertEquals(false, isGerinTypingPhase("waiting_for_user"))
+        assertEquals(false, isGerinTypingPhase(null))
     }
 }

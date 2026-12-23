@@ -17,6 +17,10 @@
     <string name="gerin_agent_revoke_confirm_title">¿Desconectar Gerin?</string>
     <string name="gerin_agent_revoke_confirm_body">Se cerrará tu sesión en este dispositivo.</string>
     <string name="gerin_agent_progress_thinking">Gerin está escribiendo…</string>
+    <string name="gerin_agent_activity_thinking">pensando</string>
+    <string name="gerin_agent_activity_using_tools">usando herramientas</string>
+    <string name="gerin_agent_activity_done">terminando</string>
+    <string name="gerin_agent_activity_format">Gerin – %1$s</string>
     <string name="gerin_agent_empty">Sigamos</string>
     <string name="gerin_agent_empty_subtitle">Gerin continúa nuestra conversación.</string>
     <string name="gerin_agent_message_placeholder">Escribe un mensaje…</string>

@@ -157,8 +157,9 @@ object HertzDimensions {
     val VoiceBarGap = 3.dp
     val VoiceBarMinHeight = 4.dp
     val HomeGerinAvatarSize = 56.dp
-    val ProfileTileHeight = 150.dp
+    val ProfileTileMinHeight = 88.dp
     val ProfileTileIconSize = 20.dp
+    val FeatureCompactMaxHeight = 420.dp
     val TypingBubbleMinWidth = 64.dp
     val TypingDotSize = 6.dp
     val TypingDotGap = 6.dp

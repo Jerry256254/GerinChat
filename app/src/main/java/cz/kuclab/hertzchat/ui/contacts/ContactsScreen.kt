@@ -243,7 +243,7 @@ fun ContactsScreen(
                         ) {
                             GerinContactAvatar(
                                 size = HertzDimensions.AvatarSize,
-                                contentDescription = gerinName,
+                                contentDescription = null,
                             )
                             Column(modifier = Modifier.padding(start = HertzDimensions.GridLarge).weight(1f)) {
                                 Text(

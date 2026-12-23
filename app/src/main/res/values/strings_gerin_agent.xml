@@ -17,6 +17,10 @@
     <string name="gerin_agent_revoke_confirm_title">Odpojit Gerina?</string>
     <string name="gerin_agent_revoke_confirm_body">V tomto zařízení se odhlásíš.</string>
     <string name="gerin_agent_progress_thinking">Gerin píše…</string>
+    <string name="gerin_agent_activity_thinking">přemýšlí</string>
+    <string name="gerin_agent_activity_using_tools">používá nástroje</string>
+    <string name="gerin_agent_activity_done">dokončuje</string>
+    <string name="gerin_agent_activity_format">Gerin – %1$s</string>
     <string name="gerin_agent_empty">Můžeme pokračovat</string>
     <string name="gerin_agent_empty_subtitle">Gerin navazuje na naši konverzaci.</string>
     <string name="gerin_agent_message_placeholder">Napiš zprávu…</string>
