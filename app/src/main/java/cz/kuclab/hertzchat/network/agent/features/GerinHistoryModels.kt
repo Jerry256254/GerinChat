@@ -35,7 +35,7 @@ object GerinHistoryContract {
  * One message returned by GET /history.
  *
  * History rows carry no server seq. Backfill deliberately maps them to the
- * documented LOCAL seq=0 sentinel (AGENT_HISTORY_SENTINEL_SEQ in
+ * documented LOCAL negative sentinel (AGENT_HISTORY_SENTINEL_SEQ in
  * GerinHistoryBackfill.kt); real channel events (seq>0) replace the sentinel
  * through the normal revision policy. A seq field inside the history payload
  * itself is a contract mismatch and is rejected at the JSON boundary.

@@ -1,7 +1,9 @@
 package cz.kuclab.hertzchat.data.agent.features
 
+import cz.kuclab.hertzchat.data.agent.dedupeConversationMessages
 import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
 import cz.kuclab.hertzchat.network.agent.features.AgentDeleteErrorAction
@@ -83,10 +85,10 @@ class GerinHistoryBackfillTest {
     )
 
     @Test
-    fun `history rows map to the documented local seq0 sentinel`() {
+    fun `history rows map to the documented local negative sentinel`() {
         val local = agentHistoryMessageToLocal(historyMessage("m1", 1000L), linkId)
         assertEquals(AGENT_HISTORY_SENTINEL_SEQ, local.seq)
-        assertEquals(0L, local.seq)
+        assertEquals(-1L, local.seq)
         assertEquals("m1", local.messageId)
         assertEquals(linkId, local.linkId)
         assertEquals(1000L, local.createdAtEpochMs)
@@ -106,7 +108,7 @@ class GerinHistoryBackfillTest {
         assertEquals(true, local.fromMe)
         assertEquals("client-m1", local.clientMessageId)
         assertEquals("lnk_app", local.sourceLinkId)
-        assertEquals(0L, local.seq)
+        assertEquals(-1L, local.seq)
     }
 
     @Test
@@ -154,8 +156,8 @@ class GerinHistoryBackfillTest {
         assertEquals(nestedSpaces, assistantInsert.history.spaces.toString())
         assertEquals(json.parseToJsonElement(nestedSpaces), assistantInsert.history.spaces)
         // The sentinel mapping itself never touches the raw payloads.
-        assertEquals(0L, userInsert.message.seq)
-        assertEquals(0L, assistantInsert.message.seq)
+        assertEquals(-1L, userInsert.message.seq)
+        assertEquals(-1L, assistantInsert.message.seq)
     }
 
     @Test
@@ -199,9 +201,9 @@ class GerinHistoryBackfillTest {
     }
 
     @Test
-    fun `real canonical events replace seq0 sentinel rows`() {
+    fun `real canonical events replace negative sentinel rows`() {
         val sentinel = agentHistoryMessageToLocal(historyMessage("m1", 1000L), linkId)
-        assertEquals(0L, sentinel.seq)
+        assertEquals(-1L, sentinel.seq)
         // A real channel event (seq>0) may replace the backfilled sentinel.
         assertTrue(
             shouldApplyAgentMessageRevision(
@@ -216,9 +218,9 @@ class GerinHistoryBackfillTest {
     }
 
     @Test
-    fun `canonical rows reject older seq0 history duplicates`() {
+    fun `canonical rows reject older negative history duplicates`() {
         val canonical = localMessage("m1", seq = 5L, createdAt = 1000L)
-        // The revision policy rejects a seq=0 row against a canonical seq>0 row.
+        // The revision policy rejects a seq=-1 row against a canonical seq>0 row.
         assertFalse(
             shouldApplyAgentMessageRevision(
                 existingSeq = canonical.seq,
@@ -399,6 +401,31 @@ class GerinHistoryBackfillTest {
         }
         // Real events keep passing the same predicate.
         assertTrue(localMessage("m2", seq = 6L, createdAt = 2000L).seq > 5L)
+    }
+
+    @Test
+    fun `negative sentinel never hides a retryable optimistic user row`() {
+        val history = agentHistoryMessageToLocal(
+            historyMessage("server-message", 1000L, role = "user", origin = "app"),
+            linkId,
+        )
+        val optimistic = AgentMessage(
+            linkId = linkId,
+            messageId = history.clientMessageId!!,
+            clientMessageId = history.clientMessageId,
+            sourceLinkId = history.sourceLinkId,
+            seq = 0L,
+            fromMe = true,
+            text = history.text,
+            createdAtEpochMs = history.createdAtEpochMs,
+            deliveryState = AgentDeliveryState.SENDING,
+        )
+        for (rows in listOf(listOf(history, optimistic), listOf(optimistic, history))) {
+            val result = dedupeConversationMessages(rows, preferredLinkId = linkId)
+            assertEquals(1, result.size)
+            assertEquals(optimistic.messageId, result.single().messageId)
+            assertEquals(AgentDeliveryState.SENDING, result.single().deliveryState)
+        }
     }
 
     @Test

@@ -15,8 +15,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * Strict JSON boundary for channel-v1 history backfill and message deletion.
  * History payloads carry no server seq: a seq field on a history message is a
  * contract mismatch and is rejected. Backfill later maps rows to the documented
- * LOCAL seq=0 sentinel (see GerinHistoryBackfill.kt); no nonzero server seq is
- * ever read from or invented for history payloads.
+ * LOCAL negative sentinel (see GerinHistoryBackfill.kt); no nonzero server seq is
+ * ever read from or invented for history payloads. The negative value is only
+ * a local storage marker and is distinct from optimistic outgoing seq=0 rows.
  */
 object GerinHistoryJson {
     private val json = Json { ignoreUnknownKeys = true }
@@ -97,7 +98,7 @@ object GerinHistoryJson {
 
     private fun parseMessage(root: JsonObject): AgentHistoryMessage {
         // History payloads must never carry server event seq values. Backfill
-        // assigns the documented LOCAL seq=0 sentinel itself; a payload seq
+        // assigns the documented LOCAL seq=-1 sentinel itself; a payload seq
         // would invite inventing sync positions the event log never sent.
         if (root.containsKey("seq")) {
             throw AgentContractException("History message must not carry an event seq")

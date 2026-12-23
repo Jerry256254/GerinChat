@@ -13,9 +13,15 @@ import cz.kuclab.hertzchat.network.agent.features.GerinHistoryContract
  * - DAO `incomingAgentMessagesAfter` reads `seq > :afterSeq` (afterSeq >= 0).
  * - `advancedAgentNotificationCursor` only considers `seq > lastNotifiedSeq`.
  * - `shouldApplyAgentMessageRevision` lets a real event (seq>0) replace a
- *   sentinel row, while a canonical row (seq>0) rejects a seq=0 duplicate.
+ *   sentinel row, while a canonical row (seq>0) rejects a negative duplicate.
+ *
+ * The sentinel is deliberately negative. Existing optimistic outgoing rows use
+ * seq=0; sharing that value would make a backfilled user row look like an
+ * optimistic row to pairing cleanup and could hide the retryable local row in
+ * conversation dedupe. Real channel seq values remain positive and are never
+ * invented here.
  */
-const val AGENT_HISTORY_SENTINEL_SEQ = 0L
+const val AGENT_HISTORY_SENTINEL_SEQ = -1L
 
 /** Snapshot of every sync cursor that history backfill must never advance. */
 data class AgentSyncCursorSnapshot(
@@ -45,7 +51,7 @@ data class HistoryMergePlan(
 
 /**
  * Maps one history row to a local message carrying [AGENT_HISTORY_SENTINEL_SEQ].
- * No nonzero seq is ever invented; a real channel event replaces the sentinel
+ * No server seq is ever invented; a real channel event replaces the sentinel
  * later through the normal revision policy.
  */
 fun agentHistoryMessageToLocal(message: AgentHistoryMessage, linkId: String): AgentMessage =
@@ -75,16 +81,16 @@ fun isHistoryDaoOrdered(messages: List<AgentMessage>): Boolean =
 
 /**
  * Plans one history page merge against existing local rows. Pure: no Room, no
- * cursors, no nonzero seq invention (new rows get the LOCAL seq=0 sentinel).
+ * cursors, no server seq invention (new rows get the LOCAL seq=-1 sentinel).
  *
  * Rules:
  * - Existing rows always win. Canonical rows (seq>0) keep their seq, revision,
  *   attachments (local paths/checksums) and every local field; sentinel rows
- *   (seq=0) make a repeated backfill idempotent. Duplicates are skipped, never
+ *   (seq=-1) make a repeated backfill idempotent. Duplicates are skipped, never
  *   overwritten, so local tools/content/spaces survive.
  * - Divergent duplicates (same id, different text/timestamp) are flagged as
  *   conflicts instead of being silently resolved.
- * - New rows are mapped with the seq=0 sentinel and returned in DAO ordering.
+ * - New rows are mapped with the seq=-1 sentinel and returned in DAO ordering.
  */
 fun planHistoryMerge(
     existing: List<AgentMessage>,
