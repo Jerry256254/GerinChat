@@ -47,6 +47,10 @@ import cz.kuclab.hertzchat.network.agent.isValidAgentLinkId
 import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import cz.kuclab.hertzchat.network.agent.GerinAgentApi
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.features.GerinFilesApi
+import cz.kuclab.hertzchat.network.agent.features.verifyFileChecksum
+import cz.kuclab.hertzchat.network.agent.isSupportedAgentDownloadMime
+import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
 import cz.kuclab.hertzchat.p2p.NtfyPing
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -94,6 +98,12 @@ private val REVOKED_CODES = setOf(
 
 enum class GerinAgentStatus { NOT_PAIRED, PAIRING, CONNECTED, OFFLINE, SYNC_ERROR, REVOKED, CURSOR_EXPIRED }
 
+data class AgentAttachmentDownload(
+    val file: File,
+    val mimeType: String,
+    val fileName: String,
+)
+
 data class GerinAgentState(
     val status: GerinAgentStatus = GerinAgentStatus.NOT_PAIRED,
     val hasLink: Boolean = false,
@@ -102,6 +112,8 @@ data class GerinAgentState(
     val deviceName: String? = null,
     val progress: AgentProgress? = null,
     val progressDoneAtEpochMs: Long? = null,
+    val progressOrphanedAtEpochMs: Long? = null,
+    val agentTerminalEventReceived: Boolean = false,
     val activeJobs: List<ActiveAgentJob> = emptyList(),
     val stopInProgress: Boolean = false,
     val networkOnline: Boolean = false,
@@ -124,6 +136,7 @@ internal class NotPairedException : Exception()
 class GerinAgentRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: GerinAgentApi,
+    private val filesApi: GerinFilesApi,
     private val oauthStore: GerinOAuthStore,
     private val dao: AgentDao,
 ) {
@@ -770,7 +783,10 @@ class GerinAgentRepository @Inject constructor(
         scope.launch { runCatching { File(attachment.path).delete() } }
     }
 
-    suspend fun downloadAttachment(message: AgentMessage, attachment: AgentAttachment): File = withContext(Dispatchers.IO) {
+    suspend fun downloadAttachment(
+        message: AgentMessage,
+        attachment: AgentAttachment,
+    ): AgentAttachmentDownload = withContext(Dispatchers.IO) {
         val session = currentSession ?: throw NotPairedException()
         val messageConversationId = dao.findLink(message.linkId)?.conversationId
         if (messageConversationId != session.conversationId || message.deleted) {
@@ -779,37 +795,108 @@ class GerinAgentRepository @Inject constructor(
         if (message.attachments.none { it.attachmentId == attachment.attachmentId }) {
             throw AgentContractException("Attachment does not belong to this message")
         }
+        if (!isValidAgentAttachmentId(attachment.attachmentId) ||
+            attachment.sizeBytes < 0L ||
+            attachment.sizeBytes > GerinAgentContract.MAX_ATTACHMENT_DOWNLOAD_BYTES
+        ) {
+            throw AgentContractException("Attachment id or size is not allowed")
+        }
+
         attachment.localPath?.let { path ->
             val existing = File(path)
-            if (existing.isFile) return@withContext existing
+            if (existing.isFile) {
+                val cached = runCatching {
+                    val mime = AgentAttachmentValidator.validateDownload(
+                        existing,
+                        attachment.mimeType,
+                        attachment.fileName,
+                    )
+                    if (attachment.sizeBytes > 0L && existing.length() != attachment.sizeBytes) {
+                        throw AgentContractException("Cached attachment size mismatch")
+                    }
+                    if (attachment.checksum != null && !verifyFileChecksum(existing, attachment.checksum)) {
+                        throw AgentContractException("Cached attachment checksum mismatch")
+                    }
+                    AgentAttachmentDownload(
+                        existing,
+                        mime,
+                        AgentAttachmentValidator.safeDisplayName(attachment.fileName),
+                    )
+                }.getOrNull()
+                if (cached != null) return@withContext cached
+                existing.delete()
+            }
         }
-        val limits = currentLimits
-        if (!isValidAgentAttachmentId(attachment.attachmentId) ||
-            attachment.mimeType !in limits.allowedMimeTypes ||
-            attachment.sizeBytes < 0L || attachment.sizeBytes > limits.maxFileBytes
+
+        val meta = authorized { valid ->
+            filesApi.meta(valid.accessToken, attachment.attachmentId)
+        }
+        if (meta.id != attachment.attachmentId ||
+            meta.sizeBytes < 0L ||
+            meta.sizeBytes > GerinAgentContract.MAX_ATTACHMENT_DOWNLOAD_BYTES ||
+            (attachment.sizeBytes > 0L && meta.sizeBytes != attachment.sizeBytes)
         ) {
-            throw AgentContractException("Attachment MIME or size is not allowed")
+            throw AgentContractException("Attachment metadata does not match the message")
         }
-        val directory = File(context.filesDir, "agent_downloads/${UUID.nameUUIDFromBytes(session.linkId.toByteArray())}")
+        val declaredMime = resolveAgentAttachmentMimeType(meta.filename, meta.mime)
+        if (!isSupportedAgentDownloadMime(declaredMime)) {
+            throw AgentContractException("Attachment MIME is not allowed")
+        }
+
+        val directory = File(
+            context.filesDir,
+            "agent_downloads/${UUID.nameUUIDFromBytes(session.linkId.toByteArray())}",
+        )
         val destination = File(directory, attachment.attachmentId)
-        authorized { valid ->
-            api.download(valid.accessToken, attachment.attachmentId, destination, limits.maxFileBytes)
-        }
-        AgentAttachmentValidator.validate(destination, attachment.mimeType, limits)
-        if (attachment.sizeBytes > 0L && destination.length() != attachment.sizeBytes) {
+        val validatedMime = try {
+            authorized { valid ->
+                api.download(
+                    valid.accessToken,
+                    attachment.attachmentId,
+                    destination,
+                    GerinAgentContract.MAX_ATTACHMENT_DOWNLOAD_BYTES,
+                )
+            }
+            val mime = AgentAttachmentValidator.validateDownload(
+                destination,
+                meta.mime,
+                meta.filename,
+            )
+            if (destination.length() != meta.sizeBytes) {
+                throw AgentContractException("Downloaded attachment size mismatch")
+            }
+            if (meta.checksum != null && !verifyFileChecksum(destination, meta.checksum)) {
+                throw AgentContractException("Downloaded attachment checksum mismatch")
+            }
+            mime
+        } catch (error: Throwable) {
             destination.delete()
-            throw AgentContractException("Downloaded attachment size mismatch")
+            throw error
         }
+
+        val displayName = AgentAttachmentValidator.safeDisplayName(
+            meta.filename.ifBlank { attachment.fileName },
+        )
         val updated = message.copy(
             attachments = message.attachments.map {
-                if (it.attachmentId == attachment.attachmentId) it.copy(localPath = destination.absolutePath) else it
+                if (it.attachmentId == attachment.attachmentId) {
+                    it.copy(
+                        fileName = displayName,
+                        mimeType = validatedMime,
+                        sizeBytes = meta.sizeBytes,
+                        localPath = destination.absolutePath,
+                        checksum = meta.checksum,
+                    )
+                } else {
+                    it
+                }
             },
         )
         operationLock.withLock {
             dao.upsertMessage(updated.toEntity())
             loadMessages(session.linkId)
         }
-        destination
+        AgentAttachmentDownload(destination, validatedMime, displayName)
     }
 
     fun resyncConfirmed() {
@@ -1176,7 +1263,11 @@ class GerinAgentRepository @Inject constructor(
         setActiveJobsLocked(job.linkId, jobs)
     }
 
-    /** Removes exactly one job and returns whether it was the currently displayed Stop job. */
+    /**
+     * Removes exactly one job and returns whether it was the displayed Stop job.
+     * Polling disappearance preserves a bounded pending-final lease; a real final,
+     * stop or error is terminal and suppresses any late done event.
+     */
     private fun removeActiveJobLocked(
         linkId: String,
         jobId: String,
@@ -1189,10 +1280,13 @@ class GerinAgentRepository @Inject constructor(
         if (wasCurrent) {
             _state.update { state ->
                 val now = System.currentTimeMillis()
-                if (preserveFinalPending && state.isDoneLeaseActive(now)) {
-                    state
+                if (preserveFinalPending) {
+                    state.reconcileAgentProgress(
+                        hasCurrentJob = state.activeJobs.currentStopJob() != null,
+                        nowEpochMs = now,
+                    )
                 } else {
-                    state.withProgress(null, now)
+                    state.markAgentTerminalEventReceived()
                 }
             }
         }
@@ -1235,16 +1329,14 @@ class GerinAgentRepository @Inject constructor(
         setActiveJobsLocked(linkId, reconciled)
         val current = reconciled.currentStopJob()
         _state.update { state ->
-            val now = System.currentTimeMillis()
-            when {
-                isAwaitingFinalAgentMessage(state.progress?.phase) -> state.enforceDoneLease(now)
-                current == null -> state.withProgress(null, now)
-                else -> state
-            }
+            state.reconcileAgentProgress(
+                hasCurrentJob = current != null,
+                nowEpochMs = System.currentTimeMillis(),
+            )
         }
         // Job snapshots own the Stop queue, never typing. Only send receipts,
         // real progress events and bootstrap may create or restore that state.
-        // Done survives only inside its bounded final-message lease.
+        // Missing jobs and done survive only inside their bounded final leases.
     }
 
     /** Reconciles every retained job; progress done itself is never treated as terminal. */
@@ -1316,7 +1408,13 @@ class GerinAgentRepository @Inject constructor(
                 if (wasCurrent) _state.update { it.copy(errorCode = null) }
             }
         }
-        _state.update { it.enforceDoneLease(System.currentTimeMillis()) }
+        val hasCurrentJob = oauthStore.loadActiveJobs(linkId).currentStopJob() != null
+        _state.update {
+            it.reconcileAgentProgress(
+                hasCurrentJob = hasCurrentJob,
+                nowEpochMs = System.currentTimeMillis(),
+            )
+        }
         firstContractFailure?.let { throw it }
     }
 
@@ -1327,7 +1425,7 @@ class GerinAgentRepository @Inject constructor(
         dao.updateDeliveryByClientMessageId(row.linkId, clientMessageId, AgentDeliveryState.FAILED.name)
         loadMessages(row.linkId)
         if (oauthStore.loadActiveJobs(row.linkId).currentStopJob() == null) {
-            _state.update { it.withProgress(null, System.currentTimeMillis()) }
+            _state.update { it.markAgentTerminalEventReceived() }
         }
         _notices.tryEmit(GerinAgentNotice(code))
     }
@@ -1476,10 +1574,13 @@ class GerinAgentRepository @Inject constructor(
                 }
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val current = jobs.currentStopJob()
-                val jobMatches = event.jobId == null || event.jobId == current?.jobId
-                if (jobMatches && shouldApplyAgentProgress(event.progress.phase, current != null)) {
-                    _state.update { state ->
+                val jobMatches = event.jobId == null || event.jobId == current?.jobId ||
+                    (current == null && isAwaitingFinalAgentMessage(event.progress.phase))
+                _state.update { state ->
+                    if (jobMatches && shouldApplyAgentProgress(state, event.progress.phase)) {
                         state.withProgress(event.progress, System.currentTimeMillis()).copy(errorCode = null)
+                    } else {
+                        state
                     }
                 }
             }
@@ -1490,10 +1591,16 @@ class GerinAgentRepository @Inject constructor(
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = jobs.firstOrNull { it.jobId == event.jobId }
                 when {
-                    active == null -> Unit // Unknown and stale job ids never alter global UI.
+                    active == null -> {
+                        // The job may already have disappeared from GET /jobs. With no
+                        // newer queue, the delivered stop still terminates orphaned work.
+                        if (jobs.currentStopJob() == null) {
+                            _state.update { it.markAgentTerminalEventReceived() }
+                        }
+                    }
                     active.stopUnconfirmed -> {
                         if (jobs.currentStopJob()?.jobId == active.jobId) {
-                            _state.update { it.withProgress(null, System.currentTimeMillis()) }
+                            _state.update { it.markAgentTerminalEventReceived() }
                         }
                     }
                     else -> {
@@ -1550,19 +1657,29 @@ class GerinAgentRepository @Inject constructor(
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = event.jobId?.let { id -> jobs.firstOrNull { it.jobId == id } }
                 when {
-                    event.jobId != null && active == null -> Unit
+                    event.jobId != null && active == null -> {
+                        if (jobs.currentStopJob() == null) {
+                            _state.update {
+                                it.markAgentTerminalEventReceived().copy(errorCode = event.code)
+                            }
+                        }
+                    }
                     active != null && active.stopUnconfirmed -> {
                         if (jobs.currentStopJob()?.jobId == active.jobId) {
-                            _state.update { it.withProgress(null, System.currentTimeMillis()).copy(errorCode = event.code) }
+                            _state.update {
+                                it.markAgentTerminalEventReceived().copy(errorCode = event.code)
+                            }
                         }
                     }
                     active != null -> {
                         val wasCurrent = removeActiveJobLocked(linkId, active.jobId)
                         if (wasCurrent) {
-                            _state.update { it.withProgress(null, System.currentTimeMillis()).copy(errorCode = event.code) }
+                            _state.update { it.copy(errorCode = event.code) }
                         }
                     }
-                    else -> _state.update { it.withProgress(null, System.currentTimeMillis()).copy(errorCode = event.code) }
+                    else -> _state.update {
+                        it.markAgentTerminalEventReceived().copy(errorCode = event.code)
+                    }
                 }
             }
             is AgentInputRequiredEvent -> {
@@ -1631,9 +1748,14 @@ class GerinAgentRepository @Inject constructor(
             throw AgentContractException("Duplicate attachment id")
         }
         message.attachments.forEach { attachment ->
+            val downloadMime = resolveAgentAttachmentMimeType(
+                attachment.fileName,
+                attachment.mimeType,
+            )
             if (!isValidAgentAttachmentId(attachment.attachmentId) ||
-                attachment.mimeType !in currentLimits.allowedMimeTypes ||
-                attachment.sizeBytes < 0L || attachment.sizeBytes > currentLimits.maxFileBytes
+                !isSupportedAgentDownloadMime(downloadMime) ||
+                attachment.sizeBytes < 0L ||
+                attachment.sizeBytes > GerinAgentContract.MAX_ATTACHMENT_DOWNLOAD_BYTES
             ) {
                 throw AgentContractException("Attachment metadata is not allowed")
             }
@@ -1661,7 +1783,7 @@ class GerinAgentRepository @Inject constructor(
             if (event.jobId == null) {
                 // Real channel payloads omit jobId here. Clear once; the following
                 // jobs reconciliation must never manufacture a fresh thinking state.
-                _state.update { it.withProgress(null, System.currentTimeMillis()) }
+                _state.update { it.markAgentTerminalEventReceived() }
             } else {
                 val active = jobs.firstOrNull { it.jobId == event.jobId }
                 when {
@@ -1669,12 +1791,12 @@ class GerinAgentRepository @Inject constructor(
                         // A stale answer must not disturb a newer active job. With an
                         // empty queue it does finish a pending done/thinking indicator.
                         if (jobs.currentStopJob() == null) {
-                            _state.update { it.withProgress(null, System.currentTimeMillis()) }
+                            _state.update { it.markAgentTerminalEventReceived() }
                         }
                     }
                     active.stopUnconfirmed -> {
                         if (jobs.currentStopJob()?.jobId == active.jobId) {
-                            _state.update { it.withProgress(null, System.currentTimeMillis()) }
+                            _state.update { it.markAgentTerminalEventReceived() }
                         }
                     }
                     else -> {

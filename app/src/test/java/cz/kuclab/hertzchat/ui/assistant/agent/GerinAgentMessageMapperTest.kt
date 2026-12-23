@@ -1,0 +1,92 @@
+package cz.kuclab.hertzchat.ui.assistant.agent
+
+import cz.kuclab.hertzchat.data.db.MessageType
+import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentMessage
+import cz.kuclab.hertzchat.network.agent.features.AgentSpace
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GerinAgentMessageMapperTest {
+    @Test
+    fun `downloaded images GIF and videos use native media rows`() {
+        assertEquals(MessageType.IMAGE, agentAttachmentUiType(attachment("a.png", "image/png", local = true)))
+        assertEquals(MessageType.IMAGE, agentAttachmentUiType(attachment("a.gif", "image/gif", local = true)))
+        assertEquals(
+            MessageType.VIDEO,
+            agentAttachmentUiType(attachment("a.mp4", "application/octet-stream", local = true)),
+        )
+        assertEquals(
+            MessageType.VIDEO,
+            agentAttachmentUiType(attachment("a.webm", "video/webm", local = true)),
+        )
+    }
+
+    @Test
+    fun `remote media and Office documents stay file rows`() {
+        assertEquals(MessageType.FILE, agentAttachmentUiType(attachment("a.png", "image/png", local = false)))
+        assertEquals(
+            MessageType.FILE,
+            agentAttachmentUiType(attachment("a.pptx", "application/octet-stream", local = true)),
+        )
+        assertEquals(
+            MessageType.FILE,
+            agentAttachmentUiType(attachment("a.pdf", "application/pdf", local = true)),
+        )
+    }
+
+    @Test
+    fun `Space cards are derived only for final agent messages`() {
+        val text = "Worked in [Aircraft](https://heygerin.com/app/spaces/space1)"
+        val spaces = listOf(space())
+        val agent = message(text, fromMe = false, final = true)
+        val user = message(text, fromMe = true, final = true)
+        val draft = message(text, fromMe = false, final = false)
+        val deleted = message(text, fromMe = false, final = true, deleted = true)
+
+        assertEquals(
+            listOf("space1"),
+            gerinAgentMessageRows(listOf(agent), spaces).single().spaceCards.map { it.id },
+        )
+        assertTrue(gerinAgentMessageRows(listOf(user), spaces).single().spaceCards.isEmpty())
+        assertTrue(gerinAgentMessageRows(listOf(draft), spaces).single().spaceCards.isEmpty())
+        assertTrue(gerinAgentMessageRows(listOf(deleted), spaces).single().spaceCards.isEmpty())
+    }
+
+    private fun attachment(name: String, mime: String, local: Boolean) = AgentAttachment(
+        attachmentId = "file1",
+        fileName = name,
+        mimeType = mime,
+        sizeBytes = 12L,
+        localPath = if (local) "/private/$name" else null,
+    )
+
+    private fun message(
+        text: String,
+        fromMe: Boolean,
+        final: Boolean,
+        deleted: Boolean = false,
+    ) = AgentMessage(
+        linkId = "link1",
+        messageId = "message1",
+        seq = 1L,
+        fromMe = fromMe,
+        text = text,
+        createdAtEpochMs = 1L,
+        isFinal = final,
+        deleted = deleted,
+    )
+
+    private fun space() = AgentSpace(
+        id = "space1",
+        name = "Aircraft Register",
+        isPublic = true,
+        createdAtEpochMs = 0L,
+        updatedAtEpochMs = 0L,
+        url = "https://heygerin.com/app/spaces/space1",
+        title = null,
+        description = null,
+        imageUrl = null,
+    )
+}

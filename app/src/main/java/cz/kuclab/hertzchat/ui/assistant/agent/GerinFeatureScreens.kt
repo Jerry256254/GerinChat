@@ -728,7 +728,7 @@ private fun copyPublicSpaceLink(clipboard: ClipboardManager, url: String?): Bool
     return true
 }
 
-private fun openPublicSpaceLink(context: Context, url: String?): Boolean {
+internal fun openPublicSpaceLink(context: Context, url: String?): Boolean {
     val actionUrl = heygerinSpaceActionUrlOrNull(url) ?: return false
     return runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(actionUrl)))

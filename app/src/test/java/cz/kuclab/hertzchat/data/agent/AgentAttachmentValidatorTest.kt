@@ -75,6 +75,55 @@ class AgentAttachmentValidatorTest {
     }
 
     @Test
+    fun `download resolves octet-stream PPTX and still validates Office content`() {
+        val pptx = File(directory, "slides.pptx")
+        ZipOutputStream(pptx.outputStream()).use { zip ->
+            listOf("[Content_Types].xml" to "<Types/>", "ppt/presentation.xml" to "<presentation/>")
+                .forEach { (name, text) ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+        }
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            AgentAttachmentValidator.validateDownload(
+                pptx,
+                "application/octet-stream",
+                "slides.pptx",
+            ),
+        )
+        val fake = File(directory, "fake.pptx").apply { writeText("not a zip") }
+        assertDownloadRejected(fake, "application/octet-stream", "fake.pptx")
+    }
+
+    @Test
+    fun `download checks MP4 and WebM magic instead of trusting extensions`() {
+        val mp4 = File(directory, "movie.mp4").apply {
+            writeBytes(
+                byteArrayOf(
+                    0, 0, 0, 24,
+                    'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
+                    'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
+                ),
+            )
+        }
+        assertEquals(
+            "video/mp4",
+            AgentAttachmentValidator.validateDownload(mp4, "application/octet-stream", "movie.mp4"),
+        )
+        val webm = File(directory, "movie.webm").apply {
+            writeBytes(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 1, 2, 3))
+        }
+        assertEquals(
+            "video/webm",
+            AgentAttachmentValidator.validateDownload(webm, "video/webm", "movie.webm"),
+        )
+        val fake = File(directory, "fake.mp4").apply { writeText("not a video") }
+        assertDownloadRejected(fake, "application/octet-stream", "fake.mp4")
+    }
+
+    @Test
     fun `display names cannot escape the private directory`() {
         assertEquals("avatar.png", AgentAttachmentValidator.safeDisplayName("../../avatar.png"))
         assertTrue(AgentAttachmentValidator.safeDisplayName(null).isNotBlank())
@@ -83,6 +132,15 @@ class AgentAttachmentValidatorTest {
     private fun assertRejected(file: File, mime: String) {
         try {
             AgentAttachmentValidator.validate(file, mime, limits)
+            throw AssertionError("accepted ${file.name}")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+    }
+
+    private fun assertDownloadRejected(file: File, mime: String, fileName: String) {
+        try {
+            AgentAttachmentValidator.validateDownload(file, mime, fileName)
             throw AssertionError("accepted ${file.name}")
         } catch (expected: AgentContractException) {
             // expected

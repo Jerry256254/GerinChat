@@ -63,7 +63,7 @@ class GerinMascotPolicyTest {
     }
 
     @Test
-    fun `short top bar activity includes done while typing remains a distinct state`() {
+    fun `short top bar activity and typing share the bounded live phases`() {
         assertEquals("thinking", gerinActivePhase(true, true, "thinking", null, false))
         assertEquals("using_tools", gerinActivePhase(true, true, "using_tools", null, false))
         assertEquals("done", gerinActivePhase(true, true, "done", null, false))
@@ -81,10 +81,10 @@ class GerinMascotPolicyTest {
     }
 
     @Test
-    fun `typing animation runs only for thinking and tools not done`() {
+    fun `typing animation bridges done but never waiting or unknown phases`() {
         assertEquals(true, isGerinTypingPhase("thinking"))
         assertEquals(true, isGerinTypingPhase("using_tools"))
-        assertEquals(false, isGerinTypingPhase("done"))
+        assertEquals(true, isGerinTypingPhase("done"))
         assertEquals(false, isGerinTypingPhase("waiting_for_user"))
         assertEquals(false, isGerinTypingPhase(null))
     }

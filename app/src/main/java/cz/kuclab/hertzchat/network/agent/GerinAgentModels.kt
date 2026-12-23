@@ -18,6 +18,7 @@ object GerinAgentContract {
     const val DEFAULT_MAX_FILE_BYTES = 20L * 1024L * 1024L
     const val DEFAULT_MAX_ATTACHMENTS = 5
     const val DEFAULT_MAX_TOTAL_BYTES = 50L * 1024L * 1024L
+    const val MAX_ATTACHMENT_DOWNLOAD_BYTES = 50L * 1024L * 1024L
     val DEFAULT_MIME_TYPES = linkedSetOf(
         "image/jpeg",
         "image/png",
@@ -95,6 +96,8 @@ data class AgentAttachment(
     val mimeType: String,
     val sizeBytes: Long,
     val localPath: String? = null,
+    /** Persisted only after a live meta/download integrity check; canonical events omit it. */
+    val checksum: String? = null,
 )
 
 enum class AgentDeliveryState { SENDING, SENT, FAILED }

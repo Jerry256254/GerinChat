@@ -1,5 +1,8 @@
 package cz.kuclab.hertzchat.ui.common
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +12,15 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -28,8 +35,8 @@ import androidx.compose.ui.unit.sp
 /**
  * Renders the subset of Markdown that actually turns up in chat: bold, italic,
  * strikethrough, inline code, fenced code blocks, headings, bullet and numbered lists,
- * block quotes, horizontal rules, links (shown as their label - the URL syntax is noise
- * in a message bubble), and tables as a real grid.
+ * block quotes, horizontal rules, clickable HTTPS links and bare-URL autolinks,
+ * GFM task markers, and tables as a real grid.
  *
  * Applied to everyone's messages, not just the assistant's - people type `*takhle*`
  * expecting it to work, the same as in WhatsApp. The inline rules are deliberately
@@ -51,14 +58,48 @@ fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         blocks.forEach { block ->
             when (block) {
-                is MdBlock.Prose -> Text(block.content, color = color, style = LocalTextStyle.current)
+                is MdBlock.Prose -> MarkdownProseText(block.content, color)
                 is MdBlock.Table -> MarkdownTable(block, color)
             }
         }
     }
 }
 
+@Composable
+private fun MarkdownProseText(content: AnnotatedString, color: Color) {
+    val context = LocalContext.current
+    val layoutResult = remember(content) { mutableStateOf<TextLayoutResult?>(null) }
+    val hasLinks = content.getStringAnnotations(MARKDOWN_URL_TAG, 0, content.length).isNotEmpty()
+    val linkModifier = if (!hasLinks) {
+        Modifier
+    } else {
+        Modifier.pointerInput(content) {
+            detectTapGestures { offset ->
+                val layout = layoutResult.value ?: return@detectTapGestures
+                val position = layout.getOffsetForPosition(offset)
+                if (position < 0 || position >= content.length) return@detectTapGestures
+                val link = content.getStringAnnotations(
+                    MARKDOWN_URL_TAG,
+                    position,
+                    position,
+                ).firstOrNull() ?: return@detectTapGestures
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.item)))
+                }
+            }
+        }
+    }
+    Text(
+        text = content,
+        color = color,
+        style = LocalTextStyle.current,
+        modifier = linkModifier,
+        onTextLayout = { layoutResult.value = it },
+    )
+}
+
 private const val MARKDOWN_MAX_CHARS = 2048
+private const val MARKDOWN_URL_TAG = "GerinMarkdownUrl"
 
 private sealed interface MdBlock {
     data class Prose(val content: AnnotatedString) : MdBlock
@@ -223,6 +264,13 @@ private fun buildMarkdown(sourceLines: List<String>, ruleColor: Color): Annotate
             return@forEach
         }
 
+        parseTaskLine(line)?.let { task ->
+            append(task.indent)
+            append(if (task.checked) "☑  " else "☐  ")
+            appendInline(task.rest)
+            return@forEach
+        }
+
         BulletPattern.find(line)?.let { bullet ->
             append(bullet.groupValues[1])
             append("•  ")
@@ -243,10 +291,12 @@ private fun buildMarkdown(sourceLines: List<String>, ruleColor: Color): Annotate
 }
 
 /** Applies the inline span rules to one line's worth of text. */
-private fun AnnotatedString.Builder.appendInline(line: String) {
+internal fun AnnotatedString.Builder.appendInline(line: String) {
     var index = 0
     InlinePattern.findAll(line).forEach { match ->
-        if (match.range.first > index) append(line.substring(index, match.range.first))
+        if (match.range.first > index) {
+            appendPlainWithLinks(line.substring(index, match.range.first))
+        }
         val g = match.groupValues
         when {
             g[1].isNotEmpty() -> withStyle(BoldItalicSpan) { append(g[1]) }
@@ -257,12 +307,45 @@ private fun AnnotatedString.Builder.appendInline(line: String) {
             g[6].isNotEmpty() -> withStyle(ItalicSpan) { append(g[6]) }
             g[7].isNotEmpty() -> withStyle(ItalicSpan) { append(g[7]) }
             g[8].isNotEmpty() -> withStyle(CodeSpan) { append(g[8]) }
-            // A link renders as its label; an image renders as its alt text. The raw URL
-            // is dropped rather than shown - it's unusable here and only adds clutter.
-            g[9].isNotEmpty() -> withStyle(LinkSpan) { append(g[9]) }
-            g[10].isNotEmpty() -> withStyle(LinkSpan) { append(g[10]) }
+            g[9].isNotEmpty() -> emitMdLink(
+                label = g[9],
+                url = g[10],
+                isImage = match.value.startsWith("!"),
+            )
+            g[10].isNotEmpty() -> emitMdLink(
+                label = g[10],
+                url = g[10],
+                isImage = match.value.startsWith("!"),
+            )
         }
         index = match.range.last + 1
     }
-    if (index < line.length) append(line.substring(index))
+    if (index < line.length) appendPlainWithLinks(line.substring(index))
+}
+
+private fun AnnotatedString.Builder.emitMdLink(label: String, url: String, isImage: Boolean) {
+    // Remote Markdown images stay alt-text-only; no unexpected network fetch or IP leak.
+    if (isImage) {
+        withStyle(LinkSpan) { append(label) }
+        return
+    }
+    val target = httpsUrlOrNull(url)
+    if (target == null) {
+        append(label)
+        return
+    }
+    val start = length
+    withStyle(LinkSpan) { append(label) }
+    if (length > start) addStringAnnotation(MARKDOWN_URL_TAG, target, start, length)
+}
+
+/** Bare links are emitted only in plain segments, never inside code or other inline spans. */
+private fun AnnotatedString.Builder.appendPlainWithLinks(segment: String) {
+    var index = 0
+    findBareHttpsUrls(segment).forEach { link ->
+        if (link.start > index) append(segment.substring(index, link.start))
+        emitMdLink(link.label, link.url, isImage = false)
+        index = link.end
+    }
+    if (index < segment.length) append(segment.substring(index))
 }

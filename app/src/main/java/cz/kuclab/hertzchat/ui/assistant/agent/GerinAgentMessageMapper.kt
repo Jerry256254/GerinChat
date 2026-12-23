@@ -5,19 +5,34 @@ import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.db.groupLogicalMessages
+import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentAttachmentKind
 import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
+import cz.kuclab.hertzchat.network.agent.agentAttachmentKind
+import cz.kuclab.hertzchat.network.agent.features.AgentSpace
+import cz.kuclab.hertzchat.network.agent.features.GerinSpaceCard
+import cz.kuclab.hertzchat.network.agent.features.gerinSpaceCardsForMessage
 import cz.kuclab.hertzchat.ui.chatlist.GERIN_CONTACT_ID
 
 /** UI-only mapping; these rows are never inserted into the P2P messages table. */
 data class GerinAgentMessageRow(
     val message: AgentMessage,
     val group: LogicalMessageGroup?,
+    val spaceCards: List<GerinSpaceCard> = emptyList(),
 )
 
-fun gerinAgentMessageRows(messages: List<AgentMessage>): List<GerinAgentMessageRow> =
+fun gerinAgentMessageRows(
+    messages: List<AgentMessage>,
+    spaces: List<AgentSpace> = emptyList(),
+): List<GerinAgentMessageRow> =
     messages.map { message ->
         if (message.deleted) return@map GerinAgentMessageRow(message, null)
+        val spaceCards = if (!message.fromMe && message.isFinal) {
+            gerinSpaceCardsForMessage(message.text, spaces)
+        } else {
+            emptyList()
+        }
         val entities = mutableListOf<MessageEntity>()
         val hasText = message.text.isNotEmpty() || message.attachments.isEmpty()
         val batchId = if (message.attachments.size + (if (hasText) 1 else 0) > 1) message.messageId else null
@@ -34,10 +49,9 @@ fun gerinAgentMessageRows(messages: List<AgentMessage>): List<GerinAgentMessageR
             )
         }
         message.attachments.forEach { attachment ->
-            val canPreview = attachment.localPath != null && attachment.mimeType in setOf("image/jpeg", "image/png", "image/webp")
             entities += message.toUiEntity(
                 id = attachment.attachmentId,
-                type = if (canPreview) MessageType.IMAGE else MessageType.FILE,
+                type = agentAttachmentUiType(attachment),
                 text = null,
                 mediaPath = attachment.localPath,
                 mimeType = attachment.mimeType,
@@ -48,8 +62,17 @@ fun gerinAgentMessageRows(messages: List<AgentMessage>): List<GerinAgentMessageR
             )
         }
         val group = groupLogicalMessages(entities).firstOrNull()
-        GerinAgentMessageRow(message, group)
+        GerinAgentMessageRow(message, group, spaceCards)
     }
+
+internal fun agentAttachmentUiType(attachment: AgentAttachment): MessageType {
+    if (attachment.localPath == null) return MessageType.FILE
+    return when (agentAttachmentKind(attachment.fileName, attachment.mimeType)) {
+        AgentAttachmentKind.IMAGE -> MessageType.IMAGE
+        AgentAttachmentKind.VIDEO -> MessageType.VIDEO
+        AgentAttachmentKind.FILE -> MessageType.FILE
+    }
+}
 
 private fun AgentMessage.toUiEntity(
     id: String,

@@ -82,6 +82,12 @@ class GerinFeaturesViewModel @Inject constructor(
     private var resetJob: Job? = null
     private var lifecycleGeneration = 0L
 
+    /** Loads the live Space list for message cards without opening the feature sheet. */
+    fun ensureSpacesLoaded() {
+        if (spacesRepository.busy.value || spacesRepository.spaces.value.isNotEmpty()) return
+        viewModelScope.launch { spacesRepository.load() }
+    }
+
     fun open(feature: GerinFeature) {
         val generation = ++lifecycleGeneration
         if (_activeFeature.value == GerinFeature.VAULT && feature != GerinFeature.VAULT) {

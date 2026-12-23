@@ -6,6 +6,7 @@ import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
+import cz.kuclab.hertzchat.network.agent.features.isValidSha256Hex
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -27,6 +28,7 @@ object AgentLocalCodec {
                     put("mimeType", JsonPrimitive(item.mimeType))
                     put("sizeBytes", JsonPrimitive(item.sizeBytes))
                     if (item.localPath != null) put("localPath", JsonPrimitive(item.localPath))
+                    if (item.checksum != null) put("checksum", JsonPrimitive(item.checksum))
                 },
             )
         },
@@ -44,6 +46,12 @@ object AgentLocalCodec {
                 mimeType = obj.string("mimeType") ?: "application/octet-stream",
                 sizeBytes = obj.long("sizeBytes") ?: 0L,
                 localPath = obj.string("localPath"),
+                checksum = obj.string("checksum")?.let { value ->
+                    if (!isValidSha256Hex(value)) {
+                        throw AgentContractException("Invalid local attachment checksum")
+                    }
+                    value.lowercase()
+                },
             )
         }
     }.getOrElse { throw AgentContractException("Invalid local attachment metadata") }
@@ -85,7 +93,7 @@ object AgentLocalCodec {
             if (localMatch.sizeBytes != remote.sizeBytes) {
                 throw AgentContractException("Receipt attachment size mismatch")
             }
-            remote.copy(localPath = localMatch.localPath)
+            remote.copy(localPath = localMatch.localPath, checksum = localMatch.checksum)
         }
     }
 

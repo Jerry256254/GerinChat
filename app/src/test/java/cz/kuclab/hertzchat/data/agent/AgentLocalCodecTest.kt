@@ -17,12 +17,23 @@ import org.junit.Test
 
 class AgentLocalCodecTest {
     @Test
-    fun `attachment metadata round trips without losing local paths`() {
+    fun `attachment metadata round trips without losing local paths or checksums`() {
         val original = listOf(
-            AgentAttachment("a1", "photo.png", "image/png", 123L, "/private/photo"),
+            AgentAttachment("a1", "photo.png", "image/png", 123L, "/private/photo", "a".repeat(64)),
             AgentAttachment("a2", "document.pdf", "application/pdf", 456L),
         )
         assertEquals(original, decodeAttachments(encodeAttachments(original)))
+    }
+
+    @Test
+    fun `malformed local checksum is rejected`() {
+        val malformed = """[{"attachmentId":"a1","fileName":"photo.png","mimeType":"image/png","sizeBytes":123,"checksum":"bad"}]"""
+        try {
+            decodeAttachments(malformed)
+            throw AssertionError("accepted malformed checksum")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
     }
 
     @Test
@@ -37,7 +48,7 @@ class AgentLocalCodecTest {
     fun `canonical receipt metadata replaces placeholders but keeps local files`() {
         val local = listOf(
             AgentAttachment("upload-local", "old.png", "image/png", 123L, "/private/photo"),
-            AgentAttachment("a2", "old.pdf", "application/pdf", 456L, "/private/document"),
+            AgentAttachment("a2", "old.pdf", "application/pdf", 456L, "/private/document", "b".repeat(64)),
         )
         val receipt = listOf(
             AgentAttachment("a1", "canonical.png", "image/png", 123L),
@@ -48,6 +59,7 @@ class AgentLocalCodecTest {
         assertEquals("/private/photo", merged[0].localPath)
         assertEquals("canonical.pdf", merged[1].fileName)
         assertEquals("/private/document", merged[1].localPath)
+        assertEquals("b".repeat(64), merged[1].checksum)
     }
 
     @Test

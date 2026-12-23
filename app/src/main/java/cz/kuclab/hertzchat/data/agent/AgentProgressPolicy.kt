@@ -3,21 +3,61 @@ package cz.kuclab.hertzchat.data.agent
 import cz.kuclab.hertzchat.network.agent.AgentProgress
 
 const val AGENT_DONE_LEASE_MS = 30_000L
+const val AGENT_ORPHANED_PROGRESS_LEASE_MS = AGENT_DONE_LEASE_MS
+
+private val AGENT_WORK_PHASES = setOf("thinking", "using_tools")
 
 fun isAwaitingFinalAgentMessage(phase: String?): Boolean = phase == "done"
 
-/** Records one done transition; repeated done events never extend its lease. */
+fun isActiveAgentWorkPhase(phase: String?): Boolean = phase in AGENT_WORK_PHASES
+
+/**
+ * Records one progress transition. New work rearms terminal suppression; repeated
+ * events never extend an existing done or orphaned-job lease.
+ */
 fun GerinAgentState.withProgress(
     progress: AgentProgress?,
     nowEpochMs: Long,
 ): GerinAgentState {
+    if (isAwaitingFinalAgentMessage(progress?.phase)) {
+        if (agentTerminalEventReceived) return this
+        if (isAwaitingFinalAgentMessage(this.progress?.phase) && !isDoneLeaseActive(nowEpochMs)) {
+            return markAgentTerminalEventReceived()
+        }
+        val orphanedAt = progressOrphanedAtEpochMs
+        if (isActiveAgentWorkPhase(this.progress?.phase) && orphanedAt != null) {
+            val orphanAge = nowEpochMs - orphanedAt
+            if (orphanAge < 0L || orphanAge > AGENT_ORPHANED_PROGRESS_LEASE_MS) {
+                return markAgentTerminalEventReceived()
+            }
+        }
+    }
+    val newWork = isActiveAgentWorkPhase(progress?.phase)
+    val phaseChanged = progress?.phase != this.progress?.phase
     val doneAt = when {
         !isAwaitingFinalAgentMessage(progress?.phase) -> null
         isAwaitingFinalAgentMessage(this.progress?.phase) -> progressDoneAtEpochMs ?: nowEpochMs
         else -> nowEpochMs
     }
-    return copy(progress = progress, progressDoneAtEpochMs = doneAt)
+    return copy(
+        progress = progress,
+        progressDoneAtEpochMs = doneAt,
+        progressOrphanedAtEpochMs = if (progress == null || phaseChanged) {
+            null
+        } else {
+            progressOrphanedAtEpochMs
+        },
+        agentTerminalEventReceived = if (newWork) false else agentTerminalEventReceived,
+    )
 }
+
+/** A final message, stop or error ends typing and suppresses a late done event. */
+fun GerinAgentState.markAgentTerminalEventReceived(): GerinAgentState = copy(
+    progress = null,
+    progressDoneAtEpochMs = null,
+    progressOrphanedAtEpochMs = null,
+    agentTerminalEventReceived = true,
+)
 
 /** Done is only a short bridge to the final message, never a permanent typing state. */
 fun GerinAgentState.isDoneLeaseActive(nowEpochMs: Long): Boolean {
@@ -29,14 +69,41 @@ fun GerinAgentState.isDoneLeaseActive(nowEpochMs: Long): Boolean {
 
 fun GerinAgentState.enforceDoneLease(nowEpochMs: Long): GerinAgentState =
     if (isAwaitingFinalAgentMessage(progress?.phase) && !isDoneLeaseActive(nowEpochMs)) {
-        withProgress(null, nowEpochMs)
+        markAgentTerminalEventReceived()
     } else {
         this
     }
 
-/** A late done without a current job must not recreate typing after the final message. */
-fun shouldApplyAgentProgress(phase: String?, hasCurrentJob: Boolean): Boolean =
-    !isAwaitingFinalAgentMessage(phase) || hasCurrentJob
+/**
+ * Job disappearance is not terminal: Durry's live fixture removes the job from
+ * GET /jobs before done and agent.message arrive. Keep orphaned work visible for
+ * one bounded lease so done can replace it without a typing-indicator flicker.
+ */
+fun GerinAgentState.reconcileAgentProgress(
+    hasCurrentJob: Boolean,
+    nowEpochMs: Long,
+): GerinAgentState {
+    if (isAwaitingFinalAgentMessage(progress?.phase)) {
+        val reconciled = enforceDoneLease(nowEpochMs)
+        return if (hasCurrentJob) reconciled.copy(progressOrphanedAtEpochMs = null) else reconciled
+    }
+    if (!isActiveAgentWorkPhase(progress?.phase)) {
+        return if (hasCurrentJob) copy(progressOrphanedAtEpochMs = null) else this
+    }
+    if (hasCurrentJob) return copy(progressOrphanedAtEpochMs = null)
+
+    val orphanedAt = progressOrphanedAtEpochMs ?: nowEpochMs
+    val age = nowEpochMs - orphanedAt
+    return if (age >= 0L && age <= AGENT_ORPHANED_PROGRESS_LEASE_MS) {
+        copy(progressOrphanedAtEpochMs = orphanedAt)
+    } else {
+        markAgentTerminalEventReceived()
+    }
+}
+
+/** Job presence alone never decides done; only new work rearms it after a terminal event. */
+fun shouldApplyAgentProgress(state: GerinAgentState, phase: String?): Boolean =
+    !isAwaitingFinalAgentMessage(phase) || !state.agentTerminalEventReceived
 
 /** A new job always starts at thinking; only an idempotent receipt keeps its current phase. */
 fun receiptProgress(current: AgentProgress?, wasCurrent: Boolean): AgentProgress =

@@ -2,16 +2,17 @@ package cz.kuclab.hertzchat.ui.assistant.agent
 
 import cz.kuclab.hertzchat.ui.common.GerinMascotState
 
-private val GERIN_TYPING_PHASES = setOf("thinking", "using_tools")
-private val GERIN_ACTIVE_PHASES = GERIN_TYPING_PHASES + "done"
-
-fun isGerinTypingPhase(phase: String?): Boolean = phase in GERIN_TYPING_PHASES
+private val GERIN_TYPING_PHASES = setOf("thinking", "using_tools", "done")
+private val GERIN_ACTIVE_PHASES = GERIN_TYPING_PHASES
 
 /**
- * Short top-bar activity shares the connection/error guards. `done` is bounded
- * by the repository lease; the typing bubble separately excludes it via
- * [isGerinTypingPhase], so a finishing label never claims the agent is typing.
+ * Done remains typing during the repository's bounded final-message lease. This
+ * bridges the server interval between job removal, done and agent.message without
+ * making the indicator permanent; final, stop and error clear it immediately.
  */
+fun isGerinTypingPhase(phase: String?): Boolean = phase in GERIN_TYPING_PHASES
+
+/** Short top-bar activity shares the connection/error guards and the same live phases. */
 fun gerinActivePhase(
     connected: Boolean,
     hasLink: Boolean,

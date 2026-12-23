@@ -82,6 +82,7 @@ import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import cz.kuclab.hertzchat.network.agent.AgentProgress
 import cz.kuclab.hertzchat.network.agent.agentStopButtonEnabled
 import cz.kuclab.hertzchat.network.agent.agentStopButtonVisible
+import cz.kuclab.hertzchat.network.agent.features.GerinSpaceCard
 import cz.kuclab.hertzchat.ui.chat.LogicalMessageBubble
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
@@ -127,7 +128,8 @@ fun GerinAgentScreen(
     val pending by viewModel.pending.collectAsState()
     val authorizationUrl by viewModel.authorizationUrl.collectAsState()
     val activeFeature by featureViewModel.activeFeature.collectAsState()
-    val rows = remember(messages) { gerinAgentMessageRows(messages) }
+    val spaces by featureViewModel.spaces.collectAsState()
+    val rows = remember(messages, spaces) { gerinAgentMessageRows(messages, spaces) }
     val currentProgress = state.progress
     val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
     val activityPhase = gerinActivePhase(
@@ -183,6 +185,8 @@ fun GerinAgentScreen(
             state.status == GerinAgentStatus.PAIRING
         ) {
             featureViewModel.clearPrivateFeatureState()
+        } else if (state.status == GerinAgentStatus.CONNECTED) {
+            featureViewModel.ensureSpacesLoaded()
         }
     }
     LaunchedEffect(oauthCallback) {
@@ -257,7 +261,10 @@ fun GerinAgentScreen(
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> viewModel.startForeground()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.startForeground()
+                    featureViewModel.ensureSpacesLoaded()
+                }
                 Lifecycle.Event.ON_PAUSE -> viewModel.stopForeground()
                 else -> Unit
             }
@@ -351,6 +358,11 @@ fun GerinAgentScreen(
                                 viewModel.download(message, attachment, open)
                             },
                             onRetryOutbox = viewModel::retryOutbox,
+                            onOpenSpace = { space ->
+                                if (!openPublicSpaceLink(context, space.url)) {
+                                    viewModel.notifyAttachmentOpenFailed()
+                                }
+                            },
                         )
                     }
                     if (showTyping) {
@@ -744,6 +756,7 @@ private fun AgentMessageRow(
     sharedPendingAngle: Float,
     onAttachment: (AgentMessage, AgentAttachment, Boolean) -> Unit,
     onRetryOutbox: () -> Unit,
+    onOpenSpace: (GerinSpaceCard) -> Unit,
 ) {
     val message = row.message
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -790,6 +803,16 @@ private fun AgentMessageRow(
                 pendingAngle = sharedPendingAngle,
             )
         }
+        row.spaceCards.forEach { space ->
+            GerinMessageSpaceCard(
+                space = space,
+                onClick = { onOpenSpace(space) },
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .fillMaxWidth(0.88f)
+                    .padding(top = HertzDimensions.GridMedium),
+            )
+        }
         if (message.deliveryState == cz.kuclab.hertzchat.network.agent.AgentDeliveryState.FAILED) {
             Column {
                 Text(
@@ -806,6 +829,44 @@ private fun AgentMessageRow(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GerinMessageSpaceCard(
+    space: GerinSpaceCard,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AppCard(modifier = modifier, onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.gerin_agent_spaces),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = space.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = HertzDimensions.Grid),
+                )
+            }
+            Icon(
+                HertzIcons.ChevronRight,
+                contentDescription = stringResource(R.string.gerin_feature_open),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = HertzDimensions.GridMedium)
+                    .size(HertzDimensions.IconSize),
+            )
         }
     }
 }

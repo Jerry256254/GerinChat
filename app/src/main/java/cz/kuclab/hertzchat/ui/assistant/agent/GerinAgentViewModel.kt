@@ -8,8 +8,10 @@ import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
 import cz.kuclab.hertzchat.data.agent.OAuthCallback
 import cz.kuclab.hertzchat.data.agent.parseGerinOAuthCallback
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentAttachmentKind
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
+import cz.kuclab.hertzchat.network.agent.agentAttachmentKind
 import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -138,16 +140,29 @@ class GerinAgentViewModel @Inject constructor(
 
     fun setNotifyEnabled(enabled: Boolean) = repository.setNotifyEnabled(enabled)
 
+    fun notifyAttachmentOpenFailed() {
+        viewModelScope.launch { _noticeCodes.emit("DOWNLOAD_FAILED") }
+    }
+
     fun download(message: AgentMessage, attachment: AgentAttachment, openWhenReady: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val file = repository.downloadAttachment(message, attachment)
-                if (openWhenReady) {
-                    _downloads.emit(GerinAgentDownload(file, attachment.mimeType, attachment.fileName, true))
-                } else {
-                    val saved = mediaStorage.saveToPublic(file, attachment.mimeType, attachment.fileName)
+                val download = repository.downloadAttachment(message, attachment)
+                val previewKind = agentAttachmentKind(attachment.fileName, download.mimeType)
+                if (openWhenReady && previewKind == AgentAttachmentKind.FILE) {
+                    _downloads.emit(
+                        GerinAgentDownload(download.file, download.mimeType, download.fileName, true),
+                    )
+                } else if (!openWhenReady) {
+                    val saved = mediaStorage.saveToPublic(
+                        download.file,
+                        download.mimeType,
+                        download.fileName,
+                    )
                     _noticeCodes.emit(if (saved.isSuccess) "DOWNLOAD_SAVED" else "DOWNLOAD_FAILED")
                 }
+                // Image/video open downloads into the existing native bubble viewer;
+                // the updated localPath replaces the file row without an external intent.
             } catch (error: Throwable) {
                 _noticeCodes.emit("DOWNLOAD_FAILED")
             }

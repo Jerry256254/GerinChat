@@ -2,6 +2,10 @@ package cz.kuclab.hertzchat.data.agent
 
 import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentLimits
+import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.isSupportedAgentDownloadMime
+import cz.kuclab.hertzchat.network.agent.normalizeAgentMimeType
+import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -14,11 +18,32 @@ object AgentAttachmentValidator {
     )
     private val textMimes = setOf("text/plain", "text/markdown", "text/csv")
 
+    /** Upload validation keeps the bootstrap allowlist and chat-upload size cap. */
     fun validate(file: File, declaredMimeType: String, limits: AgentLimits): String {
-        val mime = declaredMimeType.substringBefore(';').trim().lowercase()
+        val mime = normalizeAgentMimeType(declaredMimeType)
         if (mime !in limits.allowedMimeTypes) throw AgentContractException("Attachment MIME is not allowed")
+        validateContent(file, mime, limits.maxFileBytes)
+        return mime
+    }
+
+    /** Incoming agent files use the live 50 MiB download policy, not upload limits. */
+    fun validateDownload(
+        file: File,
+        declaredMimeType: String,
+        fileName: String,
+        maxBytes: Long = GerinAgentContract.MAX_ATTACHMENT_DOWNLOAD_BYTES,
+    ): String {
+        val mime = resolveAgentAttachmentMimeType(fileName, declaredMimeType)
+        if (!isSupportedAgentDownloadMime(mime)) {
+            throw AgentContractException("Attachment MIME is not allowed")
+        }
+        validateContent(file, mime, maxBytes)
+        return mime
+    }
+
+    private fun validateContent(file: File, mime: String, maxBytes: Long) {
         if (!file.isFile || file.length() <= 0L) throw AgentContractException("Attachment is empty")
-        if (file.length() > limits.maxFileBytes) throw AgentContractException("Attachment is too large")
+        if (maxBytes <= 0L || file.length() > maxBytes) throw AgentContractException("Attachment is too large")
         val header = file.inputStream().use { input ->
             val bytes = ByteArray(32)
             val count = input.read(bytes)
@@ -30,13 +55,17 @@ object AgentAttachmentValidator {
             "image/gif" -> header.startsWith("GIF87a".toByteArray()) || header.startsWith("GIF89a".toByteArray())
             "image/webp" -> header.size >= 12 && header.copyOfRange(0, 4).contentEquals("RIFF".toByteArray()) &&
                 header.copyOfRange(8, 12).contentEquals("WEBP".toByteArray())
+            "video/mp4", "video/quicktime", "video/x-m4v" -> header.size >= 12 &&
+                header.copyOfRange(4, 8).contentEquals("ftyp".toByteArray())
+            "video/webm" -> header.startsWith(
+                byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()),
+            )
             "application/pdf" -> header.startsWith("%PDF-".toByteArray()) && !pdfHasActiveContent(file)
             in officeMimes -> validOfficeFile(file, mime)
             in textMimes -> !textHasActiveContent(file)
             else -> false
         }
         if (!validHeader) throw AgentContractException("Attachment content does not match its MIME type")
-        return mime
     }
 
     fun safeDisplayName(value: String?): String {
