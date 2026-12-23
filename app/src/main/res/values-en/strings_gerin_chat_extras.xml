@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_widget_space_section">Space</string>
+    <string name="gerin_widget_space_public">Public</string>
+    <string name="gerin_widget_space_private">Private</string>
+    <string name="gerin_widget_open_space">Open space</string>
+    <string name="gerin_widget_empty_card">No details</string>
+    <string name="gerin_widget_empty_tasks">No tasks</string>
+    <string name="gerin_widget_empty_chart">No data</string>
+    <string name="gerin_widget_empty_pros_cons">No pros or cons</string>
+    <string name="gerin_widget_pros">Pros</string>
+    <string name="gerin_widget_cons">Cons</string>
+    <string name="gerin_preview_title">Preview</string>
+    <string name="gerin_preview_loading">Loading preview…</string>
+    <string name="gerin_preview_open_original">Open original</string>
+    <string name="gerin_preview_previous_page">Previous page</string>
+    <string name="gerin_preview_next_page">Next page</string>
+    <string name="gerin_preview_page_indicator">%1$d / %2$d</string>
+    <string name="gerin_preview_error_too_large">File is too large to preview.</string>
+    <string name="gerin_preview_error_unsupported">This file type can\'t be previewed.</string>
+    <string name="gerin_preview_error_failed">Couldn\'t load the preview.</string>
+    <string name="gerin_preview_error_page_not_found">Page not found.</string>
+    <string name="gerin_preview_error_file_not_found">File not found.</string>
+    <string name="gerin_preview_error_scope_denied">Preview permission is missing.</string>
+    <string name="gerin_preview_error_decode">This page can\'t be displayed.</string>
+    <string name="gerin_preview_error_not_paired">Gerin is disconnected.</string>
+    <string name="gerin_preview_error_contract">Couldn\'t load the preview.</string>
+    <string name="gerin_preview_error_invalid_request">Couldn\'t load the preview.</string>
+    <string name="gerin_preview_error_network">Couldn\'t load the preview. Check your connection.</string>
+    <string name="gerin_preview_error_generic">Couldn\'t load the preview.</string>
+    <string name="gerin_delete_message_title">Delete message?</string>
+    <string name="gerin_delete_message_body">This message will be deleted for everyone.</string>
+    <string name="gerin_history_load_more">Load older messages</string>
+    <string name="gerin_history_loading">Loading older messages…</string>
+    <string name="gerin_history_error">Couldn\'t load older messages.</string>
+    <string name="gerin_agent_notice_history_failed">Couldn\'t load history.</string>
+    <string name="gerin_agent_notice_history_conflict">Some older messages had an invalid format and were skipped.</string>
+    <string name="gerin_agent_notice_message_busy">Message is being processed. Try again.</string>
+    <string name="gerin_agent_notice_message_not_found">Message not found.</string>
+    <string name="gerin_agent_notice_delete_failed">Couldn\'t delete the message.</string>
+    <string name="gerin_tools_open">Tools</string>
+    <string name="gerin_agent_draft_writing">Gerin is writing…</string>
+    <string name="gerin_message_tools_label">Tools</string>
+</resources>

@@ -50,6 +50,7 @@ object GerinAgentContract {
     const val MAX_TOOL_NAME_CHARS = 80
     const val MAX_TOOL_ID_CHARS = 100
     const val MAX_PROGRESS_LABEL_CHARS = 60
+    const val MAX_STRUCTURED_FIELD_BYTES = 64 * 1024
     const val MAX_JOB_STREAM_MS = 45L * 60L * 1000L
     val TOOL_TYPES = setOf("space", "office", "video", "miniapp")
     val OFFICE_TOOL_NAMES = setOf("Word", "Excel", "PowerPoint")
@@ -145,6 +146,10 @@ data class AgentMessage(
     val retryAvailable: Boolean = false,
     /** Structured composer tools echoed by the channel; empty on legacy payloads. */
     val tools: List<AgentTool> = emptyList(),
+    /** Raw structured assistant content; parsed by the native content renderer. */
+    val contentJson: String? = null,
+    /** Raw structured Space cards; '[]' on legacy payloads. */
+    val spacesJson: String = "[]",
 )
 
 data class AgentMessageEvent(
@@ -192,6 +197,17 @@ fun shouldApplyAgentMessageRevision(
         return false
     }
     return true
+}
+
+/** A receipt can canonicalize a history/optimistic row without lowering a real seq. */
+fun agentReceiptPosition(
+    existingSeq: Long,
+    existingRevision: Long,
+    receiptSeq: Long,
+): Pair<Long, Long> = if (existingSeq <= 0L) {
+    receiptSeq to AGENT_RECEIPT_REVISION
+} else {
+    existingSeq to existingRevision
 }
 
 /** Channel-v1 uses an exclusive `after`: the delivered cursor itself is never requested again. */

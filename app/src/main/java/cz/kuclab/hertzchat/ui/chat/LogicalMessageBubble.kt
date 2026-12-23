@@ -49,6 +49,9 @@ fun LogicalMessageBubble(
     onOpenFile: (MessageEntity) -> Unit = {},
     animatePending: Boolean = true,
     pendingAngle: Float? = null,
+    onLongClick: (() -> Unit)? = null,
+    /** Optional native renderer used only by the Gerin channel timeline. */
+    textRenderer: (@Composable (MessageEntity) -> Unit)? = null,
 ) {
     val items = group.items
     val first = group.first
@@ -103,6 +106,8 @@ fun LogicalMessageBubble(
                             searchQuery = searchQuery,
                             onDownload = onDownload,
                             onOpenFile = onOpenFile,
+                            onLongClick = onLongClick,
+                            textRenderer = textRenderer,
                         )
                     } else {
                         SingleBubble(
@@ -114,6 +119,8 @@ fun LogicalMessageBubble(
                             threadMedia = threadMedia,
                             onDownload = onDownload,
                             onOpenFile = onOpenFile,
+                            onLongClick = onLongClick,
+                            textRenderer = textRenderer,
                         )
                     }
                 }
@@ -133,19 +140,24 @@ private fun SingleBubble(
     threadMedia: List<MessageEntity>,
     onDownload: (MessageEntity) -> Unit,
     onOpenFile: (MessageEntity) -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    textRenderer: (@Composable (MessageEntity) -> Unit)? = null,
 ) {
     when (message.type) {
         MessageType.TEXT -> GlassSurface(
             shape = shape,
             fill = fill,
             shadowElevation = HertzDimensions.NoElevation,
+            onLongClick = onLongClick,
             modifier = Modifier.widthIn(
                 min = HertzDimensions.MessageBubbleMinWidth,
                 max = HertzDimensions.MessageBubbleMaxWidth,
             ),
         ) {
             val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium)
-            if (searchQuery.isBlank()) {
+            if (textRenderer != null) {
+                textRenderer(message)
+            } else if (searchQuery.isBlank()) {
                 CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
             } else {
                 Text(highlightQuery(message.text.orEmpty(), searchQuery), color = textColor, modifier = pad)
@@ -202,14 +214,19 @@ private fun BatchBubble(
     searchQuery: String,
     onDownload: (MessageEntity) -> Unit,
     onOpenFile: (MessageEntity) -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    textRenderer: (@Composable (MessageEntity) -> Unit)? = null,
 ) {
     val media = items.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
-    val textItems = items.filter { it.type == MessageType.TEXT && !it.text.isNullOrBlank() }
+    val textItems = items.filter {
+        it.type == MessageType.TEXT && (textRenderer != null || !it.text.isNullOrBlank())
+    }
     val other = items.filter { it.type == MessageType.VOICE || it.type == MessageType.FILE }
     GlassSurface(
         shape = shape,
         fill = fill,
         shadowElevation = HertzDimensions.NoElevation,
+        onLongClick = onLongClick,
         modifier = Modifier.widthIn(
             min = HertzDimensions.MessageBubbleMinWidth,
             max = HertzDimensions.MessageBubbleMaxWidth,
@@ -261,7 +278,9 @@ private fun BatchBubble(
             }
             textItems.forEach { message ->
                 val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = if (media.isEmpty()) HertzDimensions.GridMedium else HertzDimensions.GridMedium)
-                if (searchQuery.isBlank()) {
+                if (textRenderer != null) {
+                    textRenderer(message)
+                } else if (searchQuery.isBlank()) {
                     CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
                 } else {
                     Text(highlightQuery(message.text.orEmpty(), searchQuery), color = textColor, modifier = pad)

@@ -253,3 +253,11 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
         db.execSQL("ALTER TABLE agent_outbox ADD COLUMN toolsJson TEXT NOT NULL DEFAULT '[]'")
     }
 }
+
+/** Raw structured assistant content and Space cards survive process restarts. */
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE agent_messages ADD COLUMN contentJson TEXT")
+        db.execSQL("ALTER TABLE agent_messages ADD COLUMN spacesJson TEXT NOT NULL DEFAULT '[]'")
+    }
+}

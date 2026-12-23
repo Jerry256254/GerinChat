@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_widget_space_section">Space</string>
+    <string name="gerin_widget_space_public">Público</string>
+    <string name="gerin_widget_space_private">Privado</string>
+    <string name="gerin_widget_open_space">Abrir space</string>
+    <string name="gerin_widget_empty_card">Sin datos</string>
+    <string name="gerin_widget_empty_tasks">Sin tareas</string>
+    <string name="gerin_widget_empty_chart">Sin datos</string>
+    <string name="gerin_widget_empty_pros_cons">Sin pros ni contras</string>
+    <string name="gerin_widget_pros">Pros</string>
+    <string name="gerin_widget_cons">Contras</string>
+    <string name="gerin_preview_title">Vista previa</string>
+    <string name="gerin_preview_loading">Cargando vista previa…</string>
+    <string name="gerin_preview_open_original">Abrir original</string>
+    <string name="gerin_preview_previous_page">Página anterior</string>
+    <string name="gerin_preview_next_page">Página siguiente</string>
+    <string name="gerin_preview_page_indicator">%1$d / %2$d</string>
+    <string name="gerin_preview_error_too_large">El archivo es demasiado grande para la vista previa.</string>
+    <string name="gerin_preview_error_unsupported">Este tipo de archivo no se puede previsualizar.</string>
+    <string name="gerin_preview_error_failed">No se pudo cargar la vista previa.</string>
+    <string name="gerin_preview_error_page_not_found">Página no encontrada.</string>
+    <string name="gerin_preview_error_file_not_found">Archivo no encontrado.</string>
+    <string name="gerin_preview_error_scope_denied">Falta el permiso de vista previa.</string>
+    <string name="gerin_preview_error_decode">No se puede mostrar la página.</string>
+    <string name="gerin_preview_error_not_paired">Gerin está desconectado.</string>
+    <string name="gerin_preview_error_contract">No se pudo cargar la vista previa.</string>
+    <string name="gerin_preview_error_invalid_request">No se pudo cargar la vista previa.</string>
+    <string name="gerin_preview_error_network">No se pudo cargar la vista previa. Comprueba la conexión.</string>
+    <string name="gerin_preview_error_generic">No se pudo cargar la vista previa.</string>
+    <string name="gerin_delete_message_title">¿Eliminar mensaje?</string>
+    <string name="gerin_delete_message_body">Este mensaje se eliminará para todos.</string>
+    <string name="gerin_history_load_more">Cargar mensajes anteriores</string>
+    <string name="gerin_history_loading">Cargando mensajes anteriores…</string>
+    <string name="gerin_history_error">No se pudieron cargar los mensajes anteriores.</string>
+    <string name="gerin_agent_notice_history_failed">No se pudo cargar el historial.</string>
+    <string name="gerin_agent_notice_history_conflict">Algunos mensajes anteriores tenían un formato no válido y se omitieron.</string>
+    <string name="gerin_agent_notice_message_busy">El mensaje se está procesando. Inténtalo de nuevo.</string>
+    <string name="gerin_agent_notice_message_not_found">Mensaje no encontrado.</string>
+    <string name="gerin_agent_notice_delete_failed">No se pudo eliminar el mensaje.</string>
+    <string name="gerin_tools_open">Herramientas</string>
+    <string name="gerin_agent_draft_writing">Gerin está escribiendo…</string>
+    <string name="gerin_message_tools_label">Herramientas</string>
+</resources>

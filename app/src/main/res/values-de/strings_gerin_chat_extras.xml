@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_widget_space_section">Space</string>
+    <string name="gerin_widget_space_public">Öffentlich</string>
+    <string name="gerin_widget_space_private">Privat</string>
+    <string name="gerin_widget_open_space">Space öffnen</string>
+    <string name="gerin_widget_empty_card">Keine Angaben</string>
+    <string name="gerin_widget_empty_tasks">Keine Aufgaben</string>
+    <string name="gerin_widget_empty_chart">Keine Daten</string>
+    <string name="gerin_widget_empty_pros_cons">Keine Pro und Contra</string>
+    <string name="gerin_widget_pros">Pro</string>
+    <string name="gerin_widget_cons">Contra</string>
+    <string name="gerin_preview_title">Vorschau</string>
+    <string name="gerin_preview_loading">Vorschau wird geladen…</string>
+    <string name="gerin_preview_open_original">Original öffnen</string>
+    <string name="gerin_preview_previous_page">Vorherige Seite</string>
+    <string name="gerin_preview_next_page">Nächste Seite</string>
+    <string name="gerin_preview_page_indicator">%1$d / %2$d</string>
+    <string name="gerin_preview_error_too_large">Datei ist für die Vorschau zu groß.</string>
+    <string name="gerin_preview_error_unsupported">Dieser Dateityp kann nicht angezeigt werden.</string>
+    <string name="gerin_preview_error_failed">Vorschau konnte nicht geladen werden.</string>
+    <string name="gerin_preview_error_page_not_found">Seite nicht gefunden.</string>
+    <string name="gerin_preview_error_file_not_found">Datei nicht gefunden.</string>
+    <string name="gerin_preview_error_scope_denied">Berechtigung für die Vorschau fehlt.</string>
+    <string name="gerin_preview_error_decode">Seite kann nicht angezeigt werden.</string>
+    <string name="gerin_preview_error_not_paired">Gerin ist getrennt.</string>
+    <string name="gerin_preview_error_contract">Vorschau konnte nicht geladen werden.</string>
+    <string name="gerin_preview_error_invalid_request">Vorschau konnte nicht geladen werden.</string>
+    <string name="gerin_preview_error_network">Vorschau konnte nicht geladen werden. Prüfe die Verbindung.</string>
+    <string name="gerin_preview_error_generic">Vorschau konnte nicht geladen werden.</string>
+    <string name="gerin_delete_message_title">Nachricht löschen?</string>
+    <string name="gerin_delete_message_body">Diese Nachricht wird für alle gelöscht.</string>
+    <string name="gerin_history_load_more">Ältere Nachrichten laden</string>
+    <string name="gerin_history_loading">Ältere Nachrichten werden geladen…</string>
+    <string name="gerin_history_error">Ältere Nachrichten konnten nicht geladen werden.</string>
+    <string name="gerin_agent_notice_history_failed">Verlauf konnte nicht geladen werden.</string>
+    <string name="gerin_agent_notice_history_conflict">Einige ältere Nachrichten hatten ein ungültiges Format und wurden übersprungen.</string>
+    <string name="gerin_agent_notice_message_busy">Nachricht wird verarbeitet. Versuch es erneut.</string>
+    <string name="gerin_agent_notice_message_not_found">Nachricht nicht gefunden.</string>
+    <string name="gerin_agent_notice_delete_failed">Nachricht konnte nicht gelöscht werden.</string>
+    <string name="gerin_tools_open">Werkzeuge</string>
+    <string name="gerin_agent_draft_writing">Gerin schreibt…</string>
+    <string name="gerin_message_tools_label">Werkzeuge</string>
+</resources>

@@ -41,8 +41,8 @@ object GerinHistoryContract {
  * itself is a contract mismatch and is rejected at the JSON boundary.
  *
  * tools/content/spaces are raw structured JSON payloads preserved unchanged
- * (JSON null maps to Kotlin null). This layer only enforces presence and strict
- * size bounds; the parent parses tools with the tools module and
+ * (missing/JSON null maps to Kotlin null). This layer enforces strict size
+ * bounds for present values; the parent parses tools with the tools module and
  * content/spaces with GerinStructuredContentJson.
  */
 data class AgentHistoryMessage(

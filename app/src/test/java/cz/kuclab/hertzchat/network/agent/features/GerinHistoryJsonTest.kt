@@ -88,6 +88,17 @@ class GerinHistoryJsonTest {
     }
 
     @Test
+    fun `channel attachment filenames MIME and sizes are accepted`() {
+        val body = pageJson(
+            """{"messageId":"m1","role":"assistant","origin":"agent","text":"answer","createdAt":"2026-12-22T10:00:00Z","final":true,"attachments":[{"attachmentId":"file-1","filename":"report.pdf","mime":"application/pdf","size":245678}],"content":null,"spaces":[],"replyToOrigin":null}""",
+        )
+        val attachment = GerinHistoryJson.parseHistoryPage(body).messages.single().attachments.single()
+        assertEquals("report.pdf", attachment.fileName)
+        assertEquals("application/pdf", attachment.mimeType)
+        assertEquals(245678L, attachment.sizeBytes)
+    }
+
+    @Test
     fun `nested tools content and spaces survive unchanged`() {
         val nestedTools = """[{"name":"search","args":{"query":"hertz","filters":{"deep":[1,2,{"x":true}]}}}]"""
         val nestedContent = """{"blocks":[{"type":"text","text":"hi"},{"type":"tool","call":{"id":"c1","input":{"a":{"b":[null,1.5]}}}}],"meta":{"version":2}}"""
@@ -286,31 +297,34 @@ class GerinHistoryJsonTest {
     }
 
     @Test
-    fun `app user messages require appLinkId clientMessageId and tools`() {
+    fun `app user messages require identity but allow legacy missing tools`() {
         expectContractError(
             pageJson(appUserJson("m1", "2026-12-22T10:00:00Z").replace("\"appLinkId\":\"lnk_one\",", "")),
         )
         expectContractError(
             pageJson(appUserJson("m1", "2026-12-22T10:00:00Z").replace("\"clientMessageId\":\"client-1\",", "")),
         )
-        expectContractError(
+        val legacy = GerinHistoryJson.parseHistoryPage(
             pageJson(appUserJson("m1", "2026-12-22T10:00:00Z").replace(",\"tools\":[]", "")),
         )
+        assertNull(legacy.messages.single().tools)
         expectContractError(pageJson(appUserJson("m1", "2026-12-22T10:00:00Z", appLinkId = "../bad")))
         expectContractError(pageJson(appUserJson("m1", "2026-12-22T10:00:00Z", clientMessageId = " ")))
     }
 
     @Test
-    fun `assistant messages require content spaces and replyToOrigin fields`() {
-        expectContractError(
-            pageJson(assistantJson("m1", "2026-12-22T10:00:00Z").replace("\"content\":null,", "")),
+    fun `assistant messages allow legacy missing structured fields`() {
+        val legacy = GerinHistoryJson.parseHistoryPage(
+            pageJson(
+                assistantJson("m1", "2026-12-22T10:00:00Z")
+                    .replace("\"content\":null,", "")
+                    .replace("\"spaces\":[],", "")
+                    .replace(",\"replyToOrigin\":null", ""),
+            ),
         )
-        expectContractError(
-            pageJson(assistantJson("m1", "2026-12-22T10:00:00Z").replace("\"spaces\":[],", "")),
-        )
-        expectContractError(
-            pageJson(assistantJson("m1", "2026-12-22T10:00:00Z").replace(",\"replyToOrigin\":null", "")),
-        )
+        assertNull(legacy.messages.single().content)
+        assertNull(legacy.messages.single().spaces)
+        assertNull(legacy.messages.single().replyToOrigin)
         expectContractError(pageJson(assistantJson("m1", "2026-12-22T10:00:00Z", replyToOrigin = "\"nowhere\"")))
     }
 

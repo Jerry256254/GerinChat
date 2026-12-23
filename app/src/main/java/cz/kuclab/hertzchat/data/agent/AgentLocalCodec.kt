@@ -147,6 +147,8 @@ object AgentLocalCodec {
             .getOrDefault(AgentDeliveryState.FAILED),
         attachments = decodeAttachments(attachmentsJson),
         tools = AgentToolCodec.decode(toolsJson),
+        contentJson = contentJson,
+        spacesJson = spacesJson,
         isFinal = isFinal,
     )
 
@@ -166,6 +168,8 @@ object AgentLocalCodec {
         deliveryState = deliveryState.name,
         attachmentsJson = encodeAttachments(attachments),
         toolsJson = AgentToolCodec.encode(tools),
+        contentJson = contentJson,
+        spacesJson = spacesJson,
         isFinal = isFinal,
     )
 

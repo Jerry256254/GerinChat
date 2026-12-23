@@ -1,5 +1,6 @@
 package cz.kuclab.hertzchat.network.agent
 
+import java.io.BufferedReader
 import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -29,6 +30,7 @@ import okio.Buffer
 
 private const val MAX_JSON_BYTES = 8L * 1024L * 1024L
 private const val MAX_ERROR_BYTES = 64L * 1024L
+private const val MAX_SSE_LINE_CHARS = 1_000_000
 
 /** Small channel-v1 client. Bearer tokens are headers only, never query parameters. */
 class GerinAgentApi internal constructor(
@@ -293,7 +295,7 @@ class GerinAgentApi internal constructor(
                 val parser = AgentJobStreamSseParser()
                 body.charStream().buffered().use { reader ->
                     while (true) {
-                        val line = reader.readLine() ?: break
+                        val line = reader.readSseLine() ?: break
                         parser.feed(line)?.let { emit(it) }
                     }
                 }
@@ -326,12 +328,38 @@ class GerinAgentApi internal constructor(
             val parser = AgentSseParser(linkId)
             body.charStream().buffered().use { reader ->
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val line = reader.readSseLine() ?: break
                     parser.feed(line)?.let { emit(it) }
                 }
             }
         }
     }.flowOn(Dispatchers.IO)
+
+    /** Reads one SSE line without allowing an unbounded server line into memory. */
+    private fun BufferedReader.readSseLine(): String? {
+        val line = StringBuilder()
+        var sawAny = false
+        while (true) {
+            val value = read()
+            if (value == -1) return if (sawAny) line.toString() else null
+            sawAny = true
+            when (value) {
+                '\n'.code -> return line.toString()
+                '\r'.code -> {
+                    mark(1)
+                    val next = read()
+                    if (next != '\n'.code && next != -1) reset()
+                    return line.toString()
+                }
+                else -> {
+                    if (line.length >= MAX_SSE_LINE_CHARS) {
+                        throw AgentContractException("SSE line is too long")
+                    }
+                    line.append(value.toChar())
+                }
+            }
+        }
+    }
 
     private fun request(path: String, body: okhttp3.RequestBody? = null): Request {
         val builder = Request.Builder()

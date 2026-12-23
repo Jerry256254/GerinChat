@@ -36,7 +36,7 @@ class Converters {
         AgentMessageEntity::class,
         AgentOutboxEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)

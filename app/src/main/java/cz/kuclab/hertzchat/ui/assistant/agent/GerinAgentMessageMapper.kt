@@ -11,7 +11,10 @@ import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.agentAttachmentKind
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
+import cz.kuclab.hertzchat.network.agent.features.AgentSpaceAttachment
+import cz.kuclab.hertzchat.network.agent.features.AgentStructuredContent
 import cz.kuclab.hertzchat.network.agent.features.GerinSpaceCard
+import cz.kuclab.hertzchat.network.agent.features.GerinStructuredContentJson
 import cz.kuclab.hertzchat.network.agent.features.gerinSpaceCardsForMessage
 import cz.kuclab.hertzchat.ui.chatlist.GERIN_CONTACT_ID
 
@@ -20,6 +23,8 @@ data class GerinAgentMessageRow(
     val message: AgentMessage,
     val group: LogicalMessageGroup?,
     val spaceCards: List<GerinSpaceCard> = emptyList(),
+    val structuredContent: AgentStructuredContent? = null,
+    val structuredSpaces: List<AgentSpaceAttachment> = emptyList(),
 )
 
 fun gerinAgentMessageRows(
@@ -28,13 +33,32 @@ fun gerinAgentMessageRows(
 ): List<GerinAgentMessageRow> =
     messages.map { message ->
         if (message.deleted) return@map GerinAgentMessageRow(message, null)
-        val spaceCards = if (!message.fromMe && message.isFinal) {
+        val legacySpaceCards = if (!message.fromMe && message.isFinal) {
             gerinSpaceCardsForMessage(message.text, spaces)
         } else {
             emptyList()
         }
+        val structuredContent = if (!message.fromMe && message.isFinal) {
+            message.contentJson?.let { raw ->
+                GerinStructuredContentJson.parseElement(raw)?.let {
+                    GerinStructuredContentJson.parseContent(it)
+                }
+            }
+        } else {
+            null
+        }
+        val structuredSpaces = if (!message.fromMe && message.isFinal) {
+            GerinStructuredContentJson.parseElement(message.spacesJson)?.let {
+                GerinStructuredContentJson.parseSpaces(it)
+            } ?: emptyList()
+        } else {
+            emptyList()
+        }
+        val spaceCards = legacySpaceCards.filterNot { card ->
+            structuredSpaces.any { it.id == card.id }
+        }
         val entities = mutableListOf<MessageEntity>()
-        val hasText = message.text.isNotEmpty() || message.attachments.isEmpty()
+        val hasText = message.text.isNotEmpty() || message.attachments.isEmpty() || structuredContent != null
         val batchId = if (message.attachments.size + (if (hasText) 1 else 0) > 1) message.messageId else null
         var index = 0
         val total = message.attachments.size + (if (hasText) 1 else 0)
@@ -62,7 +86,13 @@ fun gerinAgentMessageRows(
             )
         }
         val group = groupLogicalMessages(entities).firstOrNull()
-        GerinAgentMessageRow(message, group, spaceCards)
+        GerinAgentMessageRow(
+            message = message,
+            group = group,
+            spaceCards = spaceCards,
+            structuredContent = structuredContent,
+            structuredSpaces = structuredSpaces,
+        )
     }
 
 internal fun agentAttachmentUiType(attachment: AgentAttachment): MessageType {

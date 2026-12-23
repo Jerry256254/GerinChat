@@ -1,6 +1,9 @@
 package cz.kuclab.hertzchat.data.agent.features
 
+import cz.kuclab.hertzchat.data.agent.AgentToolCodec
+import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentMessage
+import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.features.AgentHistoryMessage
 import cz.kuclab.hertzchat.network.agent.features.AgentHistoryPage
 import cz.kuclab.hertzchat.network.agent.features.GerinHistoryContract
@@ -41,6 +44,31 @@ data class HistoryInsert(
     val message: AgentMessage,
     val history: AgentHistoryMessage,
 )
+
+data class HistoryToolsDecodeResult(
+    val tools: List<AgentTool>,
+    val conflict: HistoryMergeConflict?,
+)
+
+/**
+ * Decode only the documented live {type,name,id} tool shape. Invalid/legacy
+ * shapes never reach the UI, but the message itself remains insertable with an
+ * empty selection and an explicit conflict for the caller to surface.
+ */
+fun decodeHistoryToolsForBackfill(history: AgentHistoryMessage): HistoryToolsDecodeResult {
+    val raw = history.tools ?: return HistoryToolsDecodeResult(emptyList(), null)
+    return try {
+        HistoryToolsDecodeResult(AgentToolCodec.decode(raw.toString()), null)
+    } catch (_: AgentContractException) {
+        HistoryToolsDecodeResult(
+            emptyList(),
+            HistoryMergeConflict(
+                history.messageId,
+                "invalid history tools; message preserved without tools",
+            ),
+        )
+    }
+}
 
 data class HistoryMergePlan(
     val toInsert: List<HistoryInsert>,
@@ -98,6 +126,9 @@ fun planHistoryMerge(
     linkId: String,
 ): HistoryMergePlan {
     val existingById = existing.associateBy { it.messageId }
+    val existingUserAliases = existing
+        .filter { it.fromMe && it.clientMessageId != null }
+        .associateBy { (it.sourceLinkId ?: it.linkId) to it.clientMessageId }
     val toInsert = mutableListOf<HistoryInsert>()
     val skipped = mutableListOf<String>()
     val conflicts = mutableListOf<HistoryMergeConflict>()
@@ -114,6 +145,9 @@ fun planHistoryMerge(
         val local = existingById[history.messageId]
         if (local != null) {
             skipped += history.messageId
+            // Hidden tombstones must win over a late or repeated history page;
+            // never resurrect deleted text/content through REPLACE.
+            if (local.deleted) continue
             if (local.text != history.text || local.createdAtEpochMs != history.createdAtEpochMs) {
                 conflicts += HistoryMergeConflict(
                     history.messageId,
@@ -121,6 +155,25 @@ fun planHistoryMerge(
                 )
             }
             continue
+        }
+        if (history.fromMe) {
+            val alias = existingUserAliases[history.appLinkId to history.clientMessageId]
+            if (alias != null) {
+                // The optimistic/receipt row and the history row share the
+                // origin+client identity even when their messageIds differ.
+                // Keep the local row; the canonical event/receipt will adopt the
+                // server identity without creating a second visible message.
+                skipped += history.messageId
+                if (!alias.deleted &&
+                    (alias.text != history.text || alias.createdAtEpochMs != history.createdAtEpochMs)
+                ) {
+                    conflicts += HistoryMergeConflict(
+                        history.messageId,
+                        "history client identity diverges from the local row; local row preserved",
+                    )
+                }
+                continue
+            }
         }
         toInsert += HistoryInsert(
             message = agentHistoryMessageToLocal(history, linkId),

@@ -214,19 +214,84 @@ object GerinAccountJson {
                 prompt = obj.optionalString("prompt", MAX_TEXT_CHARS),
                 conversationId = obj.optionalString("conversationId", 128),
                 status = obj.optionalString("status", 64),
-                schedule = obj.optionalString("schedule", MAX_LABEL_CHARS),
+                schedule = obj.parseSchedule(),
                 nextRunAtEpochMs = obj.optionalTimestamp("nextRunAt"),
                 lastRunAtEpochMs = obj.optionalTimestamp("lastRunAt"),
                 lastOutcome = obj.optionalString("lastOutcome", MAX_LABEL_CHARS),
                 lastError = obj.optionalString("lastError", MAX_LABEL_CHARS),
                 runCount = obj.optionalNonNegativeLong("runCount") ?: 0L,
-                pending = obj.optionalBool("pending") ?: false,
+                pending = obj.parseSchedulePending(),
             )
         }
         if (tasks.map { it.id }.distinct().size != tasks.size) {
             throw AgentContractException("Duplicate schedule task id")
         }
         return tasks
+    }
+
+    private fun JsonObject.parseSchedule(): AccountSchedule? {
+        val schedule = optionalObject("schedule") ?: return null
+        val type = schedule.optionalString("type", 32)?.takeIf { it.isNotBlank() }
+        if (type != null && type !in setOf("interval", "daily", "once")) {
+            throw AgentContractException("Invalid schedule type")
+        }
+        val minutes = schedule.optionalLong("minutes")?.let {
+            if (it <= 0L || it > 525600L) throw AgentContractException("Invalid schedule minutes")
+            it.toInt()
+        }
+        val maxMinutes = schedule.optionalLong("maxMinutes")?.let {
+            if (it <= 0L || it > Int.MAX_VALUE) throw AgentContractException("Invalid schedule maxMinutes")
+            it.toInt()
+        }
+        val time = schedule.optionalString("time", 5)?.takeIf { it.isNotBlank() }
+        if (time != null && !time.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))) {
+            throw AgentContractException("Invalid schedule time")
+        }
+        val timezone = schedule.optionalString("timezone", GerinAccountContract.MAX_TIMEZONE_CHARS)
+            ?.takeIf { it.isNotBlank() }
+        if (timezone != null && !isValidIanaTimeZone(timezone)) {
+            throw AgentContractException("Invalid schedule timezone")
+        }
+        val days = schedule.array("days")?.map { element ->
+            val primitive = element as? JsonPrimitive
+                ?: throw AgentContractException("Invalid schedule day")
+            val day = primitive.content.toIntOrNull()
+                ?: throw AgentContractException("Invalid schedule day")
+            if (day !in 1..7) throw AgentContractException("Invalid schedule day")
+            day
+        } ?: emptyList()
+        if (days.size > 7 || days.distinct().size != days.size) {
+            throw AgentContractException("Invalid schedule days")
+        }
+        val at = schedule.optionalString("at", 64)?.takeIf { it.isNotBlank() }
+        if (at != null) {
+            runCatching { parseAgentTimestamp(at) }.getOrElse {
+                throw AgentContractException("Invalid schedule at")
+            }
+        }
+        return AccountSchedule(
+            type = type,
+            minutes = minutes,
+            maxMinutes = maxMinutes,
+            time = time,
+            timezone = timezone,
+            days = days,
+            at = at,
+        )
+    }
+
+    private fun JsonObject.parseSchedulePending(): AccountSchedulePending? {
+        val pending = optionalObject("pending") ?: return null
+        val phase = pending.optionalString("phase", 32)
+        if (phase != null && phase !in setOf("waiting", "running")) {
+            throw AgentContractException("Invalid schedule pending phase")
+        }
+        return AccountSchedulePending(
+            phase = phase,
+            runId = pending.optionalString("runId", 128),
+            jobId = pending.optionalString("jobId", 128),
+            messageId = pending.optionalString("messageId", 128),
+        )
     }
 
     /** POST /account/schedules ack. Echoed id/action must match when present. */
@@ -262,6 +327,7 @@ object GerinAccountJson {
             throw AgentContractException("Invalid watch url")
         }
         val mode = root.optionalString("mode", 32)
+            ?: root.optionalString("rezim", 32)
         if (mode != null && mode !in GerinAccountContract.WATCH_MODES) {
             throw AgentContractException("Invalid watch mode")
         }
@@ -272,11 +338,15 @@ object GerinAccountJson {
         return AccountWatch(
             id = id,
             url = url,
-            title = root.optionalString("title", GerinAccountContract.MAX_WATCH_TITLE_CHARS),
+            title = root.optionalString("title", GerinAccountContract.MAX_WATCH_TITLE_CHARS)
+                ?: root.optionalString("nazev", GerinAccountContract.MAX_WATCH_TITLE_CHARS),
             mode = mode,
-            expression = root.optionalString("expression", GerinAccountContract.MAX_WATCH_EXPRESSION_CHARS),
+            expression = root.optionalString("expression", GerinAccountContract.MAX_WATCH_EXPRESSION_CHARS)
+                ?: root.optionalString("vyraz", GerinAccountContract.MAX_WATCH_EXPRESSION_CHARS),
             intervalMinutes = interval?.toInt(),
-            active = root.optionalBool("active") ?: false,
+            active = root.optionalBool("active")
+                ?: root.optionalBool("aktivni")
+                ?: false,
             lastError = root.optionalString("lastError", MAX_LABEL_CHARS),
         )
     }
@@ -303,11 +373,11 @@ object GerinAccountJson {
 
     fun parseBrainList(body: String): AccountBrainList {
         val root = objectBody(body)
-        val nodes = root.array("nodes")
+        val nodes = root.arrayAny("nodes", "uzly")
             ?: throw AgentContractException("nodes is missing")
-        val edges = root.array("edges")
+        val edges = root.arrayAny("edges", "hrany")
             ?: throw AgentContractException("edges is missing")
-        val broken = root.array("brokenLinks")
+        val broken = root.arrayAny("brokenLinks", "slepe")
             ?: throw AgentContractException("brokenLinks is missing")
         if (nodes.size > MAX_BRAIN_NODES) throw AgentContractException("Too many brain nodes")
         if (edges.size > MAX_BRAIN_EDGES) throw AgentContractException("Too many brain edges")
@@ -316,12 +386,17 @@ object GerinAccountJson {
             val obj = element.asObject("brain node")
             val id = obj.requiredString("id", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
             if (!isValidBrainNodePath(id)) throw AgentContractException("Invalid brain node id")
+            val parsedLinks = obj.parseBrainLinks()
             AccountBrainNode(
                 id = id,
-                title = obj.optionalString("title", MAX_LABEL_CHARS),
-                type = obj.optionalString("type", 64),
-                words = obj.optionalNonNegativeLong("words"),
-                links = obj.optionalNonNegativeLong("links"),
+                title = obj.optionalString("title", MAX_LABEL_CHARS)
+                    ?: obj.optionalString("titul", MAX_LABEL_CHARS),
+                type = obj.optionalString("type", 64)
+                    ?: obj.optionalString("typ", 64),
+                words = obj.optionalNonNegativeLong("words")
+                    ?: obj.optionalNonNegativeLong("slova"),
+                links = parsedLinks.first,
+                linkCount = parsedLinks.second,
             )
         }
         if (parsedNodes.map { it.id }.distinct().size != parsedNodes.size) {
@@ -329,8 +404,12 @@ object GerinAccountJson {
         }
         val parsedEdges = edges.map { element ->
             val obj = element.asObject("brain edge")
-            val from = obj.requiredString("from", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
-            val to = obj.requiredString("to", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+            val from = obj.optionalString("from", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+                ?: obj.optionalString("od", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+                ?: throw AgentContractException("Brain edge from is missing")
+            val to = obj.optionalString("to", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+                ?: obj.optionalString("do", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+                ?: throw AgentContractException("Brain edge to is missing")
             if (!isValidBrainNodePath(from) || !isValidBrainNodePath(to)) {
                 throw AgentContractException("Invalid brain edge id")
             }
@@ -347,6 +426,29 @@ object GerinAccountJson {
         return AccountBrainList(parsedNodes, parsedEdges, brokenLinks)
     }
 
+    private fun JsonObject.parseBrainLinks(): Pair<List<String>?, Long?> {
+        val element = this["links"] ?: this["odkazy"] ?: return null to null
+        if (element == JsonNull) return null to null
+        if (element is JsonArray) {
+            if (element.size > MAX_BRAIN_EDGES) {
+                throw AgentContractException("Too many brain node links")
+            }
+            val links = element.map { item ->
+                val primitive = item as? JsonPrimitive
+                    ?: throw AgentContractException("Invalid brain node link")
+                if (!primitive.isString) throw AgentContractException("Invalid brain node link")
+                val value = primitive.content
+                if (!isValidBrainNodePath(value)) {
+                    throw AgentContractException("Invalid brain node link id")
+                }
+                value
+            }
+            return links to links.size.toLong()
+        }
+        return null to (optionalNonNegativeLong("links")
+            ?: optionalNonNegativeLong("odkazy"))
+    }
+
     /** GET /account/brain?node=<id>. The echoed id must match the request. */
     fun parseBrainNode(body: String, expectedId: String): AccountBrainNodeDetail {
         val root = objectBody(body)
@@ -355,7 +457,9 @@ object GerinAccountJson {
         if (!isValidBrainNodePath(id)) throw AgentContractException("Invalid brain node id")
         return AccountBrainNodeDetail(
             id = id,
-            content = root.requiredString("content", MAX_TEXT_CHARS),
+            content = root.optionalString("content", MAX_TEXT_CHARS)
+                ?: root.optionalString("obsah", MAX_TEXT_CHARS)
+                ?: throw AgentContractException("Brain node content is missing"),
         )
     }
 
@@ -389,15 +493,19 @@ object GerinAccountJson {
     /** GET /account/skills?path=<path>. A present path echo must match. */
     fun parseSkillDetail(body: String, expectedPath: String): AccountSkillDetail {
         val root = objectBody(body)
-        val echoedPath = root.optionalString("path", GerinAccountContract.MAX_SKILL_PATH_CHARS)
+        val skill = root.obj("skill") ?: root
+        val echoedPath = skill.optionalString("path", GerinAccountContract.MAX_SKILL_PATH_CHARS)
         if (echoedPath != null && echoedPath != expectedPath) {
             throw AgentContractException("Skill path mismatch")
         }
         return AccountSkillDetail(
             path = expectedPath,
-            name = root.optionalString("name", MAX_LABEL_CHARS),
-            description = root.optionalString("description", MAX_TEXT_CHARS),
-            content = root.requiredString("content", MAX_TEXT_CHARS),
+            name = skill.optionalString("name", MAX_LABEL_CHARS),
+            description = skill.optionalString("description", MAX_TEXT_CHARS),
+            content = skill.optionalString("content", MAX_TEXT_CHARS)
+                ?: skill.optionalString("obsah", MAX_TEXT_CHARS)
+                ?: skill.optionalString("text", MAX_TEXT_CHARS)
+                ?: throw AgentContractException("Skill content is missing"),
         )
     }
 
@@ -485,10 +593,12 @@ object GerinAccountJson {
         }
         val root = objectBody(body)
         val echoedName = root.optionalString("name", 64)
+            ?: root.optionalString("nazev", 64)
         if (echoedName != null && echoedName != expectedName) {
             throw AgentContractException("Dream file name mismatch")
         }
         val content = root.optionalString("content", MAX_TEXT_CHARS)
+            ?: root.optionalString("obsah", MAX_TEXT_CHARS)
             ?: root.optionalString("text", MAX_TEXT_CHARS)
             ?: throw AgentContractException("Dream file content is missing")
         return AccountDreamFileContent(name = expectedName, content = content)
@@ -600,7 +710,23 @@ object GerinAccountJson {
 
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 
+    private fun JsonObject.optionalObject(key: String): JsonObject? {
+        val element = this[key] ?: return null
+        if (element == JsonNull) return null
+        return element as? JsonObject
+            ?: throw AgentContractException("$key must be an object or null")
+    }
+
     private fun JsonObject.array(key: String): JsonArray? = this[key] as? JsonArray
+
+    private fun JsonObject.arrayAny(vararg keys: String): JsonArray? {
+        keys.forEach { key ->
+            val element = this[key] ?: return@forEach
+            return element as? JsonArray
+                ?: throw AgentContractException("$key must be an array")
+        }
+        return null
+    }
 
     private fun JsonObject.requiredString(key: String, maxChars: Int): String {
         val primitive = this[key] as? JsonPrimitive
@@ -679,6 +805,8 @@ object GerinAccountJson {
         if (element == JsonNull) return null
         val primitive = element as? JsonPrimitive
             ?: throw AgentContractException("$key must be a timestamp")
+        // The live connections fixture uses empty strings for "never".
+        if (primitive.content.isBlank()) return null
         val epoch = runCatching { parseAgentTimestamp(primitive.content) }.getOrElse {
             throw AgentContractException("Invalid $key timestamp")
         }

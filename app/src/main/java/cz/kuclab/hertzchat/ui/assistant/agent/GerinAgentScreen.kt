@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
@@ -33,6 +32,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -77,12 +79,18 @@ import cz.kuclab.hertzchat.data.agent.GerinAgentStatus
 import cz.kuclab.hertzchat.data.agent.currentStopJob
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
+import cz.kuclab.hertzchat.network.agent.AgentJobDraft
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import cz.kuclab.hertzchat.network.agent.AgentProgress
+import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.agentStopButtonEnabled
 import cz.kuclab.hertzchat.network.agent.agentStopButtonVisible
+import cz.kuclab.hertzchat.network.agent.features.AgentSpaceAttachment
+import cz.kuclab.hertzchat.network.agent.features.AgentStructuredContent
+import cz.kuclab.hertzchat.network.agent.features.GerinPreviewContract
 import cz.kuclab.hertzchat.network.agent.features.GerinSpaceCard
+import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
 import cz.kuclab.hertzchat.ui.chat.LogicalMessageBubble
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
@@ -101,6 +109,7 @@ import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
+import cz.kuclab.hertzchat.ui.common.ChatInputSendButton
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
 import cz.kuclab.hertzchat.ui.common.rememberSharedAtomAngle
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -126,25 +135,37 @@ fun GerinAgentScreen(
     val messages by viewModel.messages.collectAsState()
     val draft by viewModel.draft.collectAsState()
     val pending by viewModel.pending.collectAsState()
+    val pendingTools by viewModel.pendingTools.collectAsState()
+    val jobTyping by viewModel.jobTyping.collectAsState()
+    val agentDrafts by viewModel.agentDrafts.collectAsState()
+    val serverActivityLabel by viewModel.activityLabel.collectAsState()
+    val serverActivityStep by viewModel.activityStep.collectAsState()
+    val activityTools by viewModel.activityTools.collectAsState()
     val authorizationUrl by viewModel.authorizationUrl.collectAsState()
     val activeFeature by featureViewModel.activeFeature.collectAsState()
     val spaces by featureViewModel.spaces.collectAsState()
     val rows = remember(messages, spaces) { gerinAgentMessageRows(messages, spaces) }
     val currentProgress = state.progress
     val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
+    val channelActive = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
+        state.hasLink && !stopUnconfirmed && state.errorCode.isNullOrBlank()
+    val effectiveActivityPhase = currentProgress?.phase
+        ?: if (activityTools.any { it.value }) "using_tools" else null
     val activityPhase = gerinActivePhase(
         connected = state.networkOnline && state.status == GerinAgentStatus.CONNECTED,
         hasLink = state.hasLink,
-        phase = currentProgress?.phase,
+        phase = effectiveActivityPhase,
         errorCode = state.errorCode,
         stopped = stopUnconfirmed,
     )
-    val showTyping = activityPhase != null && isGerinTypingPhase(currentProgress?.phase)
+    val showTyping = (activityPhase != null && isGerinTypingPhase(effectiveActivityPhase)) ||
+        (jobTyping && channelActive)
+    val visibleAgentDrafts = if (channelActive) agentDrafts else emptyList()
     var doneMascotVisible by remember { mutableStateOf(false) }
     val mascotState = gerinMascotState(
         connected = state.networkOnline && state.status == GerinAgentStatus.CONNECTED,
         hasLink = state.hasLink,
-        phase = currentProgress?.phase,
+        phase = effectiveActivityPhase,
         errorCode = state.errorCode,
         stopped = stopUnconfirmed,
         doneMessageVisible = doneMascotVisible,
@@ -159,12 +180,17 @@ fun GerinAgentScreen(
         enabled = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
             (showTyping || currentProgress?.phase == "waiting_for_user"),
     )
+    val widgetLabels = gerinWidgetLabels()
+    val previewLabels = gerinPreviewLabels()
     var chromeHeightPx by remember { mutableIntStateOf(0) }
     var composerHeightPx by remember { mutableIntStateOf(0) }
     var profileOpen by remember { mutableStateOf(false) }
     var attachMenuOpen by remember { mutableStateOf(false) }
+    var toolsPickerOpen by remember { mutableStateOf(false) }
     var confirmRevoke by remember { mutableStateOf(false) }
     var confirmResync by remember { mutableStateOf(false) }
+    var previewTarget by remember { mutableStateOf<AgentPreviewTarget?>(null) }
+    var deleteTarget by remember { mutableStateOf<AgentMessage?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.stageAttachments(uris)
@@ -172,6 +198,9 @@ fun GerinAgentScreen(
 
     BackHandler {
         when {
+            previewTarget != null -> previewTarget = null
+            toolsPickerOpen -> toolsPickerOpen = false
+            deleteTarget != null -> deleteTarget = null
             activeFeature != null -> featureViewModel.close()
             profileOpen -> {
                 profileOpen = false
@@ -250,7 +279,7 @@ fun GerinAgentScreen(
             }
         }
     }
-    LaunchedEffect(latestMessageId, showTyping) {
+    LaunchedEffect(latestMessageId, showTyping, visibleAgentDrafts.size) {
         val layout = listState.layoutInfo
         val lastIndex = layout.totalItemsCount - 1
         val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index
@@ -328,6 +357,17 @@ fun GerinAgentScreen(
                             )
                         }
                     }
+                    if (state.hasLink && state.status == GerinAgentStatus.CONNECTED &&
+                        (state.historyHasMore || state.historyErrorCode != null)
+                    ) {
+                        item(key = "agent-history") {
+                            AgentHistoryRow(
+                                busy = state.historyBusy,
+                                hasError = state.historyErrorCode != null,
+                                onLoad = viewModel::backfillHistory,
+                            )
+                        }
+                    }
                     if (state.hasLink && rows.isEmpty() && state.status == GerinAgentStatus.CONNECTED) {
                         item(key = "agent-empty") {
                             Column(
@@ -354,8 +394,14 @@ fun GerinAgentScreen(
                         AgentMessageRow(
                             row = row,
                             sharedPendingAngle = sharedPendingAngle,
+                            widgetLabels = widgetLabels,
+                            deleteInProgressId = state.deleteInProgressId,
                             onAttachment = { message, attachment, open ->
-                                viewModel.download(message, attachment, open)
+                                if (open && isPreviewableAttachment(attachment.fileName, attachment.mimeType)) {
+                                    previewTarget = AgentPreviewTarget(message, attachment)
+                                } else {
+                                    viewModel.download(message, attachment, open)
+                                }
                             },
                             onRetryOutbox = viewModel::retryOutbox,
                             onOpenSpace = { space ->
@@ -363,9 +409,20 @@ fun GerinAgentScreen(
                                     viewModel.notifyAttachmentOpenFailed()
                                 }
                             },
+                            onOpenStructuredSpace = { space ->
+                                if (!openPublicSpaceLink(context, space.url)) {
+                                    viewModel.notifyAttachmentOpenFailed()
+                                }
+                            },
+                            onDeleteRequest = { message -> deleteTarget = message },
                         )
                     }
-                    if (showTyping) {
+                    visibleAgentDrafts.forEach { draft ->
+                        item(key = "agent-draft-${draft.id}") {
+                            AgentDraftBubble(text = draft.text)
+                        }
+                    }
+                    if (showTyping && visibleAgentDrafts.isEmpty()) {
                         item(key = "agent-typing") {
                             AgentTypingBubble()
                         }
@@ -379,10 +436,13 @@ fun GerinAgentScreen(
                 onBack = onBack,
                 onTitleClick = { profileOpen = true },
                 titleContent = {
-                    val activityLabel = when (activityPhase) {
-                        "thinking" -> stringResource(R.string.gerin_agent_activity_thinking)
-                        "using_tools" -> stringResource(R.string.gerin_agent_activity_using_tools)
-                        "done" -> stringResource(R.string.gerin_agent_activity_done)
+                    val serverLabel = gerinActivityLabel(serverActivityLabel, currentProgress?.phase)
+                    val activityLabel = when {
+                        serverLabel != null -> serverLabel
+                        activityPhase != null && !serverActivityStep.isNullOrBlank() -> serverActivityStep
+                        activityPhase == "thinking" -> stringResource(R.string.gerin_agent_activity_thinking)
+                        activityPhase == "using_tools" -> stringResource(R.string.gerin_agent_activity_using_tools)
+                        activityPhase == "done" -> stringResource(R.string.gerin_agent_activity_done)
                         else -> null
                     }
                     // Gerin and the short activity stay left as requested; the
@@ -426,6 +486,7 @@ fun GerinAgentScreen(
                 AgentComposer(
                     draft = draft,
                     pending = pending,
+                    pendingTools = pendingTools,
                     state = state,
                     hazeState = hazeState,
                     attachMenuOpen = attachMenuOpen,
@@ -437,6 +498,8 @@ fun GerinAgentScreen(
                     onPickFiles = { mimeTypes -> filePicker.launch(mimeTypes) },
                     onSend = viewModel::send,
                     onStopWork = viewModel::stopWork,
+                    onRemoveTool = viewModel::removePendingTool,
+                    onOpenToolsPicker = { toolsPickerOpen = true },
                     modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { composerHeightPx = it.height },
                 )
             }
@@ -509,6 +572,65 @@ fun GerinAgentScreen(
                 )
             }
         }
+    }
+
+    if (toolsPickerOpen) {
+        HertzModalBottomSheet(onDismissRequest = { toolsPickerOpen = false }) {
+            GerinToolsPicker(
+                selected = pendingTools,
+                onToggle = viewModel::togglePendingTool,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HertzDimensions.ScreenPadding)
+                    .padding(bottom = HertzDimensions.SectionSpace),
+            )
+        }
+    }
+
+    if (previewTarget != null) {
+        val target = previewTarget!!
+        HertzModalBottomSheet(onDismissRequest = { previewTarget = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HertzDimensions.ScreenPadding)
+                    .padding(bottom = HertzDimensions.SectionSpace),
+            ) {
+                Text(
+                    text = target.attachment.fileName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HertzGlass.contentOnGlass(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+                )
+                GerinFilePreviewPager(
+                    fileId = target.attachment.attachmentId,
+                    loadMeta = { fileId -> viewModel.previewMeta(fileId) },
+                    loadPage = { fileId, page -> viewModel.previewPage(fileId, page) },
+                    onOpenOriginal = {
+                        previewTarget = null
+                        viewModel.download(target.message, target.attachment, true)
+                    },
+                    labels = previewLabels,
+                )
+            }
+        }
+    }
+
+    if (deleteTarget != null) {
+        val target = deleteTarget!!
+        GerinDeleteMessageDialog(
+            onConfirm = {
+                viewModel.deleteMessage(target)
+                deleteTarget = null
+            },
+            onDismiss = { deleteTarget = null },
+            title = stringResource(R.string.gerin_delete_message_title),
+            body = stringResource(R.string.gerin_delete_message_body),
+            deleteInProgress = state.deleteInProgressId == target.messageId,
+        )
     }
 }
 
@@ -618,6 +740,7 @@ private fun AgentCursorExpiredCard(state: GerinAgentState, onResync: () -> Unit,
 private fun AgentComposer(
     draft: String,
     pending: List<AgentOutgoingAttachment>,
+    pendingTools: List<AgentTool>,
     state: GerinAgentState,
     hazeState: HazeState,
     attachMenuOpen: Boolean,
@@ -627,6 +750,8 @@ private fun AgentComposer(
     onPickFiles: (Array<String>) -> Unit,
     onSend: () -> Unit,
     onStopWork: (String) -> Unit,
+    onRemoveTool: (AgentTool) -> Unit,
+    onOpenToolsPicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val stopJob = state.activeJobs.currentStopJob()
@@ -635,13 +760,14 @@ private fun AgentComposer(
         jobId = stopJob?.jobId,
         jobState = stopJob?.state,
         stopUnconfirmed = stopJob?.stopUnconfirmed == true,
-        composerEmpty = draft.isBlank() && pending.isEmpty(),
+        composerEmpty = draft.isBlank() && pending.isEmpty() && pendingTools.isEmpty(),
     )
     val stopEnabled = agentStopButtonEnabled(
         networkOnline = state.networkOnline,
         connected = state.status == GerinAgentStatus.CONNECTED,
         stopInProgress = state.stopInProgress,
     )
+    val canSend = draft.isNotBlank() || pending.isNotEmpty() || pendingTools.isNotEmpty()
     val pendingUi = pending.map { attachment ->
         PendingAttachment(
             file = File(attachment.path),
@@ -676,6 +802,14 @@ private fun AgentComposer(
                 )
             }
         }
+        GerinSelectedToolChips(
+            tools = pendingTools,
+            onRemove = onRemoveTool,
+            modifier = Modifier.padding(
+                horizontal = HertzDimensions.BarHorizontalPadding,
+                vertical = HertzDimensions.Grid,
+            ),
+        )
         ThreadInputBar(
             draft = draft,
             onDraftChange = onDraftChange,
@@ -709,6 +843,13 @@ private fun AgentComposer(
                                 onPickFiles(state.limits.allowedMimeTypes.toTypedArray())
                             },
                         )
+                        GlassMenuItem(
+                            text = stringResource(R.string.gerin_tools_open),
+                            onClick = {
+                                onAttachMenuChange(false)
+                                onOpenToolsPicker()
+                            },
+                        )
                     }
                 }
             },
@@ -721,8 +862,8 @@ private fun AgentComposer(
             onDeleteVoice = {},
             onSend = onSend,
             micButton = {},
-            trailingAction = if (stopVisible && stopJob != null) {
-                {
+            trailingAction = {
+                if (stopVisible && stopJob != null) {
                     GlassCircleButton(
                         icon = HertzIcons.Stop,
                         contentDescription = stringResource(
@@ -740,9 +881,13 @@ private fun AgentComposer(
                         iconSize = HertzDimensions.ComposerIconSize,
                         showFocusRing = false,
                     )
+                } else {
+                    ChatInputSendButton(
+                        onClick = onSend,
+                        contentDescription = stringResource(R.string.common_send),
+                        enabled = canSend,
+                    )
                 }
-            } else {
-                null
             },
             showMicrophone = false,
             hazeState = hazeState,
@@ -754,11 +899,17 @@ private fun AgentComposer(
 private fun AgentMessageRow(
     row: GerinAgentMessageRow,
     sharedPendingAngle: Float,
+    widgetLabels: GerinWidgetLabels,
+    deleteInProgressId: String?,
     onAttachment: (AgentMessage, AgentAttachment, Boolean) -> Unit,
     onRetryOutbox: () -> Unit,
     onOpenSpace: (GerinSpaceCard) -> Unit,
+    onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
+    onDeleteRequest: (AgentMessage) -> Unit,
 ) {
     val message = row.message
+    val structuredContent = row.structuredContent
+    val canDelete = !message.deleted && message.seq != 0L && deleteInProgressId != message.messageId
     Column(modifier = Modifier.fillMaxWidth()) {
         val group = row.group
         if (group == null) {
@@ -801,6 +952,26 @@ private fun AgentMessageRow(
                 },
                 animatePending = false,
                 pendingAngle = sharedPendingAngle,
+                onLongClick = if (canDelete) {
+                    { onDeleteRequest(message) }
+                } else {
+                    null
+                },
+                textRenderer = if (structuredContent != null) {
+                    { entity ->
+                        GerinStructuredContentView(
+                            content = structuredContent,
+                            rawText = entity.text.orEmpty(),
+                            labels = widgetLabels,
+                            modifier = Modifier.padding(
+                                horizontal = HertzDimensions.GridXLarge,
+                                vertical = HertzDimensions.GridMedium,
+                            ),
+                        )
+                    }
+                } else {
+                    null
+                },
             )
         }
         row.spaceCards.forEach { space ->
@@ -810,6 +981,29 @@ private fun AgentMessageRow(
                 modifier = Modifier
                     .align(Alignment.Start)
                     .fillMaxWidth(0.88f)
+                    .padding(top = HertzDimensions.GridMedium),
+            )
+        }
+        row.structuredSpaces.forEach { space ->
+            GerinStructuredSpaceCard(
+                space = space,
+                labels = widgetLabels,
+                onOpen = if (space.canOpen) {
+                    { onOpenStructuredSpace(space) }
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .fillMaxWidth(0.88f)
+                    .padding(top = HertzDimensions.GridMedium),
+            )
+        }
+        if (message.tools.isNotEmpty()) {
+            AgentReadOnlyToolChips(
+                tools = message.tools,
+                modifier = Modifier
+                    .align(Alignment.Start)
                     .padding(top = HertzDimensions.GridMedium),
             )
         }
@@ -958,6 +1152,26 @@ private fun GerinProfileContent(
             onClick = { onOpenFeature(GerinFeature.VAULT) },
             modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
         )
+        val accountFeatures = listOf(
+            GerinFeature.USAGE to R.string.gerin_account_usage_title,
+            GerinFeature.CONNECTORS to R.string.gerin_account_connectors_title,
+            GerinFeature.CALENDAR to R.string.gerin_account_calendar_title,
+            GerinFeature.GMAIL to R.string.gerin_account_gmail_title,
+            GerinFeature.SCHEDULES to R.string.gerin_account_schedules_title,
+            GerinFeature.WATCHES to R.string.gerin_account_watches_title,
+            GerinFeature.BRAIN to R.string.gerin_account_brain_title,
+            GerinFeature.SKILLS to R.string.gerin_account_skills_title,
+            GerinFeature.AGENT_DOCUMENTS to R.string.gerin_account_documents_title,
+            GerinFeature.DREAMS to R.string.gerin_account_dreams_title,
+            GerinFeature.TIMEZONE to R.string.gerin_account_timezone_title,
+        )
+        accountFeatures.forEach { (feature, title) ->
+            GerinProfileActionCard(
+                title = stringResource(title),
+                onClick = { onOpenFeature(feature) },
+                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+            )
+        }
         GlassPillButton(
             text = stringResource(R.string.gerin_agent_logout),
             onClick = onLogout,
@@ -1134,6 +1348,192 @@ fun agentNoticeText(context: Context, code: String): String = context.getString(
         "STOP_NOT_FOUND", "E_JOB_NOT_FOUND" -> R.string.gerin_agent_notice_stop_not_found
         "E_LINK_REVOKED", "invalid_grant" -> R.string.gerin_agent_notice_revoked
         "CURSOR_EXPIRED" -> R.string.gerin_agent_notice_cursor
+        "HISTORY_FAILED" -> R.string.gerin_agent_notice_history_failed
+        "HISTORY_CONFLICT" -> R.string.gerin_agent_notice_history_conflict
+        "MESSAGE_BUSY" -> R.string.gerin_agent_notice_message_busy
+        "MESSAGE_NOT_FOUND" -> R.string.gerin_agent_notice_message_not_found
+        "DELETE_FAILED" -> R.string.gerin_agent_notice_delete_failed
         else -> R.string.gerin_agent_notice_generic
     },
 )
+
+/** One attachment targeted by the in-app preview sheet. */
+private data class AgentPreviewTarget(
+    val message: AgentMessage,
+    val attachment: AgentAttachment,
+)
+
+/**
+ * True when the server can render a native page preview for this attachment.
+ * Detects by filename extension as well as resolved MIME because PPTX and
+ * legacy Office files may arrive as application/octet-stream.
+ */
+private fun isPreviewableAttachment(fileName: String, mimeType: String): Boolean {
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    if (extension in GerinPreviewContract.SUPPORTED_TYPES) return true
+    return when (resolveAgentAttachmentMimeType(fileName, mimeType)) {
+        "application/pdf" -> true
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> true
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> true
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> true
+        "application/msword" -> true
+        "application/vnd.ms-excel" -> true
+        "application/vnd.ms-powerpoint" -> true
+        else -> false
+    }
+}
+
+/** Widget labels wired from string resources for the structured content renderer. */
+@Composable
+private fun gerinWidgetLabels(): GerinWidgetLabels = GerinWidgetLabels(
+    spaceSection = stringResource(R.string.gerin_widget_space_section),
+    spacePublic = stringResource(R.string.gerin_widget_space_public),
+    spacePrivate = stringResource(R.string.gerin_widget_space_private),
+    openSpace = stringResource(R.string.gerin_widget_open_space),
+    emptyCard = stringResource(R.string.gerin_widget_empty_card),
+    emptyTasks = stringResource(R.string.gerin_widget_empty_tasks),
+    emptyChart = stringResource(R.string.gerin_widget_empty_chart),
+    emptyProsCons = stringResource(R.string.gerin_widget_empty_pros_cons),
+    pros = stringResource(R.string.gerin_widget_pros),
+    cons = stringResource(R.string.gerin_widget_cons),
+)
+
+/** Preview viewer labels wired from string resources. */
+@Composable
+private fun gerinPreviewLabels(): GerinPreviewLabels {
+    val context = LocalContext.current
+    return GerinPreviewLabels(
+        loading = stringResource(R.string.gerin_preview_loading),
+        retry = stringResource(R.string.common_retry),
+        openOriginal = stringResource(R.string.gerin_preview_open_original),
+        previousPage = stringResource(R.string.gerin_preview_previous_page),
+        nextPage = stringResource(R.string.gerin_preview_next_page),
+        errorText = { code -> previewErrorText(context, code) },
+        pageIndicator = { current, total ->
+            context.getString(R.string.gerin_preview_page_indicator, current, total)
+        },
+    )
+}
+
+/** Maps a stable preview error code to a human-readable message. */
+private fun previewErrorText(context: Context, code: String): String = context.getString(
+    when (code) {
+        GerinPreviewContract.ERROR_TOO_LARGE -> R.string.gerin_preview_error_too_large
+        GerinPreviewContract.ERROR_UNSUPPORTED -> R.string.gerin_preview_error_unsupported
+        GerinPreviewContract.ERROR_FAILED -> R.string.gerin_preview_error_failed
+        GerinPreviewContract.ERROR_PAGE_NOT_FOUND -> R.string.gerin_preview_error_page_not_found
+        GerinPreviewContract.ERROR_FILE_NOT_FOUND -> R.string.gerin_preview_error_file_not_found
+        GerinPreviewContract.ERROR_SCOPE_DENIED -> R.string.gerin_preview_error_scope_denied
+        GerinPreviewContract.ERROR_DECODE -> R.string.gerin_preview_error_decode
+        "NOT_PAIRED" -> R.string.gerin_preview_error_not_paired
+        "PREVIEW_CONTRACT_ERROR" -> R.string.gerin_preview_error_contract
+        "PREVIEW_INVALID_REQUEST" -> R.string.gerin_preview_error_invalid_request
+        "PREVIEW_NETWORK_ERROR" -> R.string.gerin_preview_error_network
+        else -> R.string.gerin_preview_error_generic
+    },
+)
+
+/**
+ * Ephemeral partial assistant answer bubble rendered while the job stream
+ * delivers drafts. Never persisted; visually distinct from final messages
+ * through the reduced text alpha.
+ */
+@Composable
+private fun AgentDraftBubble(text: String) {
+    val description = stringResource(R.string.gerin_agent_draft_writing)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        GlassSurface(
+            shape = HertzShapes.BubbleTheirs,
+            fill = HertzGlass.bubbleTheirs(),
+            shadowElevation = HertzDimensions.NoElevation,
+            modifier = Modifier.widthIn(
+                min = HertzDimensions.MessageBubbleMinWidth,
+                max = HertzDimensions.MessageBubbleMaxWidth,
+            ),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = HertzGlass.contentOnGlass().copy(alpha = 0.72f),
+                modifier = Modifier.padding(
+                    horizontal = HertzDimensions.GridXLarge,
+                    vertical = HertzDimensions.GridMedium,
+                ),
+            )
+        }
+    }
+}
+
+/** Small load-older-messages / retry row shown above the message list. */
+@Composable
+private fun AgentHistoryRow(
+    busy: Boolean,
+    hasError: Boolean,
+    onLoad: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (hasError) {
+            Text(
+                text = stringResource(R.string.gerin_history_error),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        GlassTextButton(
+            text = stringResource(
+                if (hasError) R.string.common_retry else R.string.gerin_history_load_more
+            ),
+            onClick = onLoad,
+            enabled = !busy,
+        )
+    }
+}
+
+/** Read-only tool chips echoed on a received agent message. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AgentReadOnlyToolChips(
+    tools: List<AgentTool>,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = stringResource(R.string.gerin_message_tools_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+            modifier = Modifier.padding(top = HertzDimensions.Grid),
+        ) {
+            tools.forEach { tool ->
+                GlassSurface(
+                    shape = HertzShapes.Pill,
+                    fill = HertzGlass.fill(),
+                    shadowElevation = HertzDimensions.NoElevation,
+                ) {
+                    Text(
+                        text = tool.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HertzGlass.contentOnGlass().copy(alpha = 0.8f),
+                        modifier = Modifier.padding(
+                            horizontal = HertzDimensions.GridLarge,
+                            vertical = HertzDimensions.Grid,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}

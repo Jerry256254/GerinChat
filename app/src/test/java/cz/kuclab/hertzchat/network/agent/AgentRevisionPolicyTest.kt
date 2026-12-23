@@ -125,6 +125,13 @@ class AgentRevisionPolicyTest {
     }
 
     @Test
+    fun `receipt adopts real position only for local sentinel rows`() {
+        assertEquals(57L to AGENT_RECEIPT_REVISION, agentReceiptPosition(-1L, 0L, 57L))
+        assertEquals(57L to AGENT_RECEIPT_REVISION, agentReceiptPosition(0L, 0L, 57L))
+        assertEquals(58L to 3L, agentReceiptPosition(58L, 3L, 57L))
+    }
+
+    @Test
     fun `attachment ids reject dot segments`() {
         assertTrue(isValidAgentAttachmentId("file-1.png"))
         assertFalse(isValidAgentAttachmentId("."))

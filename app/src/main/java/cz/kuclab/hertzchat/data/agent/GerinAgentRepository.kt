@@ -45,6 +45,7 @@ import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.AgentUnknownEvent
 import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
 import cz.kuclab.hertzchat.network.agent.agentCursorBelowRetention
+import cz.kuclab.hertzchat.network.agent.agentReceiptPosition
 import cz.kuclab.hertzchat.network.agent.agentEchoNeedsReceipt
 import cz.kuclab.hertzchat.network.agent.agentReceiptToolsMatch
 import cz.kuclab.hertzchat.network.agent.agentStopErrorAction
@@ -58,6 +59,10 @@ import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import cz.kuclab.hertzchat.network.agent.GerinAgentApi
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.features.GerinFilesApi
+import cz.kuclab.hertzchat.network.agent.features.GerinHistoryApi
+import cz.kuclab.hertzchat.network.agent.features.GerinHistoryContract
+import cz.kuclab.hertzchat.network.agent.features.agentDeleteErrorAction
+import cz.kuclab.hertzchat.network.agent.features.AgentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.features.verifyFileChecksum
 import cz.kuclab.hertzchat.network.agent.isSupportedAgentDownloadMime
 import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
@@ -91,6 +96,9 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.decodeOutgoing
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeAttachments
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.encodeOutgoing
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.mergeReceiptAttachments
+import cz.kuclab.hertzchat.data.agent.features.HistoryPaginationTracker
+import cz.kuclab.hertzchat.data.agent.features.decodeHistoryToolsForBackfill
+import cz.kuclab.hertzchat.data.agent.features.planHistoryMerge
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toEntity
 import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
 
@@ -144,6 +152,11 @@ data class GerinAgentState(
     val activityStep: String? = null,
     /** Fourteen boolean activity codes from the job stream; empty when none received. */
     val activityTools: Map<String, Boolean> = emptyMap(),
+    /** History backfill and delete UI state; never a sync cursor. */
+    val historyBusy: Boolean = false,
+    val historyHasMore: Boolean = false,
+    val historyErrorCode: String? = null,
+    val deleteInProgressId: String? = null,
 )
 
 data class GerinAgentNotice(val code: String)
@@ -161,6 +174,7 @@ class GerinAgentRepository @Inject constructor(
     private val filesApi: GerinFilesApi,
     private val oauthStore: GerinOAuthStore,
     private val dao: AgentDao,
+    private val historyApi: GerinHistoryApi,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val operationLock = Mutex()
@@ -200,6 +214,7 @@ class GerinAgentRepository @Inject constructor(
     private var jobStreamJob: Job? = null
     private var jobStreamTickerJob: Job? = null
     @Volatile private var jobStreamJobId: String? = null
+    private var historyJob: Job? = null
 
     private fun queryNetworkOnline(): Boolean = runCatching {
         val manager = connectivityManager ?: return@runCatching false
@@ -252,6 +267,7 @@ class GerinAgentRepository @Inject constructor(
                 syncNowInternal()
                 retryOutboxInternal()
                 ensureStreamStarted()
+                backfillHistory()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleFailure(error)
@@ -475,6 +491,7 @@ class GerinAgentRepository @Inject constructor(
             syncNowInternal()
             retryOutboxInternal()
             ensureStreamStarted()
+            backfillHistory()
             true
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
@@ -595,6 +612,130 @@ class GerinAgentRepository @Inject constructor(
                 if (error is CancellationException) throw error
                 handleFailure(error, notify = true)
             }
+        }
+    }
+
+    /** Downloads the visible channel history without advancing any event cursor. */
+    fun backfillHistory() {
+        if (historyJob?.isActive == true) return
+        historyJob = scope.launch {
+            try {
+                backfillHistoryInternal()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _state.update { it.copy(historyBusy = false, historyErrorCode = "HISTORY_FAILED") }
+                _notices.tryEmit(GerinAgentNotice("HISTORY_FAILED"))
+            }
+        }
+    }
+
+    /** Requests deletion; the new-seq message.deleted broadcast remains authoritative. */
+    fun deleteMessage(message: AgentMessage) {
+        scope.launch {
+            try {
+                deleteMessageInternal(message)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _notices.tryEmit(GerinAgentNotice("DELETE_FAILED"))
+            } finally {
+                _state.update { it.copy(deleteInProgressId = null) }
+            }
+        }
+    }
+
+    private suspend fun backfillHistoryInternal() {
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
+            ?: throw NotPairedException()
+        val link = ensureLink(session)
+        val tracker = HistoryPaginationTracker()
+        var before: String? = null
+        _state.update {
+            it.copy(historyBusy = true, historyHasMore = false, historyErrorCode = null)
+        }
+        try {
+            withFreshAgentSession { valid ->
+                if (GerinHistoryContract.SCOPE_READ !in valid.scopes) {
+                    throw AgentContractException("History read scope is missing")
+                }
+                while (true) {
+                    val page = historyApi.history(valid.accessToken, before = before)
+                    tracker.registerPage(page, before)?.let { error ->
+                        throw AgentContractException(error)
+                    }
+                    var rejectedTools = false
+                    operationLock.withLock {
+                        if (currentLink?.linkId != link.linkId) {
+                            throw AgentContractException("History belongs to an inactive link")
+                        }
+                        val existing = dao.conversationMessagesIncludingHidden(link.conversationId).map { it.toModel() }
+                        val plan = planHistoryMerge(existing, page, link.linkId)
+                        plan.toInsert.forEach { insert ->
+                            val decodedTools = decodeHistoryToolsForBackfill(insert.history)
+                            if (decodedTools.conflict != null) {
+                                rejectedTools = true
+                            }
+                            val local = insert.message.copy(
+                                tools = decodedTools.tools,
+                                contentJson = insert.history.content?.toString(),
+                                spacesJson = insert.history.spaces?.toString() ?: "[]",
+                            )
+                            // This is a new message row only. Sync state, retention
+                            // and notification cursors are deliberately untouched.
+                            dao.upsertMessage(local.toEntity())
+                        }
+                    }
+                    if (rejectedTools) {
+                        _notices.tryEmit(GerinAgentNotice("HISTORY_CONFLICT"))
+                    }
+                    loadMessages(link.linkId)
+                    _state.update {
+                        it.copy(historyHasMore = page.hasMore && page.nextBefore != null)
+                    }
+                    if (!page.hasMore || page.nextBefore == null) break
+                    before = page.nextBefore
+                }
+            }
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            val code = if (error is AgentApiException) error.code else "HISTORY_FAILED"
+            _state.update { it.copy(historyErrorCode = code) }
+            _notices.tryEmit(GerinAgentNotice("HISTORY_FAILED"))
+        } finally {
+            _state.update { it.copy(historyBusy = false) }
+        }
+    }
+
+    private suspend fun deleteMessageInternal(message: AgentMessage) {
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
+            ?: throw NotPairedException()
+        val link = ensureLink(session)
+        if (message.deleted || dao.findLink(message.linkId)?.conversationId != link.conversationId) {
+            throw AgentContractException("Message does not belong to the active conversation")
+        }
+        _state.update { it.copy(deleteInProgressId = message.messageId, errorCode = null) }
+        try {
+            withFreshAgentSession { valid ->
+                if (GerinHistoryContract.SCOPE_WRITE !in valid.scopes) {
+                    throw AgentContractException("History write scope is missing")
+                }
+                historyApi.deleteMessage(valid.accessToken, message.messageId)
+            }
+            // Do not tombstone or remove the row here. The broadcast may arrive
+            // through SSE or this immediate REST reconciliation.
+            try {
+                syncNowInternal()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                // The DELETE succeeded; a later sync can still deliver the event.
+            }
+        } catch (error: AgentApiException) {
+            val notice = when (agentDeleteErrorAction(error)) {
+                AgentDeleteErrorAction.MESSAGE_BUSY -> "MESSAGE_BUSY"
+                AgentDeleteErrorAction.MESSAGE_NOT_FOUND -> "MESSAGE_NOT_FOUND"
+                AgentDeleteErrorAction.FAIL -> "DELETE_FAILED"
+            }
+            _notices.tryEmit(GerinAgentNotice(notice))
         }
     }
 
@@ -1216,6 +1357,11 @@ class GerinAgentRepository @Inject constructor(
         }
         if (remote != null) {
             val current = remote.toModel()
+            val (receiptSeq, receiptRevision) = agentReceiptPosition(
+                current.seq,
+                current.revision,
+                receipt.seq,
+            )
             val localForMerge = if (current.attachments.size == receipt.attachments.size) {
                 current.attachments
             } else {
@@ -1224,6 +1370,11 @@ class GerinAgentRepository @Inject constructor(
             val updated = current.copy(
                 clientMessageId = row.clientMessageId,
                 sourceLinkId = row.linkId,
+                // A history sentinel or optimistic row may already carry the
+                // receipt messageId. Adopt the real server position instead of
+                // leaving a successfully sent row at seq<=0 forever.
+                seq = receiptSeq,
+                revision = receiptRevision,
                 createdAtEpochMs = if (current.createdAtEpochMs > 0L) {
                     current.createdAtEpochMs
                 } else {
@@ -1435,6 +1586,9 @@ class GerinAgentRepository @Inject constructor(
                 backoff = (backoff * 2).coerceAtMost(STREAM_MAX_BACKOFF_MS)
             }
         }
+        // A normal server close/404 must not leave a stale live-job indicator.
+        // A newer job may already have replaced this stream; never clear that one.
+        if (jobStreamJobId == jobId) cancelJobStreamLocked(clearEphemeral = true)
     }
 
     private fun onJobStreamEvent(linkId: String, jobId: String, event: AgentJobStreamEvent) {

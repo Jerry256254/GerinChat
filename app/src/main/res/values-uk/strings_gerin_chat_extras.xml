@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_widget_space_section">Space</string>
+    <string name="gerin_widget_space_public">Публічний</string>
+    <string name="gerin_widget_space_private">Приватний</string>
+    <string name="gerin_widget_open_space">Відкрити space</string>
+    <string name="gerin_widget_empty_card">Немає даних</string>
+    <string name="gerin_widget_empty_tasks">Немає завдань</string>
+    <string name="gerin_widget_empty_chart">Немає даних</string>
+    <string name="gerin_widget_empty_pros_cons">Немає за і проти</string>
+    <string name="gerin_widget_pros">За</string>
+    <string name="gerin_widget_cons">Проти</string>
+    <string name="gerin_preview_title">Попередній перегляд</string>
+    <string name="gerin_preview_loading">Завантаження перегляду…</string>
+    <string name="gerin_preview_open_original">Відкрити оригінал</string>
+    <string name="gerin_preview_previous_page">Попередня сторінка</string>
+    <string name="gerin_preview_next_page">Наступна сторінка</string>
+    <string name="gerin_preview_page_indicator">%1$d / %2$d</string>
+    <string name="gerin_preview_error_too_large">Файл занадто великий для перегляду.</string>
+    <string name="gerin_preview_error_unsupported">Цей тип файлу не можна переглянути.</string>
+    <string name="gerin_preview_error_failed">Не вдалося завантажити перегляд.</string>
+    <string name="gerin_preview_error_page_not_found">Сторінку не знайдено.</string>
+    <string name="gerin_preview_error_file_not_found">Файл не знайдено.</string>
+    <string name="gerin_preview_error_scope_denied">Немає дозволу на перегляд.</string>
+    <string name="gerin_preview_error_decode">Сторінку неможливо відобразити.</string>
+    <string name="gerin_preview_error_not_paired">Gerin від\'єднано.</string>
+    <string name="gerin_preview_error_contract">Не вдалося завантажити перегляд.</string>
+    <string name="gerin_preview_error_invalid_request">Не вдалося завантажити перегляд.</string>
+    <string name="gerin_preview_error_network">Не вдалося завантажити перегляд. Перевірте з\'єднання.</string>
+    <string name="gerin_preview_error_generic">Не вдалося завантажити перегляд.</string>
+    <string name="gerin_delete_message_title">Видалити повідомлення?</string>
+    <string name="gerin_delete_message_body">Це повідомлення буде видалено для всіх.</string>
+    <string name="gerin_history_load_more">Завантажити старіші повідомлення</string>
+    <string name="gerin_history_loading">Завантаження старіших повідомлень…</string>
+    <string name="gerin_history_error">Не вдалося завантажити старіші повідомлення.</string>
+    <string name="gerin_agent_notice_history_failed">Не вдалося завантажити історію.</string>
+    <string name="gerin_agent_notice_history_conflict">Деякі старіші повідомлення мали недійсний формат і були пропущені.</string>
+    <string name="gerin_agent_notice_message_busy">Повідомлення обробляється. Спробуйте ще раз.</string>
+    <string name="gerin_agent_notice_message_not_found">Повідомлення не знайдено.</string>
+    <string name="gerin_agent_notice_delete_failed">Не вдалося видалити повідомлення.</string>
+    <string name="gerin_tools_open">Інструменти</string>
+    <string name="gerin_agent_draft_writing">Gerin пише…</string>
+    <string name="gerin_message_tools_label">Інструменти</string>
+</resources>

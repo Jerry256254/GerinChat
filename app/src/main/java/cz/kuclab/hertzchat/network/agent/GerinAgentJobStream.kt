@@ -169,6 +169,9 @@ class AgentJobStreamSseParser {
                     if (code !in GerinAgentContract.ACTIVITY_TOOL_CODES) return@forEach
                     val primitive = element as? JsonPrimitive
                         ?: throw AgentContractException("Invalid activity flag")
+                    if (primitive is JsonNull || primitive.isString) {
+                        throw AgentContractException("Invalid activity flag")
+                    }
                     val active = runCatching { primitive.jsonPrimitive.content.toBooleanStrict() }.getOrNull()
                         ?: throw AgentContractException("Invalid activity flag")
                     incoming[code] = active
@@ -204,6 +207,10 @@ class AgentJobStreamSseParser {
 
     private fun JsonObject.bool(key: String): Boolean? =
         (this[key] as? JsonPrimitive)?.let {
-            runCatching { it.jsonPrimitive.content.toBooleanStrict() }.getOrNull()
+            if (it is JsonNull || it.isString) {
+                null
+            } else {
+                runCatching { it.jsonPrimitive.content.toBooleanStrict() }.getOrNull()
+            }
         }
 }

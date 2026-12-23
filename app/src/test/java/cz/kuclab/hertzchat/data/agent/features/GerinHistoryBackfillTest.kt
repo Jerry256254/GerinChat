@@ -5,6 +5,7 @@ import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
+import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
 import cz.kuclab.hertzchat.network.agent.features.AgentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.features.AgentHistoryMessage
@@ -15,6 +16,7 @@ import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,6 +163,27 @@ class GerinHistoryBackfillTest {
     }
 
     @Test
+    fun `history tools decode preserves valid rows and flags invalid tools without dropping text`() {
+        val valid = decodeHistoryToolsForBackfill(
+            historyMessage(
+                "valid",
+                1000L,
+                role = "user",
+                origin = "app",
+                tools = """[{"type":"office","name":"Word"}]""",
+            ),
+        )
+        assertEquals(listOf(AgentTool("office", "Word")), valid.tools)
+        assertNull(valid.conflict)
+
+        val invalid = decodeHistoryToolsForBackfill(
+            historyMessage("invalid", 1000L, role = "user", origin = "app", tools = """["search"]"""),
+        )
+        assertTrue(invalid.tools.isEmpty())
+        assertEquals("invalid", invalid.conflict?.messageId)
+    }
+
+    @Test
     fun `merge is idempotent over existing sentinel rows`() {
         val sentinel = agentHistoryMessageToLocal(historyMessage("m1", 1000L), linkId)
         val plan = planHistoryMerge(
@@ -275,6 +298,46 @@ class GerinHistoryBackfillTest {
             .sortedWith(historyDaoOrdering)
         assertTrue(isHistoryDaoOrdered(combined))
         assertEquals(listOf("m0", "m1", "m2", "m3"), combined.map { it.messageId })
+    }
+
+    @Test
+    fun `hidden tombstones are never resurrected by history merge`() {
+        val tombstone = localMessage("m1", seq = 8L, createdAt = 1000L).copy(
+            deleted = true,
+            text = "",
+            isFinal = false,
+        )
+        val plan = planHistoryMerge(
+            existing = listOf(tombstone),
+            page = page(historyMessage("m1", 1000L)),
+            linkId = linkId,
+        )
+        assertTrue(plan.toInsert.isEmpty())
+        assertEquals(listOf("m1"), plan.skippedMessageIds)
+        assertTrue(plan.conflicts.isEmpty())
+    }
+
+    @Test
+    fun `origin client alias prevents an optimistic history duplicate`() {
+        val history = historyMessage("server-id", 1000L, role = "user", origin = "app")
+        val optimistic = AgentMessage(
+            linkId = linkId,
+            messageId = history.clientMessageId!!,
+            clientMessageId = history.clientMessageId,
+            sourceLinkId = history.appLinkId,
+            seq = 0L,
+            fromMe = true,
+            text = history.text,
+            createdAtEpochMs = history.createdAtEpochMs,
+            deliveryState = AgentDeliveryState.SENDING,
+        )
+        val plan = planHistoryMerge(
+            existing = listOf(optimistic),
+            page = page(history),
+            linkId = linkId,
+        )
+        assertTrue(plan.toInsert.isEmpty())
+        assertEquals(listOf("server-id"), plan.skippedMessageIds)
     }
 
     @Test

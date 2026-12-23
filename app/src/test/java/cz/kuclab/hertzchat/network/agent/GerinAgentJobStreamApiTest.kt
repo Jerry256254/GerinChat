@@ -87,6 +87,17 @@ class GerinAgentJobStreamApiTest {
     }
 
     @Test
+    fun `oversized SSE lines are rejected before parsing`() = runBlocking {
+        val api = api(200, "data: ${"x".repeat(1_000_001)}\n\n")
+        try {
+            api.jobStream("access-token", "job-1").collect { }
+            throw AssertionError("accepted an unbounded SSE line")
+        } catch (expected: AgentContractException) {
+            assertTrue(expected.message!!.contains("SSE line"))
+        }
+    }
+
+    @Test
     fun `terminal state event closes the parsed stream content`() = runBlocking {
         val sseBody = "event: state\ndata: {\"jobId\":\"job-1\",\"state\":\"hotovo\"}\n\n"
         val events = mutableListOf<AgentJobStreamEvent>()

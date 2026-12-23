@@ -341,6 +341,12 @@ object GerinAgentJson {
             replyToOrigin = messageSource.string("replyToOrigin", "reply_to_origin"),
             attachments = attachments,
             tools = parseTools(messageSource),
+            contentJson = if (type == "agent.message") messageSource.rawJson("content") else null,
+            spacesJson = if (type == "agent.message") {
+                messageSource.rawJson("spaces") ?: "[]"
+            } else {
+                "[]"
+            },
             isFinal = type == "user.message" || finalValue == true,
         )
         return AgentMessageEvent(
@@ -393,6 +399,20 @@ object GerinAgentJson {
         val label = source.string("label")
             ?.takeIf { it.length <= GerinAgentContract.MAX_PROGRESS_LABEL_CHARS }
         return AgentProgress(phase, tool, label)
+    }
+
+    /** Raw structured JSON is persisted unchanged; the UI parser validates it. */
+    private fun JsonObject.rawJson(key: String): String? {
+        val element = this[key] ?: return null
+        if (element is JsonNull) return null
+        val serialized = element.toString()
+        if (serialized.toByteArray(Charsets.UTF_8).size > GerinAgentContract.MAX_STRUCTURED_FIELD_BYTES) {
+            // Never let one oversized structured payload poison the event queue.
+            // The raw message text remains available and the UI uses its normal
+            // fallback; spaces simply degrade to an empty list.
+            return null
+        }
+        return serialized
     }
 
     /** Structured composer tools; absent on legacy payloads, fail-closed when present. */

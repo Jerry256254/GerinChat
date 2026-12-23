@@ -5,6 +5,7 @@ import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,22 @@ class GerinAgentMessageMapperTest {
         assertTrue(gerinAgentMessageRows(listOf(user), spaces).single().spaceCards.isEmpty())
         assertTrue(gerinAgentMessageRows(listOf(draft), spaces).single().spaceCards.isEmpty())
         assertTrue(gerinAgentMessageRows(listOf(deleted), spaces).single().spaceCards.isEmpty())
+    }
+
+    @Test
+    fun `structured content is parsed and duplicate legacy Space cards are removed`() {
+        val agent = message(
+            "Worked in [Aircraft](https://heygerin.com/app/spaces/space1)",
+            fromMe = false,
+            final = true,
+        ).copy(
+            contentJson = """{"format":"github-flavored-markdown","blocks":[{"type":"markdown","text":"hello","html":"<p>hello</p>"}]}""",
+            spacesJson = """[{"id":"space1","name":"Aircraft Register","url":"https://heygerin.com/app/spaces/space1","public":true}]""",
+        )
+        val row = gerinAgentMessageRows(listOf(agent), listOf(space())).single()
+        assertNotNull(row.structuredContent)
+        assertEquals(1, row.structuredSpaces.size)
+        assertTrue(row.spaceCards.isEmpty())
     }
 
     private fun attachment(name: String, mime: String, local: Boolean) = AgentAttachment(

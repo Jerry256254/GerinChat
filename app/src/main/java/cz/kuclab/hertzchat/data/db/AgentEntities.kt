@@ -84,6 +84,11 @@ data class AgentMessageEntity(
     /** JSON array of AgentTool values selected for this message; '[]' when none. */
     @ColumnInfo(defaultValue = "[]")
     val toolsJson: String = "[]",
+    /** Raw structured assistant content; NULL on legacy/user messages. */
+    val contentJson: String? = null,
+    /** Raw structured Space cards; '[]' on legacy messages. */
+    @ColumnInfo(defaultValue = "[]")
+    val spacesJson: String = "[]",
 )
 
 @Entity(
@@ -151,6 +156,10 @@ interface AgentDao {
     @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.isFinal = 1 ORDER BY m.timestamp ASC, m.seq ASC, m.messageId ASC")
     suspend fun conversationMessages(conversationId: String): List<AgentMessageEntity>
 
+    /** Includes hidden tombstones so history backfill can never resurrect them. */
+    @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId ORDER BY m.timestamp ASC, m.seq ASC, m.messageId ASC")
+    suspend fun conversationMessagesIncludingHidden(conversationId: String): List<AgentMessageEntity>
+
     @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.messageId = :messageId")
     suspend fun conversationMessageCopies(conversationId: String, messageId: String): List<AgentMessageEntity>
 
@@ -163,7 +172,7 @@ interface AgentDao {
     @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND messageId = :messageId")
     suspend fun findMessage(linkId: String, messageId: String): AgentMessageEntity?
 
-    @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND clientMessageId = :clientMessageId LIMIT 1")
+    @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND clientMessageId = :clientMessageId ORDER BY seq DESC, revision DESC LIMIT 1")
     suspend fun findByClientMessageId(linkId: String, clientMessageId: String): AgentMessageEntity?
 
     @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.fromMe = 1 AND m.clientMessageId = :clientMessageId AND (m.sourceLinkId = :sourceLinkId OR (m.sourceLinkId IS NULL AND m.linkId = :sourceLinkId)) ORDER BY m.seq DESC, m.revision DESC LIMIT 1")
@@ -176,7 +185,7 @@ interface AgentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessage(message: AgentMessageEntity)
 
-    @Query("UPDATE agent_messages SET deliveryState = :state WHERE linkId = :linkId AND clientMessageId = :clientMessageId")
+    @Query("UPDATE agent_messages SET deliveryState = :state WHERE linkId = :linkId AND clientMessageId = :clientMessageId AND seq = 0")
     suspend fun updateDeliveryByClientMessageId(linkId: String, clientMessageId: String, state: String)
 
     @Query("DELETE FROM agent_messages WHERE linkId = :linkId AND messageId = :messageId")
@@ -206,10 +215,10 @@ interface AgentDao {
         state: String,
     )
 
-    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', replyToOrigin = NULL WHERE linkId = :linkId AND messageId = :messageId")
+    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', toolsJson = '[]', contentJson = NULL, spacesJson = '[]', replyToOrigin = NULL WHERE linkId = :linkId AND messageId = :messageId")
     suspend fun tombstoneMessage(linkId: String, messageId: String)
 
-    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', replyToOrigin = NULL WHERE messageId = :messageId AND linkId IN (SELECT linkId FROM agent_links WHERE conversationId = :conversationId)")
+    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', toolsJson = '[]', contentJson = NULL, spacesJson = '[]', replyToOrigin = NULL WHERE messageId = :messageId AND linkId IN (SELECT linkId FROM agent_links WHERE conversationId = :conversationId)")
     suspend fun tombstoneMessageInConversation(conversationId: String, messageId: String)
 
     @Query("UPDATE agent_messages SET archived = 1 WHERE linkId = :linkId")

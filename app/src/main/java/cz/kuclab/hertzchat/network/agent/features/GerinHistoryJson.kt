@@ -143,10 +143,10 @@ object GerinHistoryJson {
                 attachments = attachments,
                 appLinkId = appLinkId,
                 clientMessageId = clientMessageId,
-                tools = requiredRawField(root, "tools"),
+                tools = optionalRawField(root, "tools"),
             )
         } else {
-            val replyToOrigin = optionalNullableString(root, "replyToOrigin")
+            val replyToOrigin = optionalNullableStringIfPresent(root, "replyToOrigin")
             if (replyToOrigin != null && replyToOrigin !in GerinHistoryContract.ORIGINS) {
                 throw AgentContractException("Invalid history replyToOrigin")
             }
@@ -158,22 +158,21 @@ object GerinHistoryJson {
                 createdAtEpochMs = createdAt,
                 final = true,
                 attachments = attachments,
-                content = requiredRawField(root, "content"),
-                spaces = requiredRawField(root, "spaces"),
+                content = optionalRawField(root, "content"),
+                spaces = optionalRawField(root, "spaces"),
                 replyToOrigin = replyToOrigin,
             )
         }
     }
 
     /**
-     * Required raw structured payload. Presence is enforced; JSON null maps to
-     * Kotlin null and every other value is preserved unchanged within a strict
-     * size bound. Structured parsing belongs to the parent's tools/content
-     * modules, never to this boundary.
+     * Optional raw structured payload. Missing/JSON null maps to Kotlin null;
+     * every present value is preserved unchanged within a strict size bound.
+     * Structured parsing belongs to the parent's tools/content modules.
      */
-    private fun requiredRawField(root: JsonObject, key: String): JsonElement? {
-        if (!root.containsKey(key)) throw AgentContractException("$key is missing")
-        val element = root[key] ?: throw AgentContractException("$key is missing")
+    private fun optionalRawField(root: JsonObject, key: String): JsonElement? {
+        if (!root.containsKey(key)) return null
+        val element = root[key] ?: return null
         if (element is JsonNull) return null
         val bytes = element.toString().toByteArray(Charsets.UTF_8).size
         if (bytes > GerinHistoryContract.MAX_RAW_FIELD_BYTES) {
@@ -193,12 +192,21 @@ object GerinHistoryJson {
             if (!isValidAgentAttachmentId(id)) {
                 throw AgentContractException("Invalid history attachment id")
             }
-            val sizeBytes = optionalLong(item, "size") ?: 0L
+            val sizeBytes = optionalLong(item, "size")
+                ?: optionalLong(item, "sizeBytes")
+                ?: optionalLong(item, "size_bytes")
+                ?: 0L
             if (sizeBytes < 0L) throw AgentContractException("Invalid history attachment size")
             AgentAttachment(
                 attachmentId = id,
-                fileName = optionalString(item, "fileName") ?: "attachment",
-                mimeType = optionalString(item, "mimeType") ?: "application/octet-stream",
+                fileName = optionalString(item, "filename")
+                    ?: optionalString(item, "fileName")
+                    ?: optionalString(item, "name")
+                    ?: "attachment",
+                mimeType = optionalString(item, "mime")
+                    ?: optionalString(item, "mimeType")
+                    ?: optionalString(item, "contentType")
+                    ?: "application/octet-stream",
                 sizeBytes = sizeBytes,
             )
         }
@@ -234,6 +242,11 @@ object GerinHistoryJson {
         val primitive = root[key] as? JsonPrimitive ?: return null
         if (primitive == JsonNull || !primitive.isString) return null
         return primitive.content
+    }
+
+    private fun optionalNullableStringIfPresent(root: JsonObject, key: String): String? {
+        if (!root.containsKey(key)) return null
+        return optionalNullableString(root, key)
     }
 
     /** Required field which may explicitly be JSON null, but never omitted or malformed. */

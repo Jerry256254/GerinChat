@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_widget_space_section">Space</string>
+    <string name="gerin_widget_space_public">Public</string>
+    <string name="gerin_widget_space_private">Privé</string>
+    <string name="gerin_widget_open_space">Ouvrir l\'espace</string>
+    <string name="gerin_widget_empty_card">Aucune donnée</string>
+    <string name="gerin_widget_empty_tasks">Aucune tâche</string>
+    <string name="gerin_widget_empty_chart">Aucune donnée</string>
+    <string name="gerin_widget_empty_pros_cons">Aucun pour ou contre</string>
+    <string name="gerin_widget_pros">Pour</string>
+    <string name="gerin_widget_cons">Contre</string>
+    <string name="gerin_preview_title">Aperçu</string>
+    <string name="gerin_preview_loading">Chargement de l\'aperçu…</string>
+    <string name="gerin_preview_open_original">Ouvrir l\'original</string>
+    <string name="gerin_preview_previous_page">Page précédente</string>
+    <string name="gerin_preview_next_page">Page suivante</string>
+    <string name="gerin_preview_page_indicator">%1$d / %2$d</string>
+    <string name="gerin_preview_error_too_large">Le fichier est trop volumineux pour l\'aperçu.</string>
+    <string name="gerin_preview_error_unsupported">Ce type de fichier ne peut pas être prévisualisé.</string>
+    <string name="gerin_preview_error_failed">Impossible de charger l\'aperçu.</string>
+    <string name="gerin_preview_error_page_not_found">Page introuvable.</string>
+    <string name="gerin_preview_error_file_not_found">Fichier introuvable.</string>
+    <string name="gerin_preview_error_scope_denied">Autorisation d\'aperçu manquante.</string>
+    <string name="gerin_preview_error_decode">Impossible d\'afficher la page.</string>
+    <string name="gerin_preview_error_not_paired">Gerin est déconnecté.</string>
+    <string name="gerin_preview_error_contract">Impossible de charger l\'aperçu.</string>
+    <string name="gerin_preview_error_invalid_request">Impossible de charger l\'aperçu.</string>
+    <string name="gerin_preview_error_network">Impossible de charger l\'aperçu. Vérifiez la connexion.</string>
+    <string name="gerin_preview_error_generic">Impossible de charger l\'aperçu.</string>
+    <string name="gerin_delete_message_title">Supprimer le message ?</string>
+    <string name="gerin_delete_message_body">Ce message sera supprimé pour tout le monde.</string>
+    <string name="gerin_history_load_more">Charger les messages précédents</string>
+    <string name="gerin_history_loading">Chargement des messages précédents…</string>
+    <string name="gerin_history_error">Impossible de charger les messages précédents.</string>
+    <string name="gerin_agent_notice_history_failed">Impossible de charger l\'historique.</string>
+    <string name="gerin_agent_notice_history_conflict">Certains anciens messages avaient un format invalide et ont été ignorés.</string>
+    <string name="gerin_agent_notice_message_busy">Le message est en cours de traitement. Réessayez.</string>
+    <string name="gerin_agent_notice_message_not_found">Message introuvable.</string>
+    <string name="gerin_agent_notice_delete_failed">Impossible de supprimer le message.</string>
+    <string name="gerin_tools_open">Outils</string>
+    <string name="gerin_agent_draft_writing">Gerin écrit…</string>
+    <string name="gerin_message_tools_label">Outils</string>
+</resources>

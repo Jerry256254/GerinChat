@@ -30,6 +30,7 @@ import cz.kuclab.hertzchat.network.agent.account.AccountAgentDocuments
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainNode
 import cz.kuclab.hertzchat.network.agent.account.AccountConnectorProvider
 import cz.kuclab.hertzchat.network.agent.account.AccountDreamFile
+import cz.kuclab.hertzchat.network.agent.account.AccountSchedule
 import cz.kuclab.hertzchat.network.agent.account.AccountScheduleTask
 import cz.kuclab.hertzchat.network.agent.account.AccountSkill
 import cz.kuclab.hertzchat.network.agent.account.AccountWatch
@@ -982,6 +983,15 @@ internal fun AccountSchedulesFeature(
     }
 }
 
+private fun formatSchedule(schedule: AccountSchedule): String = buildList {
+    schedule.type?.let(::add)
+    schedule.minutes?.let { add("$it min") }
+    schedule.time?.let(::add)
+    schedule.timezone?.let(::add)
+    if (schedule.days.isNotEmpty()) add(schedule.days.joinToString(","))
+    schedule.at?.let(::add)
+}.joinToString(" · ").ifBlank { "—" }
+
 @Composable
 private fun ScheduleTaskCard(
     task: AccountScheduleTask,
@@ -1003,7 +1013,7 @@ private fun ScheduleTaskCard(
                 stringResource(R.string.gerin_account_schedule_status_label),
                 task.status,
             )
-            AccountStatusLine(null, task.schedule)
+            AccountStatusLine(null, task.schedule?.let(::formatSchedule))
             task.nextRunAtEpochMs?.let {
                 AccountStatusLine(
                     stringResource(R.string.gerin_account_schedule_next_run_label),
@@ -1024,7 +1034,7 @@ private fun ScheduleTaskCard(
                 stringResource(R.string.gerin_account_schedule_last_outcome_label),
                 task.lastOutcome,
             )
-            if (task.pending) {
+            if (task.pending != null) {
                 Text(
                     text = stringResource(R.string.gerin_account_schedule_pending),
                     style = MaterialTheme.typography.labelSmall,
@@ -1406,12 +1416,13 @@ private fun BrainNodeCard(node: AccountBrainNode, onOpen: () -> Unit) {
             )
             AccountStatusLine(null, node.id)
             AccountStatusLine(null, node.type)
-            if (node.words != null || node.links != null) {
+            val linkCount = node.links?.size?.toLong() ?: node.linkCount
+            if (node.words != null || linkCount != null) {
                 Text(
                     text = stringResource(
                         R.string.gerin_account_brain_node_stats,
                         node.words ?: 0L,
-                        node.links ?: 0L,
+                        linkCount ?: 0L,
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

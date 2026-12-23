@@ -58,8 +58,8 @@ object GerinAccountContract {
     const val MAX_WATCHES = 20
     const val WATCH_INTERVAL_MIN_MINUTES = 10
     const val WATCH_INTERVAL_MAX_MINUTES = 1440
-    const val MAX_WATCH_TITLE_CHARS = 200
-    const val MAX_WATCH_EXPRESSION_CHARS = 2000
+    const val MAX_WATCH_TITLE_CHARS = 120
+    const val MAX_WATCH_EXPRESSION_CHARS = 200
     const val MAX_WATCH_URL_CHARS = 2048
     const val MAX_GMAIL_ACCOUNTS = 10
     const val GMAIL_APP_PASSWORD_MIN_CHARS = 16
@@ -187,13 +187,30 @@ data class AccountScheduleTask(
     val prompt: String?,
     val conversationId: String?,
     val status: String?,
-    val schedule: String?,
+    val schedule: AccountSchedule?,
     val nextRunAtEpochMs: Long?,
     val lastRunAtEpochMs: Long?,
     val lastOutcome: String?,
     val lastError: String?,
     val runCount: Long,
-    val pending: Boolean,
+    val pending: AccountSchedulePending?,
+)
+
+data class AccountSchedule(
+    val type: String?,
+    val minutes: Int?,
+    val maxMinutes: Int?,
+    val time: String?,
+    val timezone: String?,
+    val days: List<Int>,
+    val at: String?,
+)
+
+data class AccountSchedulePending(
+    val phase: String?,
+    val runId: String?,
+    val jobId: String?,
+    val messageId: String?,
 )
 
 /** GET /account/watches row. */
@@ -220,7 +237,9 @@ data class AccountBrainNode(
     val title: String?,
     val type: String?,
     val words: Long?,
-    val links: Long?,
+    /** Live channel returns link id arrays; older fixtures returned a count. */
+    val links: List<String>?,
+    val linkCount: Long? = null,
 )
 
 data class AccountBrainEdge(

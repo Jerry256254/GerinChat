@@ -111,9 +111,11 @@ class GerinAgentJobStreamTest {
             arrayOf("event: state", "data: {\"jobId\":\"job-1\",\"state\":\"bogus\"}", ""), // bad state
             arrayOf("event: typing", "data: {}", ""), // missing typing
             arrayOf("event: typing", "data: {\"typing\":\"yes\"}", ""), // non-boolean typing
+            arrayOf("event: typing", "data: {\"typing\":\"true\"}", ""), // quoted booleans are not booleans
             arrayOf("event: step", "data: {}", ""), // missing text
             arrayOf("event: activity", "data: {}", ""), // missing tools
             arrayOf("event: activity", "data: {\"tools\":{\"browser\":\"yes\"}}", ""), // non-boolean flag
+            arrayOf("event: activity", "data: {\"tools\":{\"browser\":\"true\"}}", ""), // quoted flag
             arrayOf("event: drafts", "data: {}", ""), // missing drafts
             arrayOf("event: drafts", "data: {\"drafts\":[{\"text\":\"x\"}]}", ""), // missing id
             arrayOf("data: {\"typing\":true}", ""), // missing event type

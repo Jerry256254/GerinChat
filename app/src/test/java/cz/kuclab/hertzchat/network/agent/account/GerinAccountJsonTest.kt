@@ -131,12 +131,16 @@ class GerinAccountJsonTest {
     @Test
     fun `schedules parse tasks with uuid ids`() {
         val tasks = GerinAccountJson.parseSchedules(
-            """{"tasks":[{"id":"$taskId","title":"Daily","prompt":"Summarize","conversationId":"conv-1","status":"active","schedule":"0 9 * * *","nextRunAt":"2026-12-23T09:00:00Z","lastRunAt":"2026-12-22T09:00:00Z","lastOutcome":"ok","lastError":null,"runCount":7,"pending":false}]}""",
+            """{"tasks":[{"id":"$taskId","title":"Daily","prompt":"Summarize","conversationId":"conv-1","status":"active","schedule":{"type":"daily","time":"09:00","timezone":"Europe/Prague","days":[1,2,3,4,5]},"nextRunAt":"2026-12-23T09:00:00Z","lastRunAt":"2026-12-22T09:00:00Z","lastOutcome":"ok","lastError":null,"runCount":7,"pending":{"phase":"waiting","runId":"run-1","jobId":"job-1","messageId":"message-1"}}]}""",
         )
         val task = tasks.single()
         assertEquals(taskId, task.id)
         assertEquals(7L, task.runCount)
-        assertFalse(task.pending)
+        assertEquals("daily", task.schedule?.type)
+        assertEquals("09:00", task.schedule?.time)
+        assertEquals(listOf(1, 2, 3, 4, 5), task.schedule?.days)
+        assertEquals("waiting", task.pending?.phase)
+        assertEquals("job-1", task.pending?.jobId)
         assertTrue(task.nextRunAtEpochMs!! > 0L)
     }
 
@@ -205,6 +209,15 @@ class GerinAccountJsonTest {
         assertEquals("hermes/SOUL.md", brain.nodes[0].id)
         assertEquals(1, brain.edges.size)
         assertEquals(listOf("missing/node.md"), brain.brokenLinks)
+    }
+
+    @Test
+    fun `brain list accepts live link id arrays`() {
+        val brain = GerinAccountJson.parseBrainList(
+            """{"nodes":[{"id":"hermes/SOUL.md","title":"SOUL","type":"soul","words":290,"links":["dreams/2026-12-22.md"]}],"edges":[{"from":"dreams/INDEX.md","to":"dreams/2026-12-22.md"}],"brokenLinks":["DREAM"]}""",
+        )
+        assertEquals(listOf("dreams/2026-12-22.md"), brain.nodes.single().links)
+        assertEquals(1L, brain.nodes.single().linkCount)
     }
 
     @Test

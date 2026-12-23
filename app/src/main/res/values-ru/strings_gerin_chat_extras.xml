@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_widget_space_section">Space</string>
+    <string name="gerin_widget_space_public">Публичный</string>
+    <string name="gerin_widget_space_private">Личный</string>
+    <string name="gerin_widget_open_space">Открыть space</string>
+    <string name="gerin_widget_empty_card">Нет данных</string>
+    <string name="gerin_widget_empty_tasks">Нет задач</string>
+    <string name="gerin_widget_empty_chart">Нет данных</string>
+    <string name="gerin_widget_empty_pros_cons">Нет за и против</string>
+    <string name="gerin_widget_pros">За</string>
+    <string name="gerin_widget_cons">Против</string>
+    <string name="gerin_preview_title">Предпросмотр</string>
+    <string name="gerin_preview_loading">Загрузка предпросмотра…</string>
+    <string name="gerin_preview_open_original">Открыть оригинал</string>
+    <string name="gerin_preview_previous_page">Предыдущая страница</string>
+    <string name="gerin_preview_next_page">Следующая страница</string>
+    <string name="gerin_preview_page_indicator">%1$d / %2$d</string>
+    <string name="gerin_preview_error_too_large">Файл слишком большой для предпросмотра.</string>
+    <string name="gerin_preview_error_unsupported">Этот тип файла нельзя просмотреть.</string>
+    <string name="gerin_preview_error_failed">Не удалось загрузить предпросмотр.</string>
+    <string name="gerin_preview_error_page_not_found">Страница не найдена.</string>
+    <string name="gerin_preview_error_file_not_found">Файл не найден.</string>
+    <string name="gerin_preview_error_scope_denied">Нет разрешения на предпросмотр.</string>
+    <string name="gerin_preview_error_decode">Страницу нельзя отобразить.</string>
+    <string name="gerin_preview_error_not_paired">Gerin отключён.</string>
+    <string name="gerin_preview_error_contract">Не удалось загрузить предпросмотр.</string>
+    <string name="gerin_preview_error_invalid_request">Не удалось загрузить предпросмотр.</string>
+    <string name="gerin_preview_error_network">Не удалось загрузить предпросмотр. Проверьте соединение.</string>
+    <string name="gerin_preview_error_generic">Не удалось загрузить предпросмотр.</string>
+    <string name="gerin_delete_message_title">Удалить сообщение?</string>
+    <string name="gerin_delete_message_body">Это сообщение будет удалено для всех.</string>
+    <string name="gerin_history_load_more">Загрузить старые сообщения</string>
+    <string name="gerin_history_loading">Загрузка старых сообщений…</string>
+    <string name="gerin_history_error">Не удалось загрузить старые сообщения.</string>
+    <string name="gerin_agent_notice_history_failed">Не удалось загрузить историю.</string>
+    <string name="gerin_agent_notice_history_conflict">Некоторые старые сообщения имели неверный формат и были пропущены.</string>
+    <string name="gerin_agent_notice_message_busy">Сообщение обрабатывается. Попробуйте ещё раз.</string>
+    <string name="gerin_agent_notice_message_not_found">Сообщение не найдено.</string>
+    <string name="gerin_agent_notice_delete_failed">Не удалось удалить сообщение.</string>
+    <string name="gerin_tools_open">Инструменты</string>
+    <string name="gerin_agent_draft_writing">Gerin печатает…</string>
+    <string name="gerin_message_tools_label">Инструменты</string>
+</resources>

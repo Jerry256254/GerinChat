@@ -7,6 +7,7 @@ import cz.kuclab.hertzchat.data.agent.GerinAgentNotice
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
 import cz.kuclab.hertzchat.data.agent.OAuthCallback
 import cz.kuclab.hertzchat.data.agent.parseGerinOAuthCallback
+import cz.kuclab.hertzchat.data.agent.features.GerinPreviewRepository
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentAttachmentKind
 import cz.kuclab.hertzchat.network.agent.AgentJobDraft
@@ -15,6 +16,7 @@ import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.agentAttachmentKind
+import cz.kuclab.hertzchat.network.agent.features.AgentFilePreviewMeta
 import cz.kuclab.hertzchat.network.agent.isValidAgentTool
 import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,6 +47,7 @@ data class GerinAgentDownload(
 class GerinAgentViewModel @Inject constructor(
     private val repository: GerinAgentRepository,
     private val mediaStorage: MediaStorage,
+    private val previewRepository: GerinPreviewRepository,
 ) : ViewModel() {
     val state = repository.state
     val messages = repository.messages
@@ -182,6 +185,16 @@ class GerinAgentViewModel @Inject constructor(
     }
 
     fun retrySync() = repository.syncNow()
+
+    fun backfillHistory() = repository.backfillHistory()
+
+    fun deleteMessage(message: AgentMessage) = repository.deleteMessage(message)
+
+    suspend fun previewMeta(fileId: String): AgentFilePreviewMeta =
+        previewRepository.meta(fileId)
+
+    suspend fun previewPage(fileId: String, page: Int): ByteArray =
+        previewRepository.page(fileId, page)
 
     fun stopWork(jobId: String) = repository.stopWork(jobId)
 
