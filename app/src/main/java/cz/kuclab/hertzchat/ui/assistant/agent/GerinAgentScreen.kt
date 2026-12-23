@@ -16,14 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import cz.kuclab.hertzchat.ui.common.GerinContactAvatar
-import cz.kuclab.hertzchat.ui.common.GerinMascotState
 import cz.kuclab.hertzchat.ui.common.HertzModalBottomSheet
-import cz.kuclab.hertzchat.ui.theme.GerinPalette
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import kotlin.math.sin
 import androidx.activity.compose.BackHandler
@@ -39,7 +35,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -212,7 +207,7 @@ fun GerinAgentScreen(
             activeFeature != null -> featureViewModel.close()
             profileOpen -> {
                 profileOpen = false
-                featureViewModel.close()
+                featureViewModel.closeAll()
             }
             else -> onBack()
         }
@@ -568,7 +563,7 @@ fun GerinAgentScreen(
         HertzModalBottomSheet(
             onDismissRequest = {
                 profileOpen = false
-                featureViewModel.close()
+                featureViewModel.closeAll()
             },
         ) {
             val feature = activeFeature
@@ -576,10 +571,11 @@ fun GerinAgentScreen(
                 GerinProfileContent(
                     state = state,
                     mascotState = mascotState,
+                    viewModel = featureViewModel,
                     onOpenFeature = featureViewModel::open,
                     onLogout = {
                         profileOpen = false
-                        featureViewModel.close()
+                        featureViewModel.closeAll()
                         confirmRevoke = true
                     },
                 )
@@ -1084,209 +1080,6 @@ private fun GerinMessageSpaceCard(
 }
 
 @Composable
-private fun GerinProfileContent(
-    state: GerinAgentState,
-    mascotState: GerinMascotState,
-    onOpenFeature: (GerinFeature) -> Unit,
-    onLogout: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.86f)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = HertzDimensions.GridXXLarge)
-            .padding(bottom = HertzDimensions.SectionSpace),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            GerinContactAvatar(
-                size = HertzDimensions.DetailsAvatarSize,
-                contentDescription = null,
-                state = mascotState,
-            )
-            Text(
-                "Gerin",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
-            )
-            if (!state.accountLabel.isNullOrBlank()) {
-                Text(
-                    state.accountLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = HertzDimensions.GridXXLarge),
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.RowSpacing),
-        ) {
-            GerinProfileTile(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.gerin_agent_soul),
-                startColor = GerinPalette.SoulTileStart,
-                endColor = GerinPalette.SoulTileEnd,
-                onClick = { onOpenFeature(GerinFeature.SOUL) },
-            )
-            GerinProfileTile(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.gerin_agent_memory),
-                startColor = GerinPalette.MemoryTileStart,
-                endColor = GerinPalette.MemoryTileEnd,
-                onClick = { onOpenFeature(GerinFeature.MEMORY) },
-            )
-        }
-        GerinProfileActionCard(
-            title = stringResource(R.string.gerin_agent_spaces),
-            onClick = { onOpenFeature(GerinFeature.SPACES) },
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridXLarge),
-        )
-        GerinProfileActionCard(
-            title = stringResource(R.string.gerin_files_title),
-            onClick = { onOpenFeature(GerinFeature.FILES) },
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-        )
-        GerinProfileActionCard(
-            title = stringResource(R.string.gerin_gallery_title),
-            onClick = { onOpenFeature(GerinFeature.GALLERY) },
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-        )
-        GerinProfileActionCard(
-            title = stringResource(R.string.gerin_devices_title),
-            onClick = { onOpenFeature(GerinFeature.DEVICES) },
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-        )
-        GerinProfileActionCard(
-            title = stringResource(R.string.gerin_agent_password_manager),
-            onClick = { onOpenFeature(GerinFeature.VAULT) },
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-        )
-        val accountFeatures = listOf(
-            GerinFeature.USAGE to R.string.gerin_account_usage_title,
-            GerinFeature.CONNECTORS to R.string.gerin_account_connectors_title,
-            GerinFeature.CALENDAR to R.string.gerin_account_calendar_title,
-            GerinFeature.GMAIL to R.string.gerin_account_gmail_title,
-            GerinFeature.SCHEDULES to R.string.gerin_account_schedules_title,
-            GerinFeature.WATCHES to R.string.gerin_account_watches_title,
-            GerinFeature.BRAIN to R.string.gerin_account_brain_title,
-            GerinFeature.SKILLS to R.string.gerin_account_skills_title,
-            GerinFeature.AGENT_DOCUMENTS to R.string.gerin_account_documents_title,
-            GerinFeature.DREAMS to R.string.gerin_account_dreams_title,
-            GerinFeature.TIMEZONE to R.string.gerin_account_timezone_title,
-        )
-        accountFeatures.forEach { (feature, title) ->
-            GerinProfileActionCard(
-                title = stringResource(title),
-                onClick = { onOpenFeature(feature) },
-                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-            )
-        }
-        GlassPillButton(
-            text = stringResource(R.string.gerin_agent_logout),
-            onClick = onLogout,
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridXLarge),
-            filled = false,
-            destructive = true,
-        )
-    }
-}
-
-@Composable
-private fun GerinProfileTile(
-    modifier: Modifier = Modifier,
-    title: String,
-    startColor: Long,
-    endColor: Long,
-    onClick: () -> Unit,
-) {
-    val tileColor = Color(GerinPalette.OnProfileTile)
-    GlassSurface(
-        modifier = modifier.heightIn(min = HertzDimensions.ProfileTileMinHeight),
-        shape = HertzShapes.Card,
-        fill = Color.Transparent,
-        shadowElevation = HertzDimensions.NoElevation,
-        onClick = onClick,
-    ) {
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(listOf(Color(startColor), Color(endColor))),
-                HertzShapes.Card,
-            ),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = tileColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(R.string.gerin_agent_handle_with_care),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tileColor.copy(alpha = 0.88f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-            }
-            Icon(
-                HertzIcons.ChevronRight,
-                contentDescription = null,
-                tint = tileColor,
-                modifier = Modifier
-                    .padding(start = HertzDimensions.GridMedium)
-                    .size(HertzDimensions.ProfileTileIconSize),
-            )
-        }
-    }
-}
-
-@Composable
-private fun GerinProfileActionCard(
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AppCard(modifier = modifier, onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                HertzIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = HertzDimensions.GridMedium)
-                    .size(HertzDimensions.IconSize),
-            )
-        }
-    }
-}
-
-@Composable
 private fun AgentTypingBubble() {
     val description = stringResource(R.string.gerin_agent_progress_thinking)
     Box(
@@ -1517,7 +1310,7 @@ private fun AgentHistoryRow(
     }
 }
 
-/** Read-only tool chips echoed on a received agent message. */
+/** Tool chips echoed on a received agent message. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AgentReadOnlyToolChips(

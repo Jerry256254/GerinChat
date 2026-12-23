@@ -45,7 +45,7 @@
     <string name="gerin_agent_handle_with_care">À UTILISER AVEC PRUDENCE</string>
     <string name="gerin_agent_soon">Bientôt</string>
     <string name="gerin_agent_spaces">Spaces</string>
-    <string name="gerin_agent_password_manager">Gestionnaire de mots de passe</string>
+    <string name="gerin_agent_password_manager">Vault</string>
     <string name="gerin_agent_logout">Se déconnecter de Gerin</string>
     <string name="gerin_agent_stop_work">Arrêter le travail</string>
     <string name="gerin_agent_notice_stop_confirmed">Travail arrêté.</string>

@@ -56,6 +56,7 @@ class GerinAgentNotifier @Inject constructor(
                 .setContentText(preview)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
                 .setSmallIcon(R.drawable.ic_gerin_notification)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setWhen(message.createdAtEpochMs)

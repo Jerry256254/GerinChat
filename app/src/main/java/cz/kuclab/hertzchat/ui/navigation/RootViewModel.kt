@@ -27,9 +27,10 @@ class RootViewModel @Inject constructor(
     val startupUpdate: StateFlow<cz.kuclab.hertzchat.update.UpdateInfo?> = _startupUpdate
 
     init {
-        // Load the local Gerin timeline at app start so Home can show its real
-        // preview without adding a network sync before the Gerin screen opens.
-        agentRepository.restoreLocal()
+        // Restore the local timeline immediately, then catch up at process start
+        // instead of waiting for the Gerin screen to be opened. restore() is
+        // idempotent and still leaves continuous SSE owned by the visible screen.
+        agentRepository.restore()
         viewModelScope.launch {
             val hasIdentity = withContext(Dispatchers.IO) { identityKeyManager.hasIdentity }
             _startDestination.value = if (hasIdentity) Routes.CHAT_LIST else Routes.ONBOARDING

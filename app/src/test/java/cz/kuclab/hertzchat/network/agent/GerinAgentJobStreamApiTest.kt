@@ -18,6 +18,7 @@ class GerinAgentJobStreamApiTest {
         val path: String,
         val authorization: String?,
         val accept: String?,
+        val readTimeoutMs: Int,
     )
 
     private fun api(status: Int, responseBody: String, onRequest: (CapturedRequest) -> Unit = {}): GerinAgentApi {
@@ -29,6 +30,7 @@ class GerinAgentJobStreamApiTest {
                     path = request.url.encodedPath,
                     authorization = request.header("Authorization"),
                     accept = request.header("Accept"),
+                    readTimeoutMs = chain.readTimeoutMillis(),
                 ),
             )
             Response.Builder()
@@ -56,6 +58,7 @@ class GerinAgentJobStreamApiTest {
         assertEquals("/app/api/agent/channel/v1/jobs/job-1/stream", captured.path)
         assertEquals("Bearer access-token", captured.authorization)
         assertEquals("text/event-stream", captured.accept)
+        assertEquals(90_000, captured.readTimeoutMs)
         assertEquals(2, events.size)
         assertEquals(AgentJobStateEvent("job-1", "bezi"), events[0])
         assertEquals(AgentJobTypingEvent(true), events[1])

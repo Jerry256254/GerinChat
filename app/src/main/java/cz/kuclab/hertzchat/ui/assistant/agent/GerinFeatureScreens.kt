@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,10 +91,9 @@ fun GerinFeatureContent(
         GerinFeature.CALENDAR -> AccountCalendarFeature(viewModel, noticeCode, onBack)
         GerinFeature.GMAIL -> AccountGmailFeature(viewModel, noticeCode, onBack)
         GerinFeature.SCHEDULES -> AccountSchedulesFeature(viewModel, noticeCode, onBack)
-        GerinFeature.WATCHES -> AccountWatchesFeature(viewModel, noticeCode, onBack)
         GerinFeature.BRAIN -> AccountBrainFeature(viewModel, noticeCode, onBack)
         GerinFeature.SKILLS -> AccountSkillsFeature(viewModel, noticeCode, onBack)
-        GerinFeature.AGENT_DOCUMENTS -> AccountAgentDocumentsFeature(viewModel, noticeCode, onBack)
+        GerinFeature.BEHAVIOR -> AccountBehaviorFeature(viewModel, noticeCode, onBack)
         GerinFeature.DREAMS -> AccountDreamsFeature(viewModel, noticeCode, onBack)
         GerinFeature.TIMEZONE -> AccountTimeZoneFeature(viewModel, noticeCode, onBack)
     }
@@ -139,16 +140,21 @@ internal fun FeaturePage(
             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {
             item(key = "header") {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(top = HertzDimensions.Grid),
                     )
                 }
@@ -159,6 +165,8 @@ internal fun FeaturePage(
                         text = stringResource(R.string.gerin_feature_loading),
                         style = MaterialTheme.typography.bodySmall,
                         color = HertzGlass.accentText(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -191,12 +199,26 @@ internal fun FeatureMessage(text: String, error: Boolean, modifier: Modifier = M
 
 @Composable
 internal fun FeatureEmpty(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(vertical = HertzDimensions.GridXLarge),
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = HertzDimensions.SectionSpace),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            HertzIcons.MiniApps,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            modifier = Modifier.size(32.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = HertzDimensions.GridLarge),
+        )
+    }
 }
 
 @Composable
@@ -350,9 +372,6 @@ private fun SoulFeature(
         noticeCode = noticeCode,
         compact = true,
     ) {
-        item(key = "read-only") {
-            FeatureMessage(text = stringResource(R.string.gerin_soul_read_only), error = false)
-        }
         if (!state.ready && !state.busy) {
             item(key = "not-ready") { FeatureEmpty(stringResource(R.string.gerin_soul_not_ready)) }
         }
@@ -434,6 +453,37 @@ private fun SpacesFeature(
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+        item(key = "gallery-subsection") {
+            AppCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { viewModel.open(GerinFeature.GALLERY) },
+            ) {
+                Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.gerin_gallery_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            HertzIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.gerin_gallery_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    )
+                }
             }
         }
         item(key = "notes") {
@@ -1532,7 +1582,7 @@ internal fun featureNoticeText(code: String): String = stringResource(
         "ACCOUNT_DISCONNECTED" -> R.string.gerin_account_disconnected
         "ACCOUNT_SYNC_STARTED" -> R.string.gerin_account_sync_started
         "ACCOUNT_SCHEDULE_UPDATED" -> R.string.gerin_account_schedule_updated
-        "ACCOUNT_WATCH_CREATED" -> R.string.gerin_account_watch_created
+        "BEHAVIOR_PROFILE_INCOMPLETE" -> R.string.gerin_account_behavior_incomplete
         "LINK_COPIED" -> R.string.gerin_feature_link_copied
         "COPY_FAILED" -> R.string.gerin_feature_copy_failed
         "OPEN_FAILED" -> R.string.gerin_feature_open_failed

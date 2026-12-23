@@ -2,14 +2,19 @@ package cz.kuclab.hertzchat.ui.common
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -27,9 +32,11 @@ import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -45,21 +52,52 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
-    // Bounded messages parse once in `remember`, so the first frame already has
-    // final layout. Larger messages stay plain from the first frame instead of
-    // running a large regex on main or swapping raw text for parsed blocks later.
-    if (text.length > MARKDOWN_MAX_CHARS) {
-        Column(modifier = modifier) {
-            Text(text, color = color, style = LocalTextStyle.current)
-        }
-        return
+    // Block splitting is linear even for a 100k-character answer. Only a bounded
+    // prefix receives inline regex formatting; tables everywhere still become
+    // real native grids instead of suddenly turning back into raw Markdown.
+    val blocks = remember(text, color) {
+        renderMarkdownBlocks(text, color.copy(alpha = 0.45f))
     }
-    val blocks = remember(text, color) { parseBlocks(text, color.copy(alpha = 0.45f)) }
     Column(modifier = modifier) {
         blocks.forEach { block ->
             when (block) {
-                is MdBlock.Prose -> MarkdownProseText(block.content, color)
-                is MdBlock.Table -> MarkdownTable(block, color)
+                is RenderedMarkdownBlock.Prose -> MarkdownProseText(block.content, color)
+                is RenderedMarkdownBlock.Table -> MarkdownTable(block, color)
+            }
+        }
+    }
+}
+
+private sealed interface RenderedMarkdownBlock {
+    data class Prose(val content: AnnotatedString) : RenderedMarkdownBlock
+    data class Table(
+        val rows: List<List<String>>,
+        val alignments: List<MarkdownColumnAlignment>,
+        val formatInline: Boolean,
+    ) : RenderedMarkdownBlock
+}
+
+private fun renderMarkdownBlocks(source: String, ruleColor: Color): List<RenderedMarkdownBlock> {
+    var inlineBudget = MARKDOWN_INLINE_BUDGET
+    return parseMarkdownBlocks(source).map { block ->
+        when (block) {
+            is MarkdownBlock.Prose -> {
+                val raw = block.lines.joinToString("\n")
+                val formatInline = raw.length <= inlineBudget
+                if (formatInline) inlineBudget -= raw.length
+                RenderedMarkdownBlock.Prose(
+                    if (formatInline) buildMarkdown(block.lines, ruleColor) else AnnotatedString(raw),
+                )
+            }
+            is MarkdownBlock.Table -> {
+                val chars = block.rows.sumOf { row -> row.sumOf { cell -> cell.length } }
+                val formatInline = chars <= inlineBudget
+                if (formatInline) inlineBudget -= chars
+                RenderedMarkdownBlock.Table(
+                    rows = block.rows,
+                    alignments = block.alignments,
+                    formatInline = formatInline,
+                )
             }
         }
     }
@@ -98,13 +136,11 @@ private fun MarkdownProseText(content: AnnotatedString, color: Color) {
     )
 }
 
-private const val MARKDOWN_MAX_CHARS = 2048
+private const val MARKDOWN_INLINE_BUDGET = 8_192
 private const val MARKDOWN_URL_TAG = "GerinMarkdownUrl"
-
-private sealed interface MdBlock {
-    data class Prose(val content: AnnotatedString) : MdBlock
-    data class Table(val rows: List<List<String>>) : MdBlock
-}
+private val TableCharWidth = 7.dp
+private val TableMinCellWidth = 80.dp
+private val TableMaxCellWidth = 240.dp
 
 private val InlinePattern = Regex(
     """\*\*\*(.+?)\*\*\*""" +   // 1 bold + italic
@@ -135,9 +171,7 @@ private val QuotePattern = Regex("""^\s*>+\s?(.*)$""")
 // character class is a compile error in Java's regex engine, which would have blown up
 // at class-init the first time any message was rendered.
 private val RulePattern = Regex("""^\s*(?:-{3,}|\*{3,}|_{3,})\s*$""")
-
-private val TableRowPattern = Regex("""^\s*\|?(.+\|.+?)\|?\s*$""")
-private val TableSeparatorPattern = Regex("""^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$""")
+private val FenceLinePattern = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
 
 /** Headings shrink toward body size as they get deeper; a chat bubble can't carry six real levels. */
 private fun headingSize(level: Int): TextUnit = when (level) {
@@ -147,50 +181,21 @@ private fun headingSize(level: Int): TextUnit = when (level) {
     else -> 16.sp
 }
 
-private fun parseBlocks(source: String, ruleColor: Color): List<MdBlock> {
-    val lines = source.lines()
-    val blocks = mutableListOf<MdBlock>()
-    val prose = mutableListOf<String>()
-
-    fun flushProse() {
-        if (prose.isEmpty()) return
-        blocks += MdBlock.Prose(buildMarkdown(prose, ruleColor))
-        prose.clear()
-    }
-
-    var i = 0
-    while (i < lines.size) {
-        val line = lines[i]
-        val next = lines.getOrNull(i + 1)
-        // A table is a header row followed by a |---|---| separator row - that pairing
-        // is specific enough that plain text using pipes for something else won't match.
-        if (TableRowPattern.matches(line) && next != null && TableSeparatorPattern.matches(next)) {
-            flushProse()
-            val rows = mutableListOf(splitTableRow(line))
-            var j = i + 2
-            while (j < lines.size && TableRowPattern.matches(lines[j])) {
-                rows += splitTableRow(lines[j])
-                j++
-            }
-            blocks += MdBlock.Table(rows)
-            i = j
-            continue
-        }
-        prose += line
-        i++
-    }
-    flushProse()
-    return blocks
-}
-
-private fun splitTableRow(line: String): List<String> =
-    line.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
-
 @Composable
-private fun MarkdownTable(table: MdBlock.Table, color: Color) {
-    val columnCount = table.rows.maxOf { it.size }
-    val columnWidths = IntArray(columnCount) { col ->
-        table.rows.maxOf { row -> row.getOrNull(col)?.length ?: 0 }.coerceAtLeast(3)
+private fun MarkdownTable(table: RenderedMarkdownBlock.Table, color: Color) {
+    val columnCount = table.rows.firstOrNull()?.size ?: return
+    if (columnCount == 0) return
+    val columnWidths = remember(table.rows) {
+        List(columnCount) { column ->
+            val chars = table.rows.maxOf { row -> row.getOrNull(column)?.length ?: 0 }
+            (TableCharWidth * chars + HertzDimensions.GridXXLarge)
+                .coerceIn(TableMinCellWidth, TableMaxCellWidth)
+        }
+    }
+    val dividerColor = color.copy(alpha = 0.18f)
+    val tableWidth = remember(columnWidths) {
+        columnWidths.fold(HertzDimensions.NoSpace) { width, cell -> width + cell } +
+            HertzDimensions.Hairline * (columnCount - 1)
     }
 
     GlassSurface(
@@ -199,46 +204,85 @@ private fun MarkdownTable(table: MdBlock.Table, color: Color) {
         fill = color.copy(alpha = 0.08f),
         shadowElevation = HertzDimensions.NoElevation,
     ) {
-        Column(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(HertzDimensions.GridMedium)) {
-            table.rows.forEachIndexed { index, row ->
-                Row {
-                    Text(
-                        formatTableRow(row, columnWidths),
-                        color = color,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
-                if (index == 0) {
-                    Text(
-                        columnWidths.joinToString(" │ ") { "─".repeat(it) },
-                        color = color.copy(alpha = 0.5f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                    )
+        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.padding(HertzDimensions.GridMedium)) {
+                table.rows.forEachIndexed { rowIndex, row ->
+                    Row(
+                        modifier = Modifier
+                            .height(IntrinsicSize.Min)
+                            .background(
+                                if (rowIndex == 0) color.copy(alpha = 0.08f) else Color.Transparent,
+                            ),
+                    ) {
+                        for (column in 0 until columnCount) {
+                            if (column > 0) {
+                                Box(
+                                    Modifier
+                                        .width(HertzDimensions.Hairline)
+                                        .fillMaxHeight()
+                                        .background(dividerColor),
+                                )
+                            }
+                            val cell = row.getOrNull(column).orEmpty()
+                            val content = remember(cell, table.formatInline) {
+                                buildAnnotatedString {
+                                    if (table.formatInline) appendInline(cell) else append(cell)
+                                }
+                            }
+                            Text(
+                                text = content,
+                                color = color,
+                                style = LocalTextStyle.current,
+                                textAlign = when (table.alignments.getOrElse(column) {
+                                    MarkdownColumnAlignment.DEFAULT
+                                }) {
+                                    MarkdownColumnAlignment.DEFAULT -> TextAlign.Start
+                                    MarkdownColumnAlignment.LEFT -> TextAlign.Left
+                                    MarkdownColumnAlignment.CENTER -> TextAlign.Center
+                                    MarkdownColumnAlignment.RIGHT -> TextAlign.Right
+                                },
+                                fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier
+                                    .width(columnWidths[column])
+                                    .padding(HertzDimensions.GridMedium),
+                            )
+                        }
+                    }
+                    if (rowIndex < table.rows.lastIndex) {
+                        Box(
+                            Modifier
+                                .width(tableWidth)
+                                .height(HertzDimensions.Hairline)
+                                .background(dividerColor),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private fun formatTableRow(row: List<String>, columnWidths: IntArray): String =
-    columnWidths.indices.joinToString(" │ ") { col -> (row.getOrNull(col) ?: "").padEnd(columnWidths[col]) }
-
 private fun buildMarkdown(sourceLines: List<String>, ruleColor: Color): AnnotatedString = buildAnnotatedString {
-    var inFence = false
+    var fenceMarker: Char? = null
     var firstLine = true
 
     sourceLines.forEach { line ->
-        if (line.trimStart().startsWith("```")) {
-            inFence = !inFence
-            return@forEach // the fence markers themselves are never shown
+        val delimiter = FenceLinePattern.find(line)
+        if (delimiter != null) {
+            val marker = delimiter.groupValues[1][0]
+            if (fenceMarker == null) {
+                fenceMarker = marker
+                return@forEach // the fence markers themselves are never shown
+            }
+            if (fenceMarker == marker && delimiter.groupValues[2].isBlank()) {
+                fenceMarker = null
+                return@forEach
+            }
         }
         if (!firstLine) append('\n')
         firstLine = false
 
-        if (inFence) {
+        if (fenceMarker != null) {
             withStyle(CodeSpan) { append(line) }
             return@forEach
         }

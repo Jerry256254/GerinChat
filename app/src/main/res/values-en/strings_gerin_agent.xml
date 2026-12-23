@@ -45,7 +45,7 @@
     <string name="gerin_agent_handle_with_care">HANDLE WITH CARE</string>
     <string name="gerin_agent_soon">Soon</string>
     <string name="gerin_agent_spaces">Spaces</string>
-    <string name="gerin_agent_password_manager">Password manager</string>
+    <string name="gerin_agent_password_manager">Vault</string>
     <string name="gerin_agent_logout">Log out of Gerin</string>
     <string name="gerin_agent_stop_work">Stop work</string>
     <string name="gerin_agent_notice_stop_confirmed">Work stopped.</string>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,37 +27,33 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import cz.kuclab.hertzchat.R
-import cz.kuclab.hertzchat.network.agent.account.AccountAgentDocuments
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainNode
 import cz.kuclab.hertzchat.network.agent.account.AccountConnectorProvider
 import cz.kuclab.hertzchat.network.agent.account.AccountDreamFile
 import cz.kuclab.hertzchat.network.agent.account.AccountSchedule
 import cz.kuclab.hertzchat.network.agent.account.AccountScheduleTask
 import cz.kuclab.hertzchat.network.agent.account.AccountSkill
-import cz.kuclab.hertzchat.network.agent.account.AccountWatch
 import cz.kuclab.hertzchat.network.agent.account.GerinAccountContract
 import cz.kuclab.hertzchat.network.agent.account.isValidCalendarIcsUrl
 import cz.kuclab.hertzchat.network.agent.account.isValidGmailAddress
 import cz.kuclab.hertzchat.network.agent.account.isValidGmailAppPassword
 import cz.kuclab.hertzchat.network.agent.account.isValidIanaTimeZone
-import cz.kuclab.hertzchat.network.agent.account.isValidPublicWatchUrl
-import cz.kuclab.hertzchat.network.agent.account.isValidWatchInterval
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
-import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import java.text.NumberFormat
 import java.util.Locale
 
 /**
  * Native account-management screens for the live Durry account contract.
- * Read-only sections (usage, brain, skills, dreams) never offer edits;
- * connector/calendar/gmail secret changes are gated by the shared Vault
+ * Usage, brain, skills and dreams are presentation-only; Behavior has its
+ * own editor. Connector/calendar/gmail secret changes are gated by the shared Vault
  * unlock / re-pair flow. All screens reuse the shared glass components.
  */
 
@@ -304,31 +301,6 @@ internal fun AccountUsageFeature(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(HertzDimensions.CardPadding),
                     )
-                }
-            }
-            if (usage.usage.days.isNotEmpty()) {
-                item(key = "days-header") {
-                    Text(
-                        text = stringResource(R.string.gerin_account_usage_days),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                items(usage.usage.days.size, key = { index -> "day-$index" }) { index ->
-                    val day = usage.usage.days[index]
-                    AppCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(
-                                R.string.gerin_account_usage_day,
-                                day.date,
-                                day.messages,
-                                day.inputTokens,
-                                day.outputTokens,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(HertzDimensions.CardPadding),
-                        )
-                    }
                 }
             }
         }
@@ -1071,249 +1043,7 @@ private fun ScheduleTaskCard(
     }
 }
 
-// ---------- watches ----------
-
-@Composable
-internal fun AccountWatchesFeature(
-    viewModel: GerinFeaturesViewModel,
-    noticeCode: String?,
-    onBack: () -> Unit,
-) {
-    val state by viewModel.accountWatches.collectAsState()
-    val watches = state.data.orEmpty()
-    var createOpen by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<AccountWatch?>(null) }
-    FeaturePage(
-        title = stringResource(R.string.gerin_account_watches_title),
-        subtitle = stringResource(R.string.gerin_account_watches_subtitle),
-        onBack = onBack,
-        busy = state.busy,
-        errorCode = state.errorCode,
-        noticeCode = noticeCode,
-    ) {
-        item(key = "create") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GlassPillButton(
-                    text = stringResource(R.string.gerin_account_watch_create),
-                    onClick = { createOpen = true },
-                    enabled = !state.busy && watches.size < GerinAccountContract.MAX_WATCHES,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (watches.size >= GerinAccountContract.MAX_WATCHES) {
-                    Text(
-                        text = stringResource(R.string.gerin_account_watches_limit),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = HertzDimensions.Grid),
-                    )
-                }
-            }
-        }
-        if (watches.isEmpty() && !state.busy) {
-            item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_account_watches_empty)) }
-        }
-        items(watches.size, key = { index -> watches[index].id }) { index ->
-            val watch = watches[index]
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                    ) {
-                        Text(
-                            text = watch.title?.takeIf { it.isNotBlank() }
-                                ?: watch.url
-                                ?: watch.id,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        GlassSwitch(
-                            checked = watch.active,
-                            onCheckedChange = { active ->
-                                viewModel.setWatchActive(watch.id, active)
-                            },
-                            contentDescription = stringResource(R.string.gerin_account_watch_active),
-                            enabled = !state.busy,
-                        )
-                    }
-                    AccountStatusLine(null, watch.url)
-                    AccountStatusLine(
-                        stringResource(R.string.gerin_account_watch_mode_label),
-                        watch.mode,
-                    )
-                    AccountStatusLine(null, watch.expression)
-                    watch.intervalMinutes?.let {
-                        AccountStatusLine(
-                            stringResource(R.string.gerin_account_watch_interval_value_label),
-                            it.toString(),
-                        )
-                    }
-                    AccountErrorLine(watch.lastError)
-                    GlassTextButton(
-                        text = stringResource(R.string.common_delete),
-                        onClick = { deleteTarget = watch },
-                        enabled = !state.busy,
-                        destructive = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-                    )
-                }
-            }
-        }
-    }
-    if (createOpen) {
-        WatchCreateDialog(
-            busy = state.busy,
-            onDismiss = { createOpen = false },
-            onCreate = { url, title, mode, expression, interval ->
-                viewModel.createWatch(url, title, mode, expression, interval) { success ->
-                    if (success) createOpen = false
-                }
-            },
-        )
-    }
-    val pendingDelete = deleteTarget
-    if (pendingDelete != null) {
-        HertzAlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.gerin_account_watch_delete_title)) },
-            text = { Text(stringResource(R.string.gerin_account_watch_delete_body)) },
-            dismissButton = {
-                GlassTextButton(stringResource(R.string.common_cancel), onClick = { deleteTarget = null })
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = stringResource(R.string.common_delete),
-                    onClick = {
-                        viewModel.deleteWatch(pendingDelete.id) { deleteTarget = null }
-                    },
-                    enabled = !state.busy,
-                    destructive = true,
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun WatchCreateDialog(
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onCreate: (url: String, title: String?, mode: String, expression: String?, interval: Int) -> Unit,
-) {
-    var url by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf("zmena") }
-    var expression by remember { mutableStateOf("") }
-    var interval by remember { mutableStateOf("60") }
-    val urlValid = isValidPublicWatchUrl(url.trim())
-    val intervalValue = interval.toIntOrNull()
-    val intervalValid = intervalValue != null && isValidWatchInterval(intervalValue)
-    val modes = listOf("zmena", "obsahuje", "neobsahuje")
-    val modeLabels = listOf(
-        stringResource(R.string.gerin_account_watch_mode_zmena),
-        stringResource(R.string.gerin_account_watch_mode_obsahuje),
-        stringResource(R.string.gerin_account_watch_mode_neobsahuje),
-    )
-    HertzAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.gerin_account_watch_create)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = HertzDimensions.DialogContentMaxHeight)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                HertzTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.gerin_account_watch_url_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    isError = url.isNotBlank() && !urlValid,
-                    supportingText = if (url.isNotBlank() && !urlValid) {
-                        { Text(stringResource(R.string.gerin_account_watch_url_invalid)) }
-                    } else {
-                        null
-                    },
-                )
-                HertzTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.gerin_account_watch_title_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                Text(
-                    text = stringResource(R.string.gerin_account_watch_mode_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.Grid),
-                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                ) {
-                    modes.forEachIndexed { index, value ->
-                        GlassPillButton(
-                            text = modeLabels[index],
-                            onClick = { mode = value },
-                            enabled = !busy,
-                            filled = mode == value,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                HertzTextField(
-                    value = expression,
-                    onValueChange = { expression = it },
-                    label = { Text(stringResource(R.string.gerin_account_watch_expression_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                HertzTextField(
-                    value = interval,
-                    onValueChange = { interval = it },
-                    label = { Text(stringResource(R.string.gerin_account_watch_interval_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    isError = interval.isNotBlank() && !intervalValid,
-                    supportingText = if (interval.isNotBlank() && !intervalValid) {
-                        { Text(stringResource(R.string.gerin_account_watch_interval_invalid)) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-            }
-        },
-        dismissButton = {
-            GlassTextButton(stringResource(R.string.common_cancel), onClick = onDismiss)
-        },
-        confirmButton = {
-            GlassPillButton(
-                text = stringResource(R.string.common_add),
-                onClick = {
-                    onCreate(
-                        url.trim(),
-                        title.trim().ifBlank { null },
-                        mode,
-                        expression.trim().ifBlank { null },
-                        intervalValue ?: 0,
-                    )
-                },
-                enabled = !busy && urlValid && intervalValid,
-            )
-        },
-    )
-}
-
-// ---------- brain (read-only) ----------
+// ---------- brain ----------
 
 @Composable
 internal fun AccountBrainFeature(
@@ -1332,9 +1062,6 @@ internal fun AccountBrainFeature(
         errorCode = state.errorCode ?: nodeState.errorCode,
         noticeCode = noticeCode,
     ) {
-        item(key = "read-only") {
-            FeatureMessage(text = stringResource(R.string.gerin_account_read_only), error = false)
-        }
         val detail = nodeState.data
         if (detail != null) {
             item(key = "node-detail") {
@@ -1405,7 +1132,7 @@ internal fun AccountBrainFeature(
 
 @Composable
 private fun BrainNodeCard(node: AccountBrainNode, onOpen: () -> Unit) {
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
             Text(
                 text = node.title?.takeIf { it.isNotBlank() } ?: node.id,
@@ -1429,16 +1156,11 @@ private fun BrainNodeCard(node: AccountBrainNode, onOpen: () -> Unit) {
                     modifier = Modifier.padding(top = HertzDimensions.Grid),
                 )
             }
-            GlassTextButton(
-                text = stringResource(R.string.gerin_feature_open),
-                onClick = onOpen,
-                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-            )
         }
     }
 }
 
-// ---------- skills (read-only) ----------
+// ---------- skills ----------
 
 @Composable
 internal fun AccountSkillsFeature(
@@ -1457,9 +1179,6 @@ internal fun AccountSkillsFeature(
         errorCode = state.errorCode ?: detailState.errorCode,
         noticeCode = noticeCode,
     ) {
-        item(key = "read-only") {
-            FeatureMessage(text = stringResource(R.string.gerin_account_read_only), error = false)
-        }
         val detail = detailState.data
         if (detail != null) {
             item(key = "skill-detail") {
@@ -1520,7 +1239,7 @@ internal fun AccountSkillsFeature(
 
 @Composable
 private fun SkillCard(skill: AccountSkill, onOpen: () -> Unit) {
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
             Text(
                 text = skill.name?.takeIf { it.isNotBlank() } ?: skill.path,
@@ -1531,29 +1250,26 @@ private fun SkillCard(skill: AccountSkill, onOpen: () -> Unit) {
             )
             AccountStatusLine(null, skill.path)
             AccountStatusLine(null, skill.description)
-            GlassTextButton(
-                text = stringResource(R.string.gerin_feature_open),
-                onClick = onOpen,
-                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-            )
         }
     }
 }
 
-// ---------- agent documents / profile ----------
+// ---------- behavior ----------
 
 @Composable
-internal fun AccountAgentDocumentsFeature(
+internal fun AccountBehaviorFeature(
     viewModel: GerinFeaturesViewModel,
     noticeCode: String?,
     onBack: () -> Unit,
 ) {
-    val state by viewModel.accountAgentDocuments.collectAsState()
+    val state by viewModel.accountBehavior.collectAsState()
     val documents = state.data
-    var editOpen by remember { mutableStateOf(false) }
+    var value by remember(documents?.behavior) { mutableStateOf(documents?.behavior.orEmpty()) }
+    val valid = value.trim().length <= GerinAccountContract.MAX_AGENT_BEHAVIOR_CHARS
+    val changed = value.trim() != documents?.behavior.orEmpty().trim()
     FeaturePage(
-        title = stringResource(R.string.gerin_account_documents_title),
-        subtitle = stringResource(R.string.gerin_account_documents_subtitle),
+        title = stringResource(R.string.gerin_account_agent_behavior_label),
+        subtitle = stringResource(R.string.gerin_account_behavior_subtitle),
         onBack = onBack,
         busy = state.busy,
         errorCode = state.errorCode,
@@ -1563,266 +1279,50 @@ internal fun AccountAgentDocumentsFeature(
             item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_feature_empty)) }
         }
         if (documents != null) {
-            if (!documents.ready) {
-                item(key = "not-ready") {
-                    FeatureEmpty(stringResource(R.string.gerin_account_documents_not_ready))
-                }
-            }
-            item(key = "profile") {
-                AgentProfileCard(documents)
-            }
-            item(key = "edit") {
-                GlassPillButton(
-                    text = stringResource(R.string.gerin_account_agent_edit),
-                    onClick = { editOpen = true },
-                    enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-    val current = documents
-    if (editOpen && current != null) {
-        AgentProfileEditDialog(
-            documents = current,
-            busy = state.busy,
-            onDismiss = { editOpen = false },
-            onSave = { name, instructions, behavior, enabled, interval, prompt, conversationId ->
-                viewModel.updateAgentProfile(
-                    name,
-                    instructions,
-                    behavior,
-                    enabled,
-                    interval,
-                    prompt,
-                    conversationId,
-                ) { success ->
-                    if (success) editOpen = false
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun AgentProfileCard(documents: AccountAgentDocuments) {
-    AppCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-            AccountStatusLine(
-                stringResource(R.string.gerin_account_agent_name_label),
-                documents.name,
-            )
-            AccountStatusLine(
-                stringResource(R.string.gerin_account_timezone_value_label),
-                documents.timeZone,
-            )
-            AccountStatusLine(
-                stringResource(R.string.gerin_agent_soul),
-                if (documents.soulAvailable) {
-                    documents.soulVersion
-                        ?: stringResource(R.string.gerin_account_status_connected)
-                } else {
-                    null
-                },
-            )
-            AccountStatusLine(
-                stringResource(R.string.gerin_agent_memory),
-                if (documents.memoryAvailable) {
-                    documents.memoryVersion
-                        ?: stringResource(R.string.gerin_account_status_connected)
-                } else {
-                    null
-                },
-            )
-            Text(
-                text = stringResource(R.string.gerin_account_agent_heartbeat),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = HertzDimensions.GridLarge),
-            )
-            AccountStatusLine(
-                stringResource(R.string.gerin_account_heartbeat_enabled_label),
-                stringResource(
-                    if (documents.heartbeat.enabled) {
-                        R.string.gerin_account_subscription_active
-                    } else {
-                        R.string.gerin_account_subscription_inactive
-                    },
-                ),
-            )
-            documents.heartbeat.intervalMinutes?.let {
-                AccountStatusLine(
-                    stringResource(R.string.gerin_account_heartbeat_interval_value_label),
-                    it.toString(),
-                )
-            }
-            documents.heartbeat.lastRunEpochMs?.let {
-                AccountStatusLine(
-                    stringResource(R.string.gerin_account_heartbeat_last_run_label),
-                    formatTimestamp(it),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentProfileEditDialog(
-    documents: AccountAgentDocuments,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (
-        name: String,
-        instructions: String,
-        behavior: String,
-        heartbeatEnabled: Boolean,
-        heartbeatInterval: Int?,
-        heartbeatPrompt: String?,
-        heartbeatConversationId: String?,
-    ) -> Unit,
-) {
-    var name by remember { mutableStateOf(documents.name.orEmpty()) }
-    var instructions by remember { mutableStateOf(documents.instructions.orEmpty()) }
-    var behavior by remember { mutableStateOf(documents.behavior.orEmpty()) }
-    var heartbeatEnabled by remember { mutableStateOf(documents.heartbeat.enabled) }
-    var interval by remember { mutableStateOf(documents.heartbeat.intervalMinutes?.toString() ?: "60") }
-    var prompt by remember { mutableStateOf(documents.heartbeat.prompt.orEmpty()) }
-    var conversationId by remember { mutableStateOf(documents.heartbeat.conversationId.orEmpty()) }
-    val nameValid = name.length <= GerinAccountContract.MAX_AGENT_NAME_CHARS
-    val instructionsValid = instructions.length <= GerinAccountContract.MAX_AGENT_INSTRUCTIONS_CHARS
-    val behaviorValid = behavior.length <= GerinAccountContract.MAX_AGENT_BEHAVIOR_CHARS
-    val intervalValue = interval.toIntOrNull()
-    val heartbeatValid = !heartbeatEnabled || (
-        intervalValue != null &&
-            intervalValue in GerinAccountContract.HEARTBEAT_INTERVAL_MIN_MINUTES..
-            GerinAccountContract.HEARTBEAT_INTERVAL_MAX_MINUTES &&
-            conversationId.isNotBlank() &&
-            prompt.length <= GerinAccountContract.MAX_HEARTBEAT_PROMPT_CHARS
-        )
-    HertzAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.gerin_account_agent_edit)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = HertzDimensions.DialogContentMaxHeight)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                HertzTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.gerin_account_agent_name_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    isError = !nameValid,
-                    supportingText = if (!nameValid) {
-                        { Text(stringResource(R.string.gerin_account_agent_name_invalid)) }
-                    } else {
-                        null
-                    },
-                )
-                HertzTextField(
-                    value = instructions,
-                    onValueChange = { instructions = it },
-                    label = { Text(stringResource(R.string.gerin_account_agent_instructions_label)) },
-                    singleLine = false,
-                    minLines = 3,
-                    maxLines = 6,
-                    enabled = !busy,
-                    isError = !instructionsValid,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                HertzTextField(
-                    value = behavior,
-                    onValueChange = { behavior = it },
-                    label = { Text(stringResource(R.string.gerin_account_agent_behavior_label)) },
-                    singleLine = false,
-                    minLines = 3,
-                    maxLines = 6,
-                    enabled = !busy,
-                    isError = !behaviorValid,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                ) {
-                    Text(
-                        text = stringResource(R.string.gerin_account_agent_heartbeat),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    GlassSwitch(
-                        checked = heartbeatEnabled,
-                        onCheckedChange = { heartbeatEnabled = it },
-                        contentDescription = stringResource(R.string.gerin_account_agent_heartbeat),
-                        enabled = !busy,
-                    )
-                }
-                if (heartbeatEnabled) {
-                    HertzTextField(
-                        value = interval,
-                        onValueChange = { interval = it },
-                        label = { Text(stringResource(R.string.gerin_account_heartbeat_interval_label)) },
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                    )
-                    HertzTextField(
-                        value = conversationId,
-                        onValueChange = { conversationId = it },
-                        label = { Text(stringResource(R.string.gerin_account_heartbeat_conversation_label)) },
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                    )
-                    HertzTextField(
-                        value = prompt,
-                        onValueChange = { prompt = it },
-                        label = { Text(stringResource(R.string.gerin_account_heartbeat_prompt_label)) },
-                        singleLine = false,
-                        minLines = 2,
-                        maxLines = 4,
-                        enabled = !busy,
-                        isError = prompt.length > GerinAccountContract.MAX_HEARTBEAT_PROMPT_CHARS,
-                        modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                    )
-                    if (!heartbeatValid) {
+            item(key = "behavior-editor") {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
                         Text(
-                            text = stringResource(R.string.gerin_account_heartbeat_invalid),
+                            text = stringResource(R.string.gerin_account_agent_behavior_label),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        HertzTextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            singleLine = false,
+                            minLines = 6,
+                            maxLines = 12,
+                            enabled = !state.busy,
+                            isError = !valid,
+                            supportingText = if (!valid) {
+                                { Text(stringResource(R.string.gerin_account_behavior_invalid)) }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+                        )
+                        Text(
+                            text = "${value.length}/${GerinAccountContract.MAX_AGENT_BEHAVIOR_CHARS}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = HertzDimensions.Grid),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.Grid),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        )
+                        GlassPillButton(
+                            text = stringResource(R.string.common_save),
+                            onClick = { viewModel.updateBehavior(value) {} },
+                            enabled = !state.busy && valid && changed,
+                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                         )
                     }
                 }
             }
-        },
-        dismissButton = {
-            GlassTextButton(stringResource(R.string.common_cancel), onClick = onDismiss)
-        },
-        confirmButton = {
-            GlassPillButton(
-                text = stringResource(R.string.common_save),
-                onClick = {
-                    onSave(
-                        name,
-                        instructions,
-                        behavior,
-                        heartbeatEnabled,
-                        intervalValue,
-                        prompt.ifBlank { null },
-                        conversationId.ifBlank { null },
-                    )
-                },
-                enabled = !busy && nameValid && instructionsValid && behaviorValid && heartbeatValid,
-            )
-        },
-    )
+        }
+    }
 }
 
-// ---------- dreams (read-only) ----------
+// ---------- dreams ----------
 
 @Composable
 internal fun AccountDreamsFeature(
@@ -1841,9 +1341,6 @@ internal fun AccountDreamsFeature(
         errorCode = state.errorCode ?: fileState.errorCode,
         noticeCode = noticeCode,
     ) {
-        item(key = "read-only") {
-            FeatureMessage(text = stringResource(R.string.gerin_account_read_only), error = false)
-        }
         val file = fileState.data
         if (file != null) {
             item(key = "file-content") {
@@ -1896,7 +1393,7 @@ internal fun AccountDreamsFeature(
 
 @Composable
 private fun DreamFileCard(file: AccountDreamFile, onOpen: () -> Unit) {
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
             Text(
                 text = file.name,
@@ -1910,11 +1407,6 @@ private fun DreamFileCard(file: AccountDreamFile, onOpen: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = HertzDimensions.Grid),
-            )
-            GlassTextButton(
-                text = stringResource(R.string.gerin_feature_open),
-                onClick = onOpen,
-                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
             )
         }
     }
@@ -1930,7 +1422,19 @@ internal fun AccountTimeZoneFeature(
 ) {
     val state by viewModel.accountTimeZone.collectAsState()
     val timeZone = state.data
-    var editOpen by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val zones = remember {
+        java.time.ZoneId.getAvailableZoneIds()
+            .filter(::isValidIanaTimeZone)
+            .distinct()
+            .sorted()
+    }
+    val filteredZones = remember(zones, query) {
+        val needle = query.trim()
+        if (needle.isEmpty()) zones else zones.filter { it.contains(needle, ignoreCase = true) }
+    }
+    val selected = timeZone?.timeZone
     FeaturePage(
         title = stringResource(R.string.gerin_account_timezone_title),
         subtitle = stringResource(R.string.gerin_account_timezone_subtitle),
@@ -1941,77 +1445,120 @@ internal fun AccountTimeZoneFeature(
         compact = true,
     ) {
         item(key = "current") {
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-                    Text(
-                        text = stringResource(R.string.gerin_account_timezone_current_label),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = timeZone?.timeZone
-                            ?: stringResource(R.string.gerin_account_timezone_default),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HertzGlass.accentText(),
-                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+            AppCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    expanded = !expanded
+                    if (!expanded) query = ""
+                },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.gerin_account_timezone_current_label),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = selected ?: stringResource(R.string.gerin_account_timezone_default),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HertzGlass.accentText(),
+                            modifier = Modifier.padding(top = HertzDimensions.Grid),
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) HertzIcons.ScrollUp else HertzIcons.ScrollDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
-        item(key = "edit") {
-            GlassPillButton(
-                text = stringResource(R.string.gerin_feature_edit),
-                onClick = { editOpen = true },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-    if (editOpen) {
-        var value by remember { mutableStateOf(timeZone?.timeZone.orEmpty()) }
-        val trimmed = value.trim()
-        val valid = trimmed.isEmpty() || isValidIanaTimeZone(trimmed)
-        HertzAlertDialog(
-            onDismissRequest = { editOpen = false },
-            title = { Text(stringResource(R.string.gerin_account_timezone_title)) },
-            text = {
-                Column {
-                    HertzTextField(
-                        value = value,
-                        onValueChange = { value = it },
-                        label = { Text(stringResource(R.string.gerin_account_timezone_input_label)) },
-                        placeholder = { Text(stringResource(R.string.gerin_account_timezone_default)) },
-                        singleLine = true,
-                        enabled = !state.busy,
-                        isError = !valid,
-                        supportingText = if (!valid) {
-                            { Text(stringResource(R.string.gerin_account_timezone_invalid)) }
-                        } else {
-                            null
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.gerin_account_timezone_clear_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                    )
-                }
-            },
-            dismissButton = {
-                GlassTextButton(stringResource(R.string.common_cancel), onClick = { editOpen = false })
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = stringResource(R.string.common_save),
+        if (expanded) {
+            item(key = "zone-search") {
+                HertzTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.gerin_account_timezone_search)) },
+                    singleLine = true,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item(key = "zone-default") {
+                TimeZoneRow(
+                    text = stringResource(R.string.gerin_account_timezone_default),
+                    selected = selected == null,
+                    enabled = !state.busy,
                     onClick = {
-                        viewModel.updateTimeZone(trimmed.ifBlank { null }) { success ->
-                            if (success) editOpen = false
+                        viewModel.updateTimeZone(null) { success ->
+                            if (success) {
+                                expanded = false
+                                query = ""
+                            }
                         }
                     },
-                    enabled = !state.busy && valid,
                 )
-            },
-        )
+            }
+            items(filteredZones, key = { zone -> zone }) { zone ->
+                TimeZoneRow(
+                    text = zone,
+                    selected = selected == zone,
+                    enabled = !state.busy,
+                    onClick = {
+                        viewModel.updateTimeZone(zone) { success ->
+                            if (success) {
+                                expanded = false
+                                query = ""
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeZoneRow(
+    text: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    AppCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        enabled = enabled,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = HertzDimensions.TouchTarget)
+                .padding(horizontal = HertzDimensions.CardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) HertzGlass.accentText() else HertzGlass.contentOnGlass(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Icon(
+                    HertzIcons.Check,
+                    contentDescription = null,
+                    tint = HertzGlass.accentText(),
+                )
+            }
+        }
     }
 }

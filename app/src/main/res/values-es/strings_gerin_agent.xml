@@ -45,7 +45,7 @@
     <string name="gerin_agent_handle_with_care">MANIPULAR CON CUIDADO</string>
     <string name="gerin_agent_soon">Pronto</string>
     <string name="gerin_agent_spaces">Spaces</string>
-    <string name="gerin_agent_password_manager">Administrador de contraseñas</string>
+    <string name="gerin_agent_password_manager">Vault</string>
     <string name="gerin_agent_logout">Cerrar sesión de Gerin</string>
     <string name="gerin_agent_stop_work">Detener trabajo</string>
     <string name="gerin_agent_notice_stop_confirmed">Trabajo detenido.</string>

@@ -270,6 +270,7 @@ class GerinAgentRepository @Inject constructor(
                 backfillHistory()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                restored.set(false) // A transient process-start failure must be retryable.
                 handleFailure(error)
             }
         }
@@ -519,14 +520,14 @@ class GerinAgentRepository @Inject constructor(
     }
 
     fun stopForeground() {
-        val wasForeground = foreground
         foreground = false
         streamJob?.cancel()
         streamJob = null
         pollJob?.cancel()
         pollJob = null
         cancelJobStreamLocked(clearEphemeral = true)
-        if (wasForeground) scope.launch { markCurrentMessagesNotified() }
+        // Leaving the screen must not mark unseen answers as notified. The
+        // background worker can still deliver them after this screen pauses.
     }
 
     /** Used by the separate identity-gated background worker. */
@@ -583,11 +584,19 @@ class GerinAgentRepository @Inject constructor(
     }
 
     suspend fun markCurrentMessagesNotified() {
-        val link = currentLink ?: return
-        operationLock.withLock {
-            val sync = dao.findSyncState(link.linkId) ?: return@withLock
-            val latest = dao.messages(link.linkId).filter { !it.fromMe && !it.deleted }.maxOfOrNull { it.seq } ?: return@withLock
-            if (latest > sync.lastNotifiedSeq) dao.upsertSyncState(sync.copy(lastNotifiedSeq = latest))
+        val linkId = currentLink?.linkId ?: return
+        operationLock.withLock { markCurrentMessagesNotifiedLocked(linkId) }
+    }
+
+    /** Caller must hold [operationLock]. */
+    private suspend fun markCurrentMessagesNotifiedLocked(linkId: String) {
+        if (currentLink?.linkId != linkId) return
+        val sync = dao.findSyncState(linkId) ?: return
+        val latest = dao.messages(linkId)
+            .filter { !it.fromMe && !it.deleted && it.isFinal }
+            .maxOfOrNull { it.seq } ?: return
+        if (latest > sync.lastNotifiedSeq) {
+            dao.upsertSyncState(sync.copy(lastNotifiedSeq = latest))
         }
     }
 
@@ -1800,6 +1809,7 @@ class GerinAgentRepository @Inject constructor(
         currentLink = dao.findLink(activeLink.linkId)
         // Message visibility must not wait for the supplementary jobs request.
         loadMessages(activeLink.linkId)
+        if (foreground) markCurrentMessagesNotifiedLocked(activeLink.linkId)
         refreshActiveJobsLocked(activeLink.linkId)
         _state.update {
             it.copy(
@@ -2464,6 +2474,9 @@ class GerinAgentRepository @Inject constructor(
                                 null,
                             )
                             loadMessages(link.linkId)
+                            // Only a genuinely visible thread suppresses alerts.
+                            // Pausing no longer marks unseen background answers.
+                            if (foreground) markCurrentMessagesNotifiedLocked(link.linkId)
                             val reconcileJob = when (event) {
                                 is AgentStoppedEvent, is AgentErrorEvent -> true
                                 is AgentMessageEvent -> event.final && !event.message.fromMe

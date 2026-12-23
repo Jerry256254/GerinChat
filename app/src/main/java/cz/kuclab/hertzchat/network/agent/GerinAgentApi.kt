@@ -38,7 +38,9 @@ class GerinAgentApi internal constructor(
     private val client: OkHttpClient,
 ) {
     private val baseUrl = baseUrl.trimEnd('/')
-    private val streamClient = client.newBuilder().readTimeout(0L, TimeUnit.MILLISECONDS).build()
+    // The server sends heartbeats about every 20 s. A finite timeout lets a
+    // half-open socket reconnect instead of hanging forever with no frames.
+    private val streamClient = client.newBuilder().readTimeout(90L, TimeUnit.SECONDS).build()
 
     init {
         require(this.baseUrl.startsWith("https://")) { "Agent API requires HTTPS" }

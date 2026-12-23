@@ -45,7 +45,7 @@
     <string name="gerin_agent_handle_with_care">ВИКОРИСТОВУВАТИ ОБЕРЕЖНО</string>
     <string name="gerin_agent_soon">Скоро</string>
     <string name="gerin_agent_spaces">Spaces</string>
-    <string name="gerin_agent_password_manager">Менеджер паролів</string>
+    <string name="gerin_agent_password_manager">Vault</string>
     <string name="gerin_agent_logout">Вийти з облікового запису Gerin</string>
     <string name="gerin_agent_stop_work">Зупинити роботу</string>
     <string name="gerin_agent_notice_stop_confirmed">Роботу зупинено.</string>

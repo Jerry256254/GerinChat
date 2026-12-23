@@ -45,7 +45,7 @@
     <string name="gerin_agent_handle_with_care">VORSICHTIG VERWENDEN</string>
     <string name="gerin_agent_soon">Bald</string>
     <string name="gerin_agent_spaces">Spaces</string>
-    <string name="gerin_agent_password_manager">Passwort-Manager</string>
+    <string name="gerin_agent_password_manager">Vault</string>
     <string name="gerin_agent_logout">Gerin-Konto abmelden</string>
     <string name="gerin_agent_stop_work">Arbeit stoppen</string>
     <string name="gerin_agent_notice_stop_confirmed">Arbeit gestoppt.</string>
