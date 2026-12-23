@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.data.agent.features.GerinAccountRepository
+import cz.kuclab.hertzchat.data.agent.features.GerinAccountSectionState
 import cz.kuclab.hertzchat.data.agent.features.GerinDevicesRepository
 import cz.kuclab.hertzchat.data.agent.features.GerinDevicesState
 import cz.kuclab.hertzchat.data.agent.features.GerinFilesRepository
@@ -16,6 +18,21 @@ import cz.kuclab.hertzchat.data.agent.features.GerinSpacesPagination
 import cz.kuclab.hertzchat.data.agent.features.GerinSpacesRepository
 import cz.kuclab.hertzchat.data.agent.features.GerinVaultRepository
 import cz.kuclab.hertzchat.media.MediaStorage
+import cz.kuclab.hertzchat.network.agent.account.AccountAgentDocuments
+import cz.kuclab.hertzchat.network.agent.account.AccountAgentProfileUpdate
+import cz.kuclab.hertzchat.network.agent.account.AccountBrainList
+import cz.kuclab.hertzchat.network.agent.account.AccountBrainNodeDetail
+import cz.kuclab.hertzchat.network.agent.account.AccountConnections
+import cz.kuclab.hertzchat.network.agent.account.AccountConnectorProvider
+import cz.kuclab.hertzchat.network.agent.account.AccountDreamFileContent
+import cz.kuclab.hertzchat.network.agent.account.AccountDreamsList
+import cz.kuclab.hertzchat.network.agent.account.AccountHeartbeatUpdate
+import cz.kuclab.hertzchat.network.agent.account.AccountScheduleTask
+import cz.kuclab.hertzchat.network.agent.account.AccountSkillDetail
+import cz.kuclab.hertzchat.network.agent.account.AccountSkillsList
+import cz.kuclab.hertzchat.network.agent.account.AccountTimeZone
+import cz.kuclab.hertzchat.network.agent.account.AccountUsage
+import cz.kuclab.hertzchat.network.agent.account.AccountWatch
 import cz.kuclab.hertzchat.network.agent.features.AgentFileMeta
 import cz.kuclab.hertzchat.network.agent.features.AgentGallerySpace
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
@@ -32,7 +49,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Native, API-only sections reachable from the Gerin profile. No WebView is involved. */
-enum class GerinFeature { MEMORY, SOUL, SPACES, FILES, GALLERY, DEVICES, VAULT }
+enum class GerinFeature {
+    MEMORY,
+    SOUL,
+    SPACES,
+    FILES,
+    GALLERY,
+    DEVICES,
+    VAULT,
+    USAGE,
+    CONNECTORS,
+    CALENDAR,
+    GMAIL,
+    SCHEDULES,
+    WATCHES,
+    BRAIN,
+    SKILLS,
+    AGENT_DOCUMENTS,
+    DREAMS,
+    TIMEZONE,
+}
+
+/** Sections whose write actions need the in-memory vault token. */
+private fun GerinFeature.usesVaultToken(): Boolean =
+    this == GerinFeature.VAULT || this == GerinFeature.CONNECTORS ||
+        this == GerinFeature.CALENDAR || this == GerinFeature.GMAIL
 
 @HiltViewModel
 class GerinFeaturesViewModel @Inject constructor(
@@ -43,6 +84,7 @@ class GerinFeaturesViewModel @Inject constructor(
     private val filesRepository: GerinFilesRepository,
     private val devicesRepository: GerinDevicesRepository,
     private val vaultRepository: GerinVaultRepository,
+    private val accountRepository: GerinAccountRepository,
     private val mediaStorage: MediaStorage,
 ) : ViewModel() {
     private val _activeFeature = MutableStateFlow<GerinFeature?>(null)
@@ -79,6 +121,20 @@ class GerinFeaturesViewModel @Inject constructor(
     val vaultBusy: StateFlow<Boolean> = vaultRepository.busy
     val vaultError: StateFlow<String?> = vaultRepository.errorCode
 
+    val accountUsage: StateFlow<GerinAccountSectionState<AccountUsage>> = accountRepository.usage
+    val accountConnectors: StateFlow<GerinAccountSectionState<List<AccountConnectorProvider>>> = accountRepository.connectors
+    val accountConnections: StateFlow<GerinAccountSectionState<AccountConnections>> = accountRepository.connections
+    val accountSchedules: StateFlow<GerinAccountSectionState<List<AccountScheduleTask>>> = accountRepository.schedules
+    val accountWatches: StateFlow<GerinAccountSectionState<List<AccountWatch>>> = accountRepository.watches
+    val accountBrain: StateFlow<GerinAccountSectionState<AccountBrainList>> = accountRepository.brain
+    val accountBrainNode: StateFlow<GerinAccountSectionState<AccountBrainNodeDetail>> = accountRepository.brainNode
+    val accountSkills: StateFlow<GerinAccountSectionState<AccountSkillsList>> = accountRepository.skills
+    val accountSkillDetail: StateFlow<GerinAccountSectionState<AccountSkillDetail>> = accountRepository.skillDetail
+    val accountAgentDocuments: StateFlow<GerinAccountSectionState<AccountAgentDocuments>> = accountRepository.agentDocuments
+    val accountDreams: StateFlow<GerinAccountSectionState<AccountDreamsList>> = accountRepository.dreams
+    val accountDreamFile: StateFlow<GerinAccountSectionState<AccountDreamFileContent>> = accountRepository.dreamFile
+    val accountTimeZone: StateFlow<GerinAccountSectionState<AccountTimeZone>> = accountRepository.timeZone
+
     private var resetJob: Job? = null
     private var lifecycleGeneration = 0L
 
@@ -90,7 +146,8 @@ class GerinFeaturesViewModel @Inject constructor(
 
     fun open(feature: GerinFeature) {
         val generation = ++lifecycleGeneration
-        if (_activeFeature.value == GerinFeature.VAULT && feature != GerinFeature.VAULT) {
+        val current = _activeFeature.value
+        if (current != null && current.usesVaultToken() && !feature.usesVaultToken()) {
             vaultRepository.lock()
         }
         _noticeCode.value = null
@@ -107,7 +164,10 @@ class GerinFeaturesViewModel @Inject constructor(
         val current = _activeFeature.value
         _activeFeature.value = null
         _noticeCode.value = null
-        if (current == GerinFeature.VAULT) vaultRepository.lock()
+        if (current != null && current.usesVaultToken()) vaultRepository.lock()
+        if (current == GerinFeature.BRAIN) accountRepository.clearBrainNode()
+        if (current == GerinFeature.SKILLS) accountRepository.clearSkillDetail()
+        if (current == GerinFeature.DREAMS) accountRepository.clearDreamFile()
     }
 
     /** Closes private sections and clears cached account data before another pairing. */
@@ -117,6 +177,7 @@ class GerinFeaturesViewModel @Inject constructor(
         _noticeCode.value = null
         vaultRepository.lock()
         devicesRepository.reset()
+        accountRepository.reset()
         resetJob = viewModelScope.launch {
             memorySoulRepository.reset()
             spacesRepository.reset()
@@ -147,6 +208,16 @@ class GerinFeaturesViewModel @Inject constructor(
             GerinFeature.GALLERY -> galleryRepository.load()
             GerinFeature.DEVICES -> devicesRepository.load()
             GerinFeature.VAULT -> vaultRepository.list()
+            GerinFeature.USAGE -> accountRepository.loadUsage()
+            GerinFeature.CONNECTORS -> accountRepository.loadConnectors()
+            GerinFeature.CALENDAR, GerinFeature.GMAIL -> accountRepository.loadConnections()
+            GerinFeature.SCHEDULES -> accountRepository.loadSchedules()
+            GerinFeature.WATCHES -> accountRepository.loadWatches()
+            GerinFeature.BRAIN -> accountRepository.loadBrain()
+            GerinFeature.SKILLS -> accountRepository.loadSkills()
+            GerinFeature.AGENT_DOCUMENTS -> accountRepository.loadAgentDocuments()
+            GerinFeature.DREAMS -> accountRepository.loadDreams()
+            GerinFeature.TIMEZONE -> accountRepository.loadTimeZone()
         }
     }
 
@@ -310,6 +381,189 @@ class GerinFeaturesViewModel @Inject constructor(
             val revoked = vaultRepository.revoke(id)
             if (revoked) _noticeCode.value = "VAULT_REVOKED"
             onResult(revoked)
+        }
+    }
+
+    // ---------- account sections ----------
+
+    fun connectConnector(provider: String, credentials: Map<String, String>, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val connected = accountRepository.connectConnector(provider, credentials)
+            if (connected) _noticeCode.value = "ACCOUNT_CONNECTED"
+            onResult(connected)
+        }
+    }
+
+    fun disconnectConnector(provider: String, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val disconnected = accountRepository.disconnectConnector(provider)
+            if (disconnected) _noticeCode.value = "ACCOUNT_DISCONNECTED"
+            onResult(disconnected)
+        }
+    }
+
+    fun connectCalendar(icsUrl: String, timeZone: String, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val connected = accountRepository.connectCalendar(icsUrl.trim(), timeZone.trim())
+            if (connected) _noticeCode.value = "ACCOUNT_CONNECTED"
+            onResult(connected)
+        }
+    }
+
+    fun disconnectCalendar(onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val disconnected = accountRepository.disconnectCalendar()
+            if (disconnected) _noticeCode.value = "ACCOUNT_DISCONNECTED"
+            onResult(disconnected)
+        }
+    }
+
+    fun syncCalendar(onResult: (Boolean) -> Unit = {}) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val synced = accountRepository.syncCalendar()
+            _noticeCode.value = if (synced) "ACCOUNT_SYNC_STARTED" else "ACTION_FAILED"
+            onResult(synced)
+        }
+    }
+
+    fun connectGmail(address: String, appPassword: String, label: String?, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val connected = accountRepository.connectGmail(
+                address.trim(),
+                appPassword,
+                label?.trim()?.ifBlank { null },
+            )
+            if (connected) _noticeCode.value = "ACCOUNT_CONNECTED"
+            onResult(connected)
+        }
+    }
+
+    fun disconnectGmail(address: String, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val disconnected = accountRepository.disconnectGmail(address)
+            if (disconnected) _noticeCode.value = "ACCOUNT_DISCONNECTED"
+            onResult(disconnected)
+        }
+    }
+
+    fun scheduleAction(action: String, id: String, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val done = accountRepository.scheduleAction(action, id)
+            if (done) _noticeCode.value = "ACCOUNT_SCHEDULE_UPDATED"
+            onResult(done)
+        }
+    }
+
+    fun createWatch(
+        url: String,
+        title: String?,
+        mode: String,
+        expression: String?,
+        intervalMinutes: Int,
+        onResult: (Boolean) -> Unit,
+    ) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val created = accountRepository.createWatch(
+                url.trim(),
+                title?.trim()?.ifBlank { null },
+                mode,
+                expression?.trim()?.ifBlank { null },
+                intervalMinutes,
+            )
+            if (created) _noticeCode.value = "ACCOUNT_WATCH_CREATED"
+            onResult(created)
+        }
+    }
+
+    fun setWatchActive(id: String, active: Boolean, onResult: (Boolean) -> Unit = {}) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val updated = accountRepository.setWatchActive(id, active)
+            if (updated) _noticeCode.value = "SAVED"
+            onResult(updated)
+        }
+    }
+
+    fun deleteWatch(id: String, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val deleted = accountRepository.deleteWatch(id)
+            if (deleted) _noticeCode.value = "DELETED"
+            onResult(deleted)
+        }
+    }
+
+    fun loadBrainNode(nodeId: String) {
+        _noticeCode.value = null
+        viewModelScope.launch { accountRepository.loadBrainNode(nodeId) }
+    }
+
+    fun closeBrainNode() {
+        accountRepository.clearBrainNode()
+    }
+
+    fun loadSkillDetail(path: String) {
+        _noticeCode.value = null
+        viewModelScope.launch { accountRepository.loadSkillDetail(path) }
+    }
+
+    fun closeSkillDetail() {
+        accountRepository.clearSkillDetail()
+    }
+
+    fun loadDreamFile(name: String) {
+        _noticeCode.value = null
+        viewModelScope.launch { accountRepository.loadDreamFile(name) }
+    }
+
+    fun closeDreamFile() {
+        accountRepository.clearDreamFile()
+    }
+
+    fun updateAgentProfile(
+        name: String,
+        instructions: String,
+        behavior: String,
+        heartbeatEnabled: Boolean,
+        heartbeatIntervalMinutes: Int?,
+        heartbeatPrompt: String?,
+        heartbeatConversationId: String?,
+        onResult: (Boolean) -> Unit,
+    ) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val update = AccountAgentProfileUpdate(
+                name = name.trim(),
+                instructions = instructions.trim(),
+                behavior = behavior.trim(),
+                heartbeat = AccountHeartbeatUpdate(
+                    enabled = heartbeatEnabled,
+                    intervalMinutes = heartbeatIntervalMinutes,
+                    prompt = heartbeatPrompt?.trim()?.ifBlank { null },
+                    conversationId = heartbeatConversationId?.trim()?.ifBlank { null },
+                ),
+            )
+            val saved = accountRepository.updateAgentProfile(update)
+            if (saved) _noticeCode.value = "SAVED"
+            onResult(saved)
+        }
+    }
+
+    fun updateTimeZone(timeZone: String?, onResult: (Boolean) -> Unit) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val saved = accountRepository.updateTimeZone(timeZone?.trim()?.ifBlank { null })
+            if (saved) _noticeCode.value = "SAVED"
+            onResult(saved)
         }
     }
 

@@ -1,6 +1,7 @@
 package cz.kuclab.hertzchat.data.agent.features
 
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.network.agent.AgentSession
 import cz.kuclab.hertzchat.network.agent.features.GerinVaultApi
 import cz.kuclab.hertzchat.network.agent.features.VaultCredentialMetadata
 import javax.inject.Inject
@@ -73,4 +74,19 @@ class GerinVaultRepository @Inject constructor(
 
     /** Locks the vault immediately and clears the in-memory token and metadata. */
     fun lock() = core.lock()
+
+    /**
+     * Narrow internal seam for the account repository's secret mutations
+     * (connectors, calendar, gmail). The vault token never leaves the vault
+     * core except as a block argument used immediately for the request header.
+     */
+    internal fun asAccountVaultAccess(): GerinAccountVaultAccess =
+        object : GerinAccountVaultAccess {
+            override suspend fun <T> withVaultToken(
+                block: suspend (AgentSession, String) -> T,
+            ): T? = core.withVaultToken(block)
+
+            override val errorCode: StateFlow<String?>
+                get() = this@GerinVaultRepository.errorCode
+        }
 }

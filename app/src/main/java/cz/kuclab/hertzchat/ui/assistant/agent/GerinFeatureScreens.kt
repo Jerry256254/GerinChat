@@ -84,11 +84,22 @@ fun GerinFeatureContent(
         GerinFeature.GALLERY -> GalleryFeature(viewModel, noticeCode, onBack)
         GerinFeature.DEVICES -> DevicesFeature(viewModel, noticeCode, onBack)
         GerinFeature.VAULT -> VaultFeature(viewModel, noticeCode, onBack)
+        GerinFeature.USAGE -> AccountUsageFeature(viewModel, noticeCode, onBack)
+        GerinFeature.CONNECTORS -> AccountConnectorsFeature(viewModel, noticeCode, onBack)
+        GerinFeature.CALENDAR -> AccountCalendarFeature(viewModel, noticeCode, onBack)
+        GerinFeature.GMAIL -> AccountGmailFeature(viewModel, noticeCode, onBack)
+        GerinFeature.SCHEDULES -> AccountSchedulesFeature(viewModel, noticeCode, onBack)
+        GerinFeature.WATCHES -> AccountWatchesFeature(viewModel, noticeCode, onBack)
+        GerinFeature.BRAIN -> AccountBrainFeature(viewModel, noticeCode, onBack)
+        GerinFeature.SKILLS -> AccountSkillsFeature(viewModel, noticeCode, onBack)
+        GerinFeature.AGENT_DOCUMENTS -> AccountAgentDocumentsFeature(viewModel, noticeCode, onBack)
+        GerinFeature.DREAMS -> AccountDreamsFeature(viewModel, noticeCode, onBack)
+        GerinFeature.TIMEZONE -> AccountTimeZoneFeature(viewModel, noticeCode, onBack)
     }
 }
 
 @Composable
-private fun FeaturePage(
+internal fun FeaturePage(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
@@ -167,7 +178,7 @@ private fun FeaturePage(
 }
 
 @Composable
-private fun FeatureMessage(text: String, error: Boolean, modifier: Modifier = Modifier) {
+internal fun FeatureMessage(text: String, error: Boolean, modifier: Modifier = Modifier) {
     AppCard(modifier = modifier.fillMaxWidth()) {
         Text(
             text = text,
@@ -179,7 +190,7 @@ private fun FeatureMessage(text: String, error: Boolean, modifier: Modifier = Mo
 }
 
 @Composable
-private fun FeatureEmpty(text: String) {
+internal fun FeatureEmpty(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -1475,7 +1486,7 @@ private fun VaultCredentialCard(
 }
 
 @Composable
-private fun featureErrorText(code: String): String = stringResource(
+internal fun featureErrorText(code: String): String = stringResource(
     when (code) {
         "NOT_PAIRED", "VAULT_NOT_PAIRED" -> R.string.gerin_feature_not_paired
         "E_SCOPE_MISSING", "E_SCOPE_DENIED", "E_FORBIDDEN_SCOPE", "VAULT_REPAIR_REQUIRED" ->
@@ -1489,12 +1500,24 @@ private fun featureErrorText(code: String): String = stringResource(
         "VAULT_INVALID_ORIGIN" -> R.string.gerin_vault_origin_invalid
         "E_FILE_TOO_LARGE" -> R.string.gerin_files_too_large
         "E_INVALID_FILE" -> R.string.gerin_files_pick_failed
+        "E_UNAUTHENTICATED", "E_TOKEN_EXPIRED", "E_LINK_REVOKED" ->
+            R.string.gerin_account_error_session
+        "E_INVALID_REQUEST" -> R.string.gerin_account_error_invalid_request
+        "E_NOT_FOUND" -> R.string.gerin_account_error_not_found
+        "E_NOT_CONNECTED" -> R.string.gerin_account_error_not_connected
+        "E_SUBSCRIPTION" -> R.string.gerin_account_error_subscription
+        "E_GMAIL_REJECTED" -> R.string.gerin_account_error_gmail_rejected
+        "E_CALENDAR_SYNC_FAILED" -> R.string.gerin_account_error_calendar_sync
+        "E_PAST_ONCE" -> R.string.gerin_account_error_past_once
+        "E_UNAVAILABLE" -> R.string.gerin_account_error_unavailable
+        "CONTRACT_OR_NETWORK_ERROR", "VAULT_NETWORK_ERROR", "VAULT_CONTRACT_ERROR",
+        "VAULT_SESSION_ERROR", "VAULT_REQUEST_FAILED" -> R.string.gerin_feature_error
         else -> R.string.gerin_feature_error
     },
 )
 
 @Composable
-private fun featureNoticeText(code: String): String = stringResource(
+internal fun featureNoticeText(code: String): String = stringResource(
     when (code) {
         "SAVED" -> R.string.gerin_feature_saved
         "DELETED" -> R.string.gerin_feature_deleted
@@ -1505,6 +1528,11 @@ private fun featureNoticeText(code: String): String = stringResource(
         "VAULT_REVOKED" -> R.string.gerin_vault_revoked
         "DEVICE_REVOKED" -> R.string.gerin_devices_revoked
         "MEMORY_CONFLICT" -> R.string.gerin_memory_version_conflict
+        "ACCOUNT_CONNECTED" -> R.string.gerin_account_connected
+        "ACCOUNT_DISCONNECTED" -> R.string.gerin_account_disconnected
+        "ACCOUNT_SYNC_STARTED" -> R.string.gerin_account_sync_started
+        "ACCOUNT_SCHEDULE_UPDATED" -> R.string.gerin_account_schedule_updated
+        "ACCOUNT_WATCH_CREATED" -> R.string.gerin_account_watch_created
         "LINK_COPIED" -> R.string.gerin_feature_link_copied
         "COPY_FAILED" -> R.string.gerin_feature_copy_failed
         "OPEN_FAILED" -> R.string.gerin_feature_open_failed
@@ -1512,13 +1540,13 @@ private fun featureNoticeText(code: String): String = stringResource(
     },
 )
 
-private fun formatTimestamp(epochMs: Long): String {
+internal fun formatTimestamp(epochMs: Long): String {
     if (epochMs <= 0L) return "—"
     return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
         .format(Date(epochMs))
 }
 
-private fun formatBytes(value: Long): String {
+internal fun formatBytes(value: Long): String {
     if (value <= 0L) return "0 B"
     val units = arrayOf("B", "KB", "MB", "GB", "TB")
     var amount = value.toDouble()

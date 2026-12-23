@@ -5,6 +5,7 @@ import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentSession
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.features.AgentScopeException
 import cz.kuclab.hertzchat.network.agent.features.GerinVaultApi
 import cz.kuclab.hertzchat.network.agent.features.GerinVaultContract
 import cz.kuclab.hertzchat.network.agent.features.VaultCredentialMetadata
@@ -219,6 +220,52 @@ internal class VaultRepositoryCore(
             if (generation != lockGeneration.get()) return@withLock false
             refreshCredentialsLocked(session, generation)
             true
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    /**
+     * Narrow internal seam for account secret mutations (connectors, calendar,
+     * gmail). Resolves the fresh agent session, enforces the vault scope and
+     * the in-memory link-bound token, then runs [block] with that session and
+     * the vault token. The token exists only as a block argument: it is never
+     * persisted, logged or returned to any other component.
+     *
+     * Returns null when the vault layer refuses the call (session gone, scope
+     * missing, token locked/expired) or when the server rejects the call inside
+     * [block]; [errorCode] then carries the reason and E_VAULT_LOCKED / link
+     * revocations update the vault state. Scope, contract and network failures
+     * from [block] propagate to the caller unchanged.
+     */
+    internal suspend fun <T> withVaultToken(
+        block: suspend (session: AgentSession, vaultToken: String) -> T,
+    ): T? = mutex.withLock {
+        _busy.value = true
+        _errorCode.value = null
+        try {
+            val generation = lockGeneration.get()
+            val session = resolveSession() ?: return@withLock null
+            if (!applyScopeLocked(session)) return@withLock null
+            val token = requireTokenLocked(session) ?: return@withLock null
+            val result = try {
+                block(session, token)
+            } catch (error: Throwable) {
+                when (error) {
+                    is CancellationException -> throw error
+                    is AgentScopeException -> throw error
+                    is AgentContractException -> throw error
+                    is IOException -> throw error
+                    else -> {
+                        // Server rejections (AgentApiException) and unexpected
+                        // failures update the vault state, then surface as null.
+                        handleCallError(error)
+                        return@withLock null
+                    }
+                }
+            }
+            if (generation != lockGeneration.get()) return@withLock null
+            result
         } finally {
             _busy.value = false
         }
