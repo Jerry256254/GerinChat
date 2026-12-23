@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -119,14 +120,31 @@ class GerinAgentApi internal constructor(
         clientMessageId: String,
         text: String,
         attachmentIds: List<String>,
+        tools: List<AgentTool> = emptyList(),
     ): AgentSendReceipt {
-        val body = JsonObject(
-            mapOf(
-                "clientMessageId" to JsonPrimitive(clientMessageId),
-                "text" to JsonPrimitive(text),
-                "attachmentIds" to JsonArray(attachmentIds.map(::JsonPrimitive)),
-            ),
-        ).toString()
+        require(isValidAgentToolSelection(tools)) { "Invalid tool selection" }
+        val fields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
+            "clientMessageId" to JsonPrimitive(clientMessageId),
+            "text" to JsonPrimitive(text),
+            "attachmentIds" to JsonArray(attachmentIds.map(::JsonPrimitive)),
+        )
+        // Omitted when empty so tool-less sends keep the exact legacy request
+        // shape. Retries persist and resend the same array, so the server's
+        // idempotency check (which includes tools) always sees an identical body.
+        if (tools.isNotEmpty()) {
+            fields["tools"] = JsonArray(
+                tools.map { tool ->
+                    JsonObject(
+                        buildMap {
+                            put("type", JsonPrimitive(tool.type))
+                            put("name", JsonPrimitive(tool.name))
+                            if (tool.id != null) put("id", JsonPrimitive(tool.id))
+                        },
+                    )
+                },
+            )
+        }
+        val body = JsonObject(fields).toString()
         val response = executeJson(
             authorized(GerinAgentContract.CHANNEL_BASE_PATH + "/messages", accessToken, jsonPost(body)),
         )
@@ -253,6 +271,35 @@ class GerinAgentApi internal constructor(
             allowEmpty = true,
         )
     }
+
+    /**
+     * Per-job live stream (SSE). The server closes it on a terminal state or after
+     * 45 minutes; the client also caps the read at [GerinAgentContract.MAX_JOB_STREAM_MS].
+     * A 404 means the job does not belong to this link's main conversation.
+     */
+    fun jobStream(accessToken: String, jobId: String): Flow<AgentJobStreamEvent> = flow {
+        val path = GerinAgentContract.CHANNEL_BASE_PATH + "/jobs/${encodedJobId(jobId)}/stream"
+        val builder = Request.Builder()
+            .url(baseUrl + path)
+            .header("Accept", "text/event-stream")
+            .header("Cache-Control", "no-store")
+            .header("Authorization", "Bearer $accessToken")
+        val call = streamClient.newCall(builder.build())
+        currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+        withTimeoutOrNull(GerinAgentContract.MAX_JOB_STREAM_MS) {
+            call.execute().use { response ->
+                if (!response.isSuccessful) throw response.error(MAX_ERROR_BYTES)
+                val body = response.body ?: throw AgentContractException("Empty job stream response")
+                val parser = AgentJobStreamSseParser()
+                body.charStream().buffered().use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        parser.feed(line)?.let { emit(it) }
+                    }
+                }
+            }
+        }
+    }.flowOn(Dispatchers.IO)
 
     /** SSE is a flow so leaving the native screen cancels the call and closes the socket. */
     fun stream(

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_tools_title">Инструменты</string>
+    <string name="gerin_tools_count">%1$d из %2$d</string>
+    <string name="gerin_tools_limit_reached">Не более 8 инструментов</string>
+    <string name="gerin_tools_space">Space</string>
+    <string name="gerin_tools_miniapp">Мини-приложение</string>
+    <string name="gerin_tools_office">Office</string>
+    <string name="gerin_tools_video">Видео</string>
+    <string name="gerin_tools_name_hint">Название</string>
+    <string name="gerin_tools_id_hint">ID (необязательно)</string>
+    <string name="gerin_tools_add">Добавить</string>
+    <string name="gerin_tools_added">Добавлено</string>
+    <string name="gerin_tools_remove">Удалить инструмент</string>
+    <string name="gerin_tools_selected">Выбранные инструменты</string>
+</resources>

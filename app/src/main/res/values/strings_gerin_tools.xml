@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_tools_title">Nástroje</string>
+    <string name="gerin_tools_count">%1$d z %2$d</string>
+    <string name="gerin_tools_limit_reached">Maximálně 8 nástrojů</string>
+    <string name="gerin_tools_space">Space</string>
+    <string name="gerin_tools_miniapp">Miniaplikace</string>
+    <string name="gerin_tools_office">Office</string>
+    <string name="gerin_tools_video">Video</string>
+    <string name="gerin_tools_name_hint">Název</string>
+    <string name="gerin_tools_id_hint">ID (nepovinné)</string>
+    <string name="gerin_tools_add">Přidat</string>
+    <string name="gerin_tools_added">Přidáno</string>
+    <string name="gerin_tools_remove">Odebrat nástroj</string>
+    <string name="gerin_tools_selected">Vybrané nástroje</string>
+</resources>

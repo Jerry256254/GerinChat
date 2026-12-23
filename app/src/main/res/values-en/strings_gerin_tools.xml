@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_tools_title">Tools</string>
+    <string name="gerin_tools_count">%1$d of %2$d</string>
+    <string name="gerin_tools_limit_reached">At most 8 tools</string>
+    <string name="gerin_tools_space">Space</string>
+    <string name="gerin_tools_miniapp">Mini-app</string>
+    <string name="gerin_tools_office">Office</string>
+    <string name="gerin_tools_video">Video</string>
+    <string name="gerin_tools_name_hint">Name</string>
+    <string name="gerin_tools_id_hint">ID (optional)</string>
+    <string name="gerin_tools_add">Add</string>
+    <string name="gerin_tools_added">Added</string>
+    <string name="gerin_tools_remove">Remove tool</string>
+    <string name="gerin_tools_selected">Selected tools</string>
+</resources>

@@ -217,6 +217,7 @@ object GerinAgentJson {
             jobId = jobId,
             state = state,
             idempotent = root.bool("idempotent") ?: false,
+            tools = parseTools(root),
         )
     }
 
@@ -339,6 +340,7 @@ object GerinAgentJson {
             revision = messageSource.long("revision") ?: 0L,
             replyToOrigin = messageSource.string("replyToOrigin", "reply_to_origin"),
             attachments = attachments,
+            tools = parseTools(messageSource),
             isFinal = type == "user.message" || finalValue == true,
         )
         return AgentMessageEvent(
@@ -386,7 +388,30 @@ object GerinAgentJson {
             ?.takeIf { it in GerinAgentContract.PROGRESS_PHASES }
             ?: "thinking"
         val tool = source.string("tool")?.takeIf { it in GerinAgentContract.PROGRESS_TOOLS }
-        return AgentProgress(phase, tool)
+        // The short activity label is optional; over-long or blank labels are
+        // discarded so old payloads without label parse exactly as before.
+        val label = source.string("label")
+            ?.takeIf { it.length <= GerinAgentContract.MAX_PROGRESS_LABEL_CHARS }
+        return AgentProgress(phase, tool, label)
+    }
+
+    /** Structured composer tools; absent on legacy payloads, fail-closed when present. */
+    private fun parseTools(source: JsonObject): List<AgentTool> {
+        val element = source["tools"] ?: return emptyList()
+        val array = element as? JsonArray ?: throw AgentContractException("tools is invalid")
+        if (array.size > GerinAgentContract.MAX_TOOLS) {
+            throw AgentContractException("Too many tools")
+        }
+        val tools = array.map { itemElement ->
+            val item = itemElement as? JsonObject ?: throw AgentContractException("Invalid tool")
+            AgentTool(
+                type = item.string("type") ?: throw AgentContractException("Tool type is missing"),
+                name = item.string("name") ?: throw AgentContractException("Tool name is missing"),
+                id = item.string("id"),
+            )
+        }
+        if (!isValidAgentToolSelection(tools)) throw AgentContractException("Invalid tool selection")
+        return tools
     }
 
     private fun objectBody(body: String): JsonObject {

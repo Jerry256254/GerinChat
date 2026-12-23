@@ -146,6 +146,7 @@ object AgentLocalCodec {
         deliveryState = runCatching { AgentDeliveryState.valueOf(deliveryState) }
             .getOrDefault(AgentDeliveryState.FAILED),
         attachments = decodeAttachments(attachmentsJson),
+        tools = AgentToolCodec.decode(toolsJson),
         isFinal = isFinal,
     )
 
@@ -164,6 +165,7 @@ object AgentLocalCodec {
         archived = archived,
         deliveryState = deliveryState.name,
         attachmentsJson = encodeAttachments(attachments),
+        toolsJson = AgentToolCodec.encode(tools),
         isFinal = isFinal,
     )
 

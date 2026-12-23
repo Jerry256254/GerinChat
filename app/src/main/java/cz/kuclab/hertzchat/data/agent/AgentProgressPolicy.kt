@@ -41,6 +41,9 @@ fun GerinAgentState.withProgress(
     }
     return copy(
         progress = progress,
+        // The server-provided short label wins when present; null means the UI
+        // falls back to localized phase strings. Local progress has no label.
+        activityLabel = progress?.label,
         progressDoneAtEpochMs = doneAt,
         progressOrphanedAtEpochMs = if (progress == null || phaseChanged) {
             null
@@ -54,6 +57,7 @@ fun GerinAgentState.withProgress(
 /** A final message, stop or error ends typing and suppresses a late done event. */
 fun GerinAgentState.markAgentTerminalEventReceived(): GerinAgentState = copy(
     progress = null,
+    activityLabel = null,
     progressDoneAtEpochMs = null,
     progressOrphanedAtEpochMs = null,
     agentTerminalEventReceived = true,

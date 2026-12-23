@@ -24,6 +24,13 @@ import cz.kuclab.hertzchat.network.agent.AgentDeletedEvent
 import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentErrorEvent
 import cz.kuclab.hertzchat.network.agent.AgentInputRequiredEvent
+import cz.kuclab.hertzchat.network.agent.AgentJobActivityEvent
+import cz.kuclab.hertzchat.network.agent.AgentJobDraft
+import cz.kuclab.hertzchat.network.agent.AgentJobDraftsEvent
+import cz.kuclab.hertzchat.network.agent.AgentJobStateEvent
+import cz.kuclab.hertzchat.network.agent.AgentJobStepEvent
+import cz.kuclab.hertzchat.network.agent.AgentJobStreamEvent
+import cz.kuclab.hertzchat.network.agent.AgentJobTypingEvent
 import cz.kuclab.hertzchat.network.agent.AgentLimits
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentMessageEvent
@@ -34,16 +41,19 @@ import cz.kuclab.hertzchat.network.agent.AgentSendReceipt
 import cz.kuclab.hertzchat.network.agent.AgentSession
 import cz.kuclab.hertzchat.network.agent.AgentStopErrorAction
 import cz.kuclab.hertzchat.network.agent.AgentStoppedEvent
+import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.AgentUnknownEvent
 import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
 import cz.kuclab.hertzchat.network.agent.agentCursorBelowRetention
 import cz.kuclab.hertzchat.network.agent.agentEchoNeedsReceipt
+import cz.kuclab.hertzchat.network.agent.agentReceiptToolsMatch
 import cz.kuclab.hertzchat.network.agent.agentStopErrorAction
 import cz.kuclab.hertzchat.network.agent.agentMessageOriginAllowed
 import cz.kuclab.hertzchat.network.agent.agentRetentionFloor
 import cz.kuclab.hertzchat.network.agent.agentSyncRequestAfter
 import cz.kuclab.hertzchat.network.agent.isValidAgentAttachmentId
 import cz.kuclab.hertzchat.network.agent.isValidAgentLinkId
+import cz.kuclab.hertzchat.network.agent.isValidAgentToolSelection
 import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import cz.kuclab.hertzchat.network.agent.GerinAgentApi
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
@@ -88,6 +98,7 @@ private const val MAX_AGENT_TEXT_CHARS = 100_000
 private const val PAIRING_TTL_MS = 5L * 60L * 1000L
 private const val FOREGROUND_POLL_MAX_BACKOFF_MS = 5_000L
 private const val STREAM_MAX_BACKOFF_MS = 15_000L
+private const val JOB_STREAM_TICKER_MS = 5_000L
 private val REVOKED_CODES = setOf(
     "E_LINK_REVOKED",
     "E_REFRESH_REUSED",
@@ -122,6 +133,17 @@ data class GerinAgentState(
     val notifyEnabled: Boolean = false,
     val oldestSeq: Long? = null,
     val latestSeq: Long? = null,
+    /** Live per-job stream state; ephemeral, never persisted. */
+    val jobStreamJobId: String? = null,
+    val jobTyping: Boolean = false,
+    val jobTypingUntilEpochMs: Long = 0L,
+    /** Ephemeral partial ASSISTANT answer text for a draft bubble; never persisted. */
+    val agentDrafts: List<AgentJobDraft> = emptyList(),
+    /** Server-provided short activity label; null means localized UI fallback. */
+    val activityLabel: String? = null,
+    val activityStep: String? = null,
+    /** Fourteen boolean activity codes from the job stream; empty when none received. */
+    val activityTools: Map<String, Boolean> = emptyMap(),
 )
 
 data class GerinAgentNotice(val code: String)
@@ -175,6 +197,9 @@ class GerinAgentRepository @Inject constructor(
     private var streamJob: Job? = null
     private var pollJob: Job? = null
     private var jobReconcileCursor: Int = 0
+    private var jobStreamJob: Job? = null
+    private var jobStreamTickerJob: Job? = null
+    @Volatile private var jobStreamJobId: String? = null
 
     private fun queryNetworkOnline(): Boolean = runCatching {
         val manager = connectivityManager ?: return@runCatching false
@@ -473,6 +498,7 @@ class GerinAgentRepository @Inject constructor(
         // REST polling is independent from SSE. A stalled socket or a malformed
         // live frame must never be the only reason a finished answer never arrives.
         if (pollJob?.isActive != true) pollJob = scope.launch { foregroundPollLoop() }
+        currentLink?.linkId?.let { syncJobStreamLocked(it) }
     }
 
     fun stopForeground() {
@@ -482,6 +508,7 @@ class GerinAgentRepository @Inject constructor(
         streamJob = null
         pollJob?.cancel()
         pollJob = null
+        cancelJobStreamLocked(clearEphemeral = true)
         if (wasForeground) scope.launch { markCurrentMessagesNotified() }
     }
 
@@ -608,6 +635,7 @@ class GerinAgentRepository @Inject constructor(
                             throw AgentContractException("Stop response job identity mismatch")
                         }
                         removeActiveJobLocked(link.linkId, active.jobId)
+                        onMainJobTerminalLocked(active.jobId)
                         _state.update {
                             it.copy(
                                 status = GerinAgentStatus.CONNECTED,
@@ -648,6 +676,7 @@ class GerinAgentRepository @Inject constructor(
                             }
                             AgentStopErrorAction.JOB_NOT_FOUND -> {
                                 removeActiveJobLocked(link.linkId, active.jobId)
+                                onMainJobTerminalLocked(active.jobId)
                                 _state.update {
                                     it.copy(
                                         status = GerinAgentStatus.CONNECTED,
@@ -674,6 +703,7 @@ class GerinAgentRepository @Inject constructor(
     fun sendMessage(
         text: String,
         attachments: List<AgentOutgoingAttachment>,
+        tools: List<AgentTool> = emptyList(),
         onAccepted: () -> Unit = {},
     ) {
         scope.launch {
@@ -681,8 +711,11 @@ class GerinAgentRepository @Inject constructor(
                 val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
                 val link = ensureLink(session)
                 val cleanText = text.trim()
-                if (cleanText.isEmpty() && attachments.isEmpty()) return@launch
+                // Empty text is accepted when structured tools are selected; the
+                // server stores its own placeholder for that case.
+                if (cleanText.isEmpty() && attachments.isEmpty() && tools.isEmpty()) return@launch
                 if (cleanText.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
+                if (!isValidAgentToolSelection(tools)) throw AgentContractException("Invalid tool selection")
                 validateOutgoing(attachments)
                 val clientMessageId = UUID.randomUUID().toString()
                 val now = System.currentTimeMillis()
@@ -705,6 +738,7 @@ class GerinAgentRepository @Inject constructor(
                             localPath = it.path,
                         )
                     },
+                    tools = tools,
                 )
                 operationLock.withLock {
                     dao.upsertMessage(optimistic.toEntity())
@@ -718,6 +752,7 @@ class GerinAgentRepository @Inject constructor(
                             createdAtEpochMs = now,
                             attempts = 0,
                             lastErrorCode = null,
+                            toolsJson = AgentToolCodec.encode(tools),
                         ),
                     )
                     _state.update {
@@ -1095,6 +1130,9 @@ class GerinAgentRepository @Inject constructor(
             return
         }
         var attachments = decodeOutgoing(row.attachmentsJson)
+        // Tools are persisted on the outbox row so every retry and process restart
+        // resends the identical selection; the server idempotency check includes them.
+        val tools = AgentToolCodec.decode(row.toolsJson)
         dao.upsertOutbox(row.copy(state = "SENDING", attempts = row.attempts + 1, lastErrorCode = null))
         try {
             attachments = attachments.map { draft ->
@@ -1119,6 +1157,7 @@ class GerinAgentRepository @Inject constructor(
                     clientMessageId,
                     row.text,
                     attachments.mapNotNull { attachment -> attachment.attachmentId },
+                    tools,
                 )
             }
             applySendReceipt(currentRow, attachments, receipt)
@@ -1136,6 +1175,13 @@ class GerinAgentRepository @Inject constructor(
     ) {
         if (receipt.clientMessageId != row.clientMessageId) {
             throw AgentContractException("Receipt clientMessageId does not belong to this outbox row")
+        }
+        // A nonempty tool echo must match the outgoing selection exactly; a
+        // conflicting echo fails closed. Legacy receipts without the field stay
+        // valid and keep the locally persisted selection.
+        val outgoingTools = AgentToolCodec.decode(row.toolsJson)
+        if (!agentReceiptToolsMatch(outgoingTools, receipt.tools)) {
+            throw AgentContractException("Receipt tools do not match the outgoing selection")
         }
         val localAttachments = outgoing.map {
             AgentAttachment(
@@ -1185,10 +1231,12 @@ class GerinAgentRepository @Inject constructor(
                 },
                 deliveryState = AgentDeliveryState.SENT,
                 attachments = mergeReceiptAttachments(receipt.attachments, localForMerge),
+                tools = receipt.tools.ifEmpty { current.tools.ifEmpty { outgoingTools } },
             )
             dao.upsertMessage(updated.toEntity())
         } else if (optimistic != null) {
-            val updated = optimistic.toModel().copy(
+            val optimisticModel = optimistic.toModel()
+            val updated = optimisticModel.copy(
                 messageId = receipt.messageId,
                 sourceLinkId = row.linkId,
                 seq = receipt.seq,
@@ -1196,6 +1244,7 @@ class GerinAgentRepository @Inject constructor(
                 revision = AGENT_RECEIPT_REVISION,
                 deliveryState = AgentDeliveryState.SENT,
                 attachments = canonicalAttachments,
+                tools = receipt.tools.ifEmpty { optimisticModel.tools },
             )
             dao.upsertMessage(updated.toEntity())
         } else {
@@ -1212,6 +1261,7 @@ class GerinAgentRepository @Inject constructor(
                     revision = AGENT_RECEIPT_REVISION,
                     deliveryState = AgentDeliveryState.SENT,
                     attachments = canonicalAttachments,
+                    tools = receipt.tools.ifEmpty { outgoingTools },
                 ).toEntity(),
             )
         }
@@ -1244,6 +1294,11 @@ class GerinAgentRepository @Inject constructor(
                 _state.update { it.withProgress(null, System.currentTimeMillis()) }
             }
         }
+        // An idempotent replay can arrive for an already-terminal job; its live
+        // stream must not keep running.
+        if (receipt.state in GerinAgentContract.TERMINAL_JOB_STATES) {
+            onMainJobTerminalLocked(receipt.jobId)
+        }
         // A complete receipt is terminal for the outbox. Malformed receipts never reach this line.
         dao.deleteOutbox(row.clientMessageId)
         loadMessages(row.linkId)
@@ -1256,6 +1311,12 @@ class GerinAgentRepository @Inject constructor(
         if (currentSession?.linkId == linkId) {
             _state.update { it.copy(activeJobs = ordered) }
         }
+        // The per-job live stream always follows the current job of this link.
+        syncJobStreamLocked(linkId)
+        _state.update { it.onActiveJobsChanged(
+            hasCurrentJob = ordered.currentStopJob() != null,
+            nowEpochMs = System.currentTimeMillis(),
+        ) }
     }
 
     private fun upsertActiveJobLocked(job: ActiveAgentJob) {
@@ -1291,6 +1352,110 @@ class GerinAgentRepository @Inject constructor(
             }
         }
         return wasCurrent
+    }
+
+    /** Starts/stops the per-job live stream so it always follows the current job. */
+    @Synchronized
+    private fun syncJobStreamLocked(linkId: String) {
+        val session = currentSession
+        if (!foreground || session == null || session.linkId != linkId) {
+            cancelJobStreamLocked(clearEphemeral = true) // link loss
+            return
+        }
+        val targetJobId = oauthStore.loadActiveJobs(linkId).currentStopJob()?.jobId
+        if (targetJobId == null) {
+            // Job disappearance alone must not clear typing or kill a live stream;
+            // the server closes it on the terminal state and local leases expire.
+            if (jobStreamJobId != null && jobStreamJob?.isActive != true) {
+                jobStreamJobId = null
+                _state.update { it.copy(jobStreamJobId = null) }
+            }
+            return
+        }
+        if (targetJobId == jobStreamJobId && jobStreamJob?.isActive == true) return
+        // A new current job replaces the previous stream and its ephemeral state.
+        cancelJobStreamLocked(clearEphemeral = true)
+        jobStreamJobId = targetJobId
+        _state.update { it.copy(jobStreamJobId = targetJobId) }
+        jobStreamJob = scope.launch { jobStreamLoop(linkId, targetJobId) }
+        jobStreamTickerJob = scope.launch {
+            while (true) {
+                delay(JOB_STREAM_TICKER_MS)
+                _state.update { it.enforceJobTypingLease(System.currentTimeMillis()) }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun cancelJobStreamLocked(clearEphemeral: Boolean) {
+        jobStreamJob?.cancel()
+        jobStreamJob = null
+        jobStreamTickerJob?.cancel()
+        jobStreamTickerJob = null
+        jobStreamJobId = null
+        _state.update {
+            if (clearEphemeral) it.clearJobStreamState() else it.copy(jobStreamJobId = null)
+        }
+    }
+
+    /**
+     * Final message/stop/error on the main channel terminates the matching live
+     * stream and clears its ephemeral state. Other jobs' streams are untouched.
+     */
+    private fun onMainJobTerminalLocked(eventJobId: String?) {
+        val streamedId = jobStreamJobId ?: return
+        if (eventJobId != null && eventJobId != streamedId) return
+        cancelJobStreamLocked(clearEphemeral = true)
+    }
+
+    private suspend fun jobStreamLoop(linkId: String, jobId: String) {
+        var backoff = 2_000L
+        while (foreground && currentSession?.linkId == linkId && jobStreamJobId == jobId) {
+            // Identity is re-validated before every (re)connect: the job must still
+            // be the current job of this link's main conversation.
+            if (oauthStore.loadActiveJobs(linkId).currentStopJob()?.jobId != jobId) break
+            try {
+                val session = validSession()
+                api.jobStream(session.accessToken, jobId).collect { event ->
+                    onJobStreamEvent(linkId, jobId, event)
+                }
+                break // Server closed the stream (terminal state or the 45 min cap).
+            } catch (error: CancellationException) {
+                break
+            } catch (error: AgentApiException) {
+                if (error.httpStatus == 404) break // Job is not in this conversation.
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(STREAM_MAX_BACKOFF_MS)
+            } catch (error: AgentContractException) {
+                // A malformed ephemeral frame never touches main-channel state.
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(STREAM_MAX_BACKOFF_MS)
+            } catch (error: Throwable) {
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(STREAM_MAX_BACKOFF_MS)
+            }
+        }
+    }
+
+    private fun onJobStreamEvent(linkId: String, jobId: String, event: AgentJobStreamEvent) {
+        // Stale streams and stale job ids are ignored.
+        if (jobStreamJobId != jobId || currentSession?.linkId != linkId) return
+        when (event) {
+            is AgentJobStateEvent -> {
+                if (!shouldApplyJobStreamEvent(jobId, event.jobId)) return
+                if (event.terminal) {
+                    // The server closes the stream on hotovo/chyba; the final
+                    // message and seq still arrive on the main channel.
+                    cancelJobStreamLocked(clearEphemeral = true)
+                }
+            }
+            is AgentJobTypingEvent -> _state.update {
+                it.withJobTyping(event.typing, System.currentTimeMillis())
+            }
+            is AgentJobStepEvent -> _state.update { it.copy(activityStep = event.text) }
+            is AgentJobActivityEvent -> _state.update { it.copy(activityTools = event.tools) }
+            is AgentJobDraftsEvent -> _state.update { it.copy(agentDrafts = event.drafts) }
+        }
     }
 
     /** Reconciles the shared queue, falling back to per-job GETs on older servers. */
@@ -1588,6 +1753,7 @@ class GerinAgentRepository @Inject constructor(
                 if (event.conversationId != currentLink?.conversationId) {
                     throw AgentContractException("Stopped event belongs to a different conversation")
                 }
+                onMainJobTerminalLocked(event.jobId)
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = jobs.firstOrNull { it.jobId == event.jobId }
                 when {
@@ -1654,6 +1820,7 @@ class GerinAgentRepository @Inject constructor(
                 if (event.conversationId != null && event.conversationId != currentLink?.conversationId) {
                     throw AgentContractException("Error belongs to a different conversation")
                 }
+                onMainJobTerminalLocked(event.jobId)
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = event.jobId?.let { id -> jobs.firstOrNull { it.jobId == id } }
                 when {
@@ -1779,6 +1946,7 @@ class GerinAgentRepository @Inject constructor(
         }
         // Duplicate, stale and tombstoned deliveries must not clear a newer job's typing.
         if (!message.fromMe && event.final) {
+            onMainJobTerminalLocked(event.jobId)
             val jobs = oauthStore.loadActiveJobs(linkId)
             if (event.jobId == null) {
                 // Real channel payloads omit jobId here. Clear once; the following
@@ -1820,6 +1988,12 @@ class GerinAgentRepository @Inject constructor(
         }
         val localAttachments = existing?.let { decodeAttachments(it.attachmentsJson) }
             ?: localEcho?.let { decodeAttachments(it.attachmentsJson) }
+        // Legacy echoes without tools keep the locally persisted selection; a
+        // nonempty canonical echo wins.
+        val localTools = existing?.let { AgentToolCodec.decode(it.toolsJson) }
+            ?: localEcho?.let { AgentToolCodec.decode(it.toolsJson) }
+            ?: emptyList()
+        val mergedTools = message.tools.ifEmpty { localTools }
         val canonicalMessage = if (localAttachments != null &&
             localAttachments.size == message.attachments.size
         ) {
@@ -1827,9 +2001,9 @@ class GerinAgentRepository @Inject constructor(
             // metadata still wins and the message remains deliverable.
             val merged = runCatching { mergeReceiptAttachments(message.attachments, localAttachments) }
                 .getOrDefault(message.attachments)
-            message.copy(attachments = merged)
+            message.copy(attachments = merged, tools = mergedTools)
         } else {
-            message
+            message.copy(tools = mergedTools)
         }
         dao.upsertMessage(
             canonicalMessage.copy(

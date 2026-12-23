@@ -36,8 +36,24 @@ object GerinAgentContract {
     val JOB_STATES = setOf("ceka", "bezi", "hotovo", "chyba")
     val ACTIVE_JOB_STATES = setOf("ceka", "bezi")
     val TERMINAL_JOB_STATES = setOf("hotovo", "chyba")
+    /** Live activity codes reported by agent progress and the per-job stream. */
+    val ACTIVITY_TOOL_CODES = setOf(
+        "files", "spaces", "miniapps", "web", "office", "video", "calendar",
+        "mail", "todo", "watch", "connectors", "memory", "browser", "terminal",
+    )
+
     // Tools are labels, never free-form model text. Unknown labels are discarded.
-    val PROGRESS_TOOLS = setOf("browser", "files", "gallery", "spaces", "search", "code")
+    val PROGRESS_TOOLS = setOf("browser", "files", "gallery", "spaces", "search", "code") + ACTIVITY_TOOL_CODES
+
+    // Structured composer tools accepted by POST /messages. Validated fail-closed.
+    const val MAX_TOOLS = 8
+    const val MAX_TOOL_NAME_CHARS = 80
+    const val MAX_TOOL_ID_CHARS = 100
+    const val MAX_PROGRESS_LABEL_CHARS = 60
+    const val MAX_JOB_STREAM_MS = 45L * 60L * 1000L
+    val TOOL_TYPES = setOf("space", "office", "video", "miniapp")
+    val OFFICE_TOOL_NAMES = setOf("Word", "Excel", "PowerPoint")
+    const val VIDEO_TOOL_NAME = "Video"
 }
 
 data class AgentPairingIntent(
@@ -75,6 +91,8 @@ data class AgentLimits(
 data class AgentProgress(
     val phase: String,
     val tool: String? = null,
+    /** Short server-provided activity label (max 60 chars); null means localized fallback. */
+    val label: String? = null,
 )
 
 data class AgentBootstrap(
@@ -125,6 +143,8 @@ data class AgentMessage(
     val archived: Boolean = false,
     /** UI-only: backed by a retryable row in the current local outbox. */
     val retryAvailable: Boolean = false,
+    /** Structured composer tools echoed by the channel; empty on legacy payloads. */
+    val tools: List<AgentTool> = emptyList(),
 )
 
 data class AgentMessageEvent(
@@ -218,6 +238,50 @@ fun advancedAgentNotificationCursor(
 fun isValidAgentAttachmentId(value: String): Boolean =
     value.matches(Regex("[A-Za-z0-9._-]{1,128}")) && value != "." && value != ".."
 
+/** One structured composer tool selected for a message. */
+data class AgentTool(
+    val type: String,
+    val name: String,
+    val id: String? = null,
+)
+
+private val AGENT_TOOL_ID_REGEX = Regex("[A-Za-z0-9._:-]{1,100}")
+
+fun isValidAgentToolId(value: String): Boolean = AGENT_TOOL_ID_REGEX.matches(value)
+
+/**
+ * Fail-closed tool validation. space/miniapp names are non-blank, control-free
+ * and 1-80 chars; office names are exactly Word/Excel/PowerPoint; video is
+ * exactly Video. An optional id matching [A-Za-z0-9._:-] (max 100 chars) is
+ * allowed ONLY for space/miniapp; office/video must have id == null.
+ */
+fun isValidAgentTool(tool: AgentTool): Boolean {
+    if (tool.type !in GerinAgentContract.TOOL_TYPES) return false
+    val idAllowed = tool.type == "space" || tool.type == "miniapp"
+    if (tool.id != null && (!idAllowed || !isValidAgentToolId(tool.id))) return false
+    return when (tool.type) {
+        "space", "miniapp" -> isValidAgentToolName(tool.name)
+        "office" -> tool.name in GerinAgentContract.OFFICE_TOOL_NAMES
+        "video" -> tool.name == GerinAgentContract.VIDEO_TOOL_NAME
+        else -> false
+    }
+}
+
+private fun isValidAgentToolName(name: String): Boolean =
+    name.length in 1..GerinAgentContract.MAX_TOOL_NAME_CHARS &&
+        name.isNotBlank() &&
+        name.none { it.isISOControl() }
+
+fun isValidAgentToolSelection(tools: List<AgentTool>): Boolean =
+    tools.size <= GerinAgentContract.MAX_TOOLS && tools.all(::isValidAgentTool)
+
+/**
+ * A nonempty tool echo on a send receipt must match the outgoing selection
+ * exactly; legacy receipts without the field (empty echo) remain valid.
+ */
+fun agentReceiptToolsMatch(outgoing: List<AgentTool>, echoed: List<AgentTool>): Boolean =
+    echoed.isEmpty() || echoed == outgoing
+
 fun isValidAgentJobId(value: String): Boolean = isValidAgentAttachmentId(value)
 
 fun isValidAgentLinkId(value: String): Boolean = isValidAgentAttachmentId(value)
@@ -290,6 +354,8 @@ data class AgentSendReceipt(
     val jobId: String,
     val state: String,
     val idempotent: Boolean = false,
+    /** Structured tools echoed by the receipt; empty on legacy payloads. */
+    val tools: List<AgentTool> = emptyList(),
 )
 
 /** Live channel-v1 job snapshot returned by GET /jobs/<jobId> and POST /jobs/<jobId>/stop. */

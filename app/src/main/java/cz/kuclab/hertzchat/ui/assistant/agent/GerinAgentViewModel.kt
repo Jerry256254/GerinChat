@@ -9,9 +9,13 @@ import cz.kuclab.hertzchat.data.agent.OAuthCallback
 import cz.kuclab.hertzchat.data.agent.parseGerinOAuthCallback
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentAttachmentKind
+import cz.kuclab.hertzchat.network.agent.AgentJobDraft
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
+import cz.kuclab.hertzchat.network.agent.AgentTool
+import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.agentAttachmentKind
+import cz.kuclab.hertzchat.network.agent.isValidAgentTool
 import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -21,9 +25,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -48,6 +55,33 @@ class GerinAgentViewModel @Inject constructor(
     val draft: StateFlow<String> = _draft.asStateFlow()
     private val _pending = MutableStateFlow<List<AgentOutgoingAttachment>>(emptyList())
     val pending: StateFlow<List<AgentOutgoingAttachment>> = _pending.asStateFlow()
+
+    /** Structured tools selected for the next send; validated and capped at 8. */
+    private val _pendingTools = MutableStateFlow<List<AgentTool>>(emptyList())
+    val pendingTools: StateFlow<List<AgentTool>> = _pendingTools.asStateFlow()
+
+    // Live job-stream state, exposed as immutable flows for the Screen.
+    val jobTyping: StateFlow<Boolean> = repository.state
+        .map { it.jobTyping }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Ephemeral partial ASSISTANT answer text for a draft bubble; never persisted. */
+    val agentDrafts: StateFlow<List<AgentJobDraft>> = repository.state
+        .map { it.agentDrafts }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Server-provided short activity label; null means localized UI fallback. */
+    val activityLabel: StateFlow<String?> = repository.state
+        .map { it.activityLabel }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activityStep: StateFlow<String?> = repository.state
+        .map { it.activityStep }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activityTools: StateFlow<Map<String, Boolean>> = repository.state
+        .map { it.activityTools }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     private val _noticeCodes = MutableSharedFlow<String>(extraBufferCapacity = 32)
     val noticeCodes: SharedFlow<String> = _noticeCodes.asSharedFlow()
     private val _downloads = MutableSharedFlow<GerinAgentDownload>(extraBufferCapacity = 4)
@@ -112,15 +146,38 @@ class GerinAgentViewModel @Inject constructor(
         repository.removeStagedAttachment(attachment)
     }
 
+    /** Toggles one structured tool; invalid tools and selections over 8 are ignored. */
+    fun togglePendingTool(tool: AgentTool) {
+        _pendingTools.update { current ->
+            when {
+                current.contains(tool) -> current.filterNot { it == tool }
+                current.size >= GerinAgentContract.MAX_TOOLS -> current
+                !isValidAgentTool(tool) -> current
+                else -> current + tool
+            }
+        }
+    }
+
+    fun removePendingTool(tool: AgentTool) {
+        _pendingTools.update { current -> current.filterNot { it == tool } }
+    }
+
+    fun clearPendingTools() {
+        _pendingTools.value = emptyList()
+    }
+
     fun send() {
         val text = _draft.value
         val version = draftVersion.get()
         val attachments = _pending.value
-        if (text.isBlank() && attachments.isEmpty()) return
+        val tools = _pendingTools.value
+        // Empty text is accepted when tools (or attachments) are selected.
+        if (text.isBlank() && attachments.isEmpty() && tools.isEmpty()) return
         val sentPaths = attachments.mapTo(hashSetOf()) { it.path }
-        repository.sendMessage(text, attachments) {
+        repository.sendMessage(text, attachments, tools) {
             if (draftVersion.get() == version) _draft.value = ""
             _pending.update { current -> current.filterNot { it.path in sentPaths } }
+            _pendingTools.value = emptyList()
         }
     }
 

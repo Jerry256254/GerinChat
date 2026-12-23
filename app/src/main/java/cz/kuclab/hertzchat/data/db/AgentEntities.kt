@@ -81,6 +81,9 @@ data class AgentMessageEntity(
     @ColumnInfo(defaultValue = "1")
     val isFinal: Boolean = true,
     val sourceLinkId: String? = null,
+    /** JSON array of AgentTool values selected for this message; '[]' when none. */
+    @ColumnInfo(defaultValue = "[]")
+    val toolsJson: String = "[]",
 )
 
 @Entity(
@@ -97,6 +100,9 @@ data class AgentOutboxEntity(
     val createdAtEpochMs: Long,
     val attempts: Int,
     val lastErrorCode: String?,
+    /** JSON array of AgentTool values; retries must resend the identical selection. */
+    @ColumnInfo(defaultValue = "[]")
+    val toolsJson: String = "[]",
 )
 
 @Dao

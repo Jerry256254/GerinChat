@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gerin_tools_title">Herramientas</string>
+    <string name="gerin_tools_count">%1$d de %2$d</string>
+    <string name="gerin_tools_limit_reached">Máximo 8 herramientas</string>
+    <string name="gerin_tools_space">Space</string>
+    <string name="gerin_tools_miniapp">Miniapp</string>
+    <string name="gerin_tools_office">Office</string>
+    <string name="gerin_tools_video">Video</string>
+    <string name="gerin_tools_name_hint">Nombre</string>
+    <string name="gerin_tools_id_hint">ID (opcional)</string>
+    <string name="gerin_tools_add">Añadir</string>
+    <string name="gerin_tools_added">Añadido</string>
+    <string name="gerin_tools_remove">Quitar herramienta</string>
+    <string name="gerin_tools_selected">Herramientas seleccionadas</string>
+</resources>

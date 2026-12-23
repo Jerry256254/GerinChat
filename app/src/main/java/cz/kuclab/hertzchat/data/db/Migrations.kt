@@ -241,3 +241,15 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_outbox_linkId_state ON agent_outbox(linkId, state)")
     }
 }
+
+/**
+ * Structured composer tools live in their own column on both agent tables, never
+ * inside attachment JSON. Existing rows backfill to '[]' (no tools), so old
+ * payloads keep working and retries resend the identical tool selection.
+ */
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE agent_messages ADD COLUMN toolsJson TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE agent_outbox ADD COLUMN toolsJson TEXT NOT NULL DEFAULT '[]'")
+    }
+}
