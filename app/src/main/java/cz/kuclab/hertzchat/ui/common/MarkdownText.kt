@@ -1,33 +1,49 @@
 package cz.kuclab.hertzchat.ui.common
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.BaselineShift
+import coil.compose.AsyncImage
+import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import androidx.compose.ui.text.font.FontStyle
@@ -56,13 +72,16 @@ fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
     // prefix receives inline regex formatting; tables everywhere still become
     // real native grids instead of suddenly turning back into raw Markdown.
     val blocks = remember(text, color) {
-        renderMarkdownBlocks(text, color.copy(alpha = 0.45f))
+        renderMarkdownBlocks(normalizeMarkdownBreaks(text), color.copy(alpha = 0.45f))
     }
     Column(modifier = modifier) {
         blocks.forEach { block ->
             when (block) {
                 is RenderedMarkdownBlock.Prose -> MarkdownProseText(block.content, color)
                 is RenderedMarkdownBlock.Table -> MarkdownTable(block, color)
+                is RenderedMarkdownBlock.Code -> MarkdownCodeBlock(block, color)
+                is RenderedMarkdownBlock.Image -> MarkdownImageBlock(block, color)
+                is RenderedMarkdownBlock.Details -> MarkdownDetailsBlock(block, color)
             }
         }
     }
@@ -75,6 +94,29 @@ private sealed interface RenderedMarkdownBlock {
         val alignments: List<MarkdownColumnAlignment>,
         val formatInline: Boolean,
     ) : RenderedMarkdownBlock
+    data class Code(val language: String?, val code: String) : RenderedMarkdownBlock
+    data class Image(val alt: String, val url: String) : RenderedMarkdownBlock
+    data class Details(val summary: String, val body: String, val open: Boolean) : RenderedMarkdownBlock
+}
+
+private val BreakTag = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+
+private val DangerousHtmlBlock = Regex(
+    """<(script|iframe|object|embed|style)\b[\s\S]*?</\1\s*>""",
+    RegexOption.IGNORE_CASE,
+)
+private val DangerousHtmlTag = Regex(
+    """</?(?:script|iframe|object|embed|style|link|meta)\b[^>]*>""",
+    RegexOption.IGNORE_CASE,
+)
+private val EventHandlerAttr = Regex("""\son[a-z]+\s*=""", RegexOption.IGNORE_CASE)
+
+internal fun normalizeMarkdownBreaks(source: String): String {
+    var text = BreakTag.replace(source, "\n")
+    text = DangerousHtmlBlock.replace(text, "")
+    text = DangerousHtmlTag.replace(text, "")
+    text = EventHandlerAttr.replace(text, " ")
+    return text
 }
 
 private fun renderMarkdownBlocks(source: String, ruleColor: Color): List<RenderedMarkdownBlock> {
@@ -99,6 +141,111 @@ private fun renderMarkdownBlocks(source: String, ruleColor: Color): List<Rendere
                     formatInline = formatInline,
                 )
             }
+            is MarkdownBlock.Code -> RenderedMarkdownBlock.Code(block.language, block.code)
+            is MarkdownBlock.Image -> RenderedMarkdownBlock.Image(block.alt, block.url)
+            is MarkdownBlock.Details -> RenderedMarkdownBlock.Details(block.summary, block.body, block.open)
+        }
+    }
+}
+
+@Composable
+private fun MarkdownImageBlock(block: RenderedMarkdownBlock.Image, color: Color) {
+    val target = httpsUrlOrNull(block.url)
+    if (target == null) {
+        Text(
+            text = block.alt.ifBlank { block.url },
+            color = color,
+            style = LocalTextStyle.current,
+            modifier = Modifier.padding(vertical = HertzDimensions.Grid),
+        )
+        return
+    }
+    AsyncImage(
+        model = target,
+        contentDescription = block.alt.ifBlank { null },
+        contentScale = ContentScale.FillWidth,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 280.dp)
+            .padding(vertical = HertzDimensions.Grid)
+            .clip(HertzShapes.Small),
+    )
+}
+
+@Composable
+private fun MarkdownDetailsBlock(block: RenderedMarkdownBlock.Details, color: Color) {
+    var expanded by remember(block.summary, block.body, block.open) { mutableStateOf(block.open) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = HertzDimensions.Grid),
+    ) {
+        Text(
+            text = if (expanded) "▾  ${block.summary}" else "▸  ${block.summary}",
+            color = color,
+            style = LocalTextStyle.current,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(vertical = HertzDimensions.Grid),
+        )
+        if (expanded && block.body.isNotBlank()) {
+            MarkdownText(text = block.body, color = color)
+        }
+    }
+}
+
+@Composable
+private fun MarkdownCodeBlock(block: RenderedMarkdownBlock.Code, color: Color) {
+    val context = LocalContext.current
+    val copyLabel = stringResource(R.string.common_copy)
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = HertzDimensions.Grid),
+        shape = HertzShapes.Small,
+        fill = color.copy(alpha = 0.08f),
+        shadowElevation = HertzDimensions.NoElevation,
+    ) {
+        Column(modifier = Modifier.padding(HertzDimensions.GridMedium)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = block.language?.uppercase() ?: "CODE",
+                    color = color.copy(alpha = 0.7f),
+                    style = LocalTextStyle.current,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = copyLabel,
+                    color = color,
+                    style = LocalTextStyle.current,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clickable {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.code))
+                        }
+                        .padding(
+                            horizontal = HertzDimensions.GridMedium,
+                            vertical = HertzDimensions.Grid,
+                        ),
+                )
+            }
+            Text(
+                text = block.code,
+                color = color,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = HertzDimensions.Grid),
+            )
         }
     }
 }
@@ -151,8 +298,9 @@ private val InlinePattern = Regex(
         """|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])""" + // 6 italic
         """|(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])""" +   // 7 italic
         """|`(.+?)`""" +        // 8 inline code
-        """|!?\[(.*?)]\((\S*?)\)""", // 9 link label, 10 url
-    RegexOption.DOT_MATCHES_ALL,
+        """|!?\[(.*?)]\((\S*?)\)""" + // 9 link label, 10 url
+        """|<(u|mark|kbd|sub|sup)>(.+?)</\11>""", // 11 tag, 12 inner
+    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
 )
 
 private val CodeSpan = SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
@@ -361,6 +509,17 @@ internal fun AnnotatedString.Builder.appendInline(line: String) {
                 url = g[10],
                 isImage = match.value.startsWith("!"),
             )
+            g[11].isNotEmpty() -> {
+                val style = when (g[11].lowercase()) {
+                    "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
+                    "mark" -> SpanStyle(background = androidx.compose.ui.graphics.Color(0x66C8282B))
+                    "kbd" -> SpanStyle(fontFamily = FontFamily.Monospace)
+                    "sub" -> SpanStyle(baselineShift = BaselineShift.Subscript)
+                    "sup" -> SpanStyle(baselineShift = BaselineShift.Superscript)
+                    else -> SpanStyle()
+                }
+                withStyle(style) { appendInline(g[12]) }
+            }
         }
         index = match.range.last + 1
     }
@@ -368,7 +527,7 @@ internal fun AnnotatedString.Builder.appendInline(line: String) {
 }
 
 private fun AnnotatedString.Builder.emitMdLink(label: String, url: String, isImage: Boolean) {
-    // Remote Markdown images stay alt-text-only; no unexpected network fetch or IP leak.
+    // Inline images stay labeled; a standalone image line is rendered as a block.
     if (isImage) {
         withStyle(LinkSpan) { append(label) }
         return

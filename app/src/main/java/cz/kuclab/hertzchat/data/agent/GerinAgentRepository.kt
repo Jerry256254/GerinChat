@@ -107,8 +107,8 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
 
 private const val MAX_AGENT_TEXT_CHARS = 100_000
 private const val PAIRING_TTL_MS = 5L * 60L * 1000L
-internal const val AGENT_FOREGROUND_POLL_INTERVAL_MS = 500L
-private const val FOREGROUND_POLL_MAX_BACKOFF_MS = 5_000L
+internal const val AGENT_FOREGROUND_POLL_INTERVAL_MS = 4_000L
+private const val FOREGROUND_POLL_MAX_BACKOFF_MS = 12_000L
 private const val STREAM_MAX_BACKOFF_MS = 15_000L
 private const val JOB_STREAM_TICKER_MS = 5_000L
 private val REVOKED_CODES = setOf(
@@ -289,6 +289,7 @@ class GerinAgentRepository @Inject constructor(
                     return@launch
                 }
                 GerinAgentSyncWorker.schedule(context)
+                GerinNtfyFallbackControl.kick(context)
                 _state.update { it.copy(busy = true) }
                 syncNowInternal()
                 retryOutboxInternal()
@@ -565,8 +566,20 @@ class GerinAgentRepository @Inject constructor(
         pollJob?.cancel()
         pollJob = null
         cancelJobStreamLocked(clearEphemeral = true)
-        // Leaving the screen must not mark unseen answers as notified. The
-        // background worker can still deliver them after this screen pauses.
+        onAppBackgrounded()
+    }
+
+    /**
+     * App or Gerin screen left the foreground. Push remains primary; a one-shot
+     * sync plus a short reply watch close the gap before the 15-minute safety net.
+     */
+    fun onAppBackgrounded() {
+        if (foreground) return
+        GerinNtfyFallbackControl.kick(context)
+        GerinAgentSyncWorker.scheduleNow(context)
+        if (currentSession != null || currentLink != null || _state.value.activeJobs.isNotEmpty()) {
+            GerinAgentReplyWatchWorker.schedule(context)
+        }
     }
 
     /** Used by the separate identity-gated background worker. */
@@ -726,11 +739,8 @@ class GerinAgentRepository @Inject constructor(
         }
         val link = ensureLink(session)
         val hasOutbox = dao.retryableOutbox(link.linkId).isNotEmpty()
-        if (!link.notifyEnabled) {
-            // Wake-off means no periodic content download. Pending user sends
-            // still need their idempotent retry, but incoming history waits for foreground.
-            if (hasOutbox) retryOutboxInternal()
-            return AgentBackgroundSyncResult(linkId = link.linkId)
+        if (!link.notifyEnabled && hasOutbox) {
+            retryOutboxInternal()
         }
         val before = dao.findSyncState(link.linkId)
         val unifiedPush = oauthStore.loadUnifiedPushRegistration(link.linkId)
@@ -769,7 +779,7 @@ class GerinAgentRepository @Inject constructor(
             val deleted = dao.deletedConversationMessages(link.conversationId).map { it.toModel() }
             AgentBackgroundSyncResult(
                 linkId = link.linkId,
-                messages = messages,
+                messages = if (link.notifyEnabled) messages else emptyList(),
                 deletedMessages = deleted,
                 errorEvent = pushPayload?.takeIf {
                     it.type == "agent.error" && !_state.value.errorCode.isNullOrBlank()
@@ -1094,49 +1104,60 @@ class GerinAgentRepository @Inject constructor(
         onRejected: () -> Unit = {},
         onAccepted: () -> Unit = {},
     ) {
+        val cleanText = text.trim()
+        // Empty text is accepted when structured tools are selected; the
+        // server stores its own placeholder for that case.
+        if (cleanText.isEmpty() && attachments.isEmpty() && tools.isEmpty()) {
+            onRejected()
+            return
+        }
+        val clientMessageId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val optimisticLinkId = currentLink?.linkId ?: currentSession?.linkId
+        val optimistic = optimisticLinkId?.let { linkId ->
+            optimisticOutgoingMessage(
+                linkId = linkId,
+                clientMessageId = clientMessageId,
+                text = cleanText,
+                createdAtEpochMs = now,
+                attachments = attachments,
+                tools = tools,
+            )
+        }
+        // Publish on the send tap, before Room, link lookup or the network.
+        if (optimistic != null) {
+            publishOptimisticOutgoing(optimistic, now)
+            onAccepted()
+        }
         scope.launch {
-            var accepted = false
+            var accepted = optimistic != null
             try {
                 val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
                 val link = ensureLink(session)
-                val cleanText = text.trim()
-                // Empty text is accepted when structured tools are selected; the
-                // server stores its own placeholder for that case.
-                if (cleanText.isEmpty() && attachments.isEmpty() && tools.isEmpty()) {
-                    onRejected()
-                    return@launch
-                }
                 if (cleanText.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
                 if (!isValidOutgoingAgentToolSelection(tools)) throw AgentContractException("Invalid tool selection")
                 validateOutgoing(attachments)
-                val clientMessageId = UUID.randomUUID().toString()
-                val now = System.currentTimeMillis()
-                val optimistic = AgentMessage(
+                val persisted = optimisticOutgoingMessage(
                     linkId = link.linkId,
-                    messageId = clientMessageId,
                     clientMessageId = clientMessageId,
-                    sourceLinkId = link.linkId,
-                    seq = 0L,
-                    fromMe = true,
                     text = cleanText,
                     createdAtEpochMs = now,
-                    deliveryState = AgentDeliveryState.SENDING,
-                    attachments = attachments.map {
-                        AgentAttachment(
-                            attachmentId = it.attachmentId ?: it.clientUploadId,
-                            fileName = it.fileName,
-                            mimeType = it.mimeType,
-                            sizeBytes = it.sizeBytes,
-                            localPath = it.path,
-                        )
-                    },
+                    attachments = attachments,
                     tools = tools,
                 )
-                // Publish the durable outbox row without waiting for sync or another
-                // sender's network request. operationLock still serializes the actual
-                // upload/send/receipt path below, but must not delay visible acceptance.
+                if (!accepted) {
+                    publishOptimisticOutgoing(persisted, now)
+                    accepted = true
+                    onAccepted()
+                } else if (optimistic != null && optimistic.linkId != link.linkId) {
+                    _messages.update { current ->
+                        current.map { message ->
+                            if (message.messageId == clientMessageId) persisted else message
+                        }
+                    }
+                }
                 outboxWriteLock.withLock {
-                    dao.upsertMessage(optimistic.toEntity())
+                    dao.upsertMessage(persisted.toEntity())
                     dao.upsertOutbox(
                         AgentOutboxEntity(
                             clientMessageId = clientMessageId,
@@ -1150,13 +1171,9 @@ class GerinAgentRepository @Inject constructor(
                             toolsJson = AgentToolCodec.encode(tools),
                         ),
                     )
-                    _state.update {
-                        it.withProgress(AgentProgress("thinking"), now).copy(errorCode = null)
-                    }
                     loadMessages(link.linkId)
                 }
-                accepted = true
-                onAccepted()
+                GerinAgentReplyWatchWorker.schedule(context)
                 operationLock.withLock {
                     sendOutboxRowLocked(clientMessageId)
                 }
@@ -1164,10 +1181,63 @@ class GerinAgentRepository @Inject constructor(
                 syncNowInternal()
                 ensureStreamStarted()
             } catch (error: Throwable) {
-                if (!accepted) onRejected()
+                if (!accepted) {
+                    onRejected()
+                } else {
+                    _messages.update { current ->
+                        current.map { message ->
+                            if (message.messageId == clientMessageId &&
+                                message.deliveryState == AgentDeliveryState.SENDING
+                            ) {
+                                message.copy(deliveryState = AgentDeliveryState.FAILED)
+                            } else {
+                                message
+                            }
+                        }
+                    }
+                }
                 if (error is CancellationException) throw error
                 handleFailure(error, notify = true)
             }
+        }
+    }
+
+    private fun optimisticOutgoingMessage(
+        linkId: String,
+        clientMessageId: String,
+        text: String,
+        createdAtEpochMs: Long,
+        attachments: List<AgentOutgoingAttachment>,
+        tools: List<AgentTool>,
+    ): AgentMessage = AgentMessage(
+        linkId = linkId,
+        messageId = clientMessageId,
+        clientMessageId = clientMessageId,
+        sourceLinkId = linkId,
+        seq = 0L,
+        fromMe = true,
+        text = text,
+        createdAtEpochMs = createdAtEpochMs,
+        deliveryState = AgentDeliveryState.SENDING,
+        attachments = attachments.map {
+            AgentAttachment(
+                attachmentId = it.attachmentId ?: it.clientUploadId,
+                fileName = it.fileName,
+                mimeType = it.mimeType,
+                sizeBytes = it.sizeBytes,
+                localPath = it.path,
+            )
+        },
+        tools = tools,
+    )
+
+    private fun publishOptimisticOutgoing(message: AgentMessage, now: Long) {
+        _messages.update { current ->
+            if (current.any { it.messageId == message.messageId }) current
+            else current + message
+        }
+        _state.update {
+            it.withProgress(AgentProgress("thinking"), now).copy(errorCode = null)
         }
     }
 
@@ -1823,7 +1893,7 @@ class GerinAgentRepository @Inject constructor(
             return
         }
         if (terminalJobs.isTerminated(linkId, targetJobId)) {
-            cancelJobStreamLocked(clearEphemeral = true)
+            cancelJobStreamLocked(clearEphemeral = true, keepDrafts = true)
             return
         }
         if (targetJobId == jobStreamJobId && jobStreamJob?.isActive == true) return
@@ -1841,14 +1911,18 @@ class GerinAgentRepository @Inject constructor(
     }
 
     @Synchronized
-    private fun cancelJobStreamLocked(clearEphemeral: Boolean) {
+    private fun cancelJobStreamLocked(clearEphemeral: Boolean, keepDrafts: Boolean = false) {
         jobStreamJob?.cancel()
         jobStreamJob = null
         jobStreamTickerJob?.cancel()
         jobStreamTickerJob = null
         jobStreamJobId = null
-        _state.update {
-            if (clearEphemeral) it.clearJobStreamState() else it.copy(jobStreamJobId = null)
+        _state.update { state ->
+            when {
+                !clearEphemeral -> state.copy(jobStreamJobId = null)
+                keepDrafts -> state.clearJobStreamState().copy(agentDrafts = state.agentDrafts)
+                else -> state.clearJobStreamState()
+            }
         }
     }
 
@@ -1871,7 +1945,8 @@ class GerinAgentRepository @Inject constructor(
         }
         val streamedId = jobStreamJobId
         if (eventJobId == null || eventJobId == streamedId) {
-            cancelJobStreamLocked(clearEphemeral = true)
+            // Keep the latest draft visible until the final channel message lands.
+            cancelJobStreamLocked(clearEphemeral = true, keepDrafts = true)
         }
         // Filter the terminated id from both persistent and rendered queues.
         // A different, newer job stream is deliberately left alone.
@@ -1907,7 +1982,7 @@ class GerinAgentRepository @Inject constructor(
         }
         // A normal server close/404 must not leave a stale live-job indicator.
         // A newer job may already have replaced this stream; never clear that one.
-        if (jobStreamJobId == jobId) cancelJobStreamLocked(clearEphemeral = true)
+        if (jobStreamJobId == jobId) cancelJobStreamLocked(clearEphemeral = true, keepDrafts = true)
     }
 
     private fun onJobStreamEvent(linkId: String, jobId: String, event: AgentJobStreamEvent) {
@@ -2443,6 +2518,7 @@ class GerinAgentRepository @Inject constructor(
         }
         // Duplicate, stale and tombstoned deliveries must not clear a newer job's typing.
         if (!message.fromMe && event.final) {
+            _state.update { it.copy(agentDrafts = emptyList(), jobTyping = false) }
             onMainJobTerminalLocked(linkId, event.jobId)
             val jobs = oauthStore.loadActiveJobs(linkId)
             if (event.jobId == null) {
@@ -2612,7 +2688,13 @@ class GerinAgentRepository @Inject constructor(
                 )
             }
         }
-        _messages.value = mapped
+        val persistedIds = mapped.mapNotNull { it.clientMessageId ?: it.messageId }.toHashSet()
+        val pendingLocal = _messages.value.filter { local ->
+            local.deliveryState == AgentDeliveryState.SENDING &&
+                local.fromMe &&
+                (local.clientMessageId ?: local.messageId) !in persistedIds
+        }
+        _messages.value = mapped + pendingLocal
     }
 
     private suspend fun validSession(): AgentSession = sessionLock.withLock {

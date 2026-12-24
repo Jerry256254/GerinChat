@@ -387,7 +387,7 @@ WebView integration.
 
 ## Current release
 
-- Version: **0.46.12** (versionCode **65**)
+- Version: **0.46.27** (versionCode **80**)
 - applicationId: `cz.kuclab.gerinchat`
 - Kotlin namespace: `cz.kuclab.hertzchat` (unchanged)
 

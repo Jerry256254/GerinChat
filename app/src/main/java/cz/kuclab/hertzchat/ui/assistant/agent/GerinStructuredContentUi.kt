@@ -1,5 +1,6 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,6 +31,8 @@ import cz.kuclab.hertzchat.network.agent.features.AgentContentBlock
 import cz.kuclab.hertzchat.network.agent.features.AgentSpaceAttachment
 import cz.kuclab.hertzchat.network.agent.features.AgentStructuredContent
 import cz.kuclab.hertzchat.network.agent.features.AgentWidget
+import cz.kuclab.hertzchat.network.agent.features.gerinContentFromMarkdown
+import cz.kuclab.hertzchat.network.agent.features.sanitizeGerinDisplayText
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
@@ -131,20 +139,35 @@ fun GerinStructuredContentView(
     modifier: Modifier = Modifier,
     textColor: Color = HertzGlass.contentOnGlass(),
 ) {
-    if (content == null) {
-        if (rawText.isNotEmpty()) {
-            MarkdownText(text = rawText, color = textColor, modifier = modifier)
+    val resolved = content ?: gerinContentFromMarkdown(rawText)
+    val displayText = sanitizeGerinDisplayText(rawText)
+    if (resolved == null) {
+        if (displayText.isNotEmpty()) {
+            MarkdownText(text = displayText, color = textColor, modifier = modifier)
         }
         return
     }
     Column(modifier = modifier) {
-        content.blocks.forEach { block ->
+        resolved.blocks.forEach { block ->
             when (block) {
-                is AgentContentBlock.Markdown -> MarkdownText(
-                    text = block.text,
-                    color = textColor,
-                    modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
-                )
+                is AgentContentBlock.Markdown -> {
+                    val nested = gerinContentFromMarkdown(block.text)
+                    if (nested != null) {
+                        GerinStructuredContentView(
+                            content = nested,
+                            rawText = block.text,
+                            labels = labels,
+                            textColor = textColor,
+                            modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+                        )
+                    } else {
+                        MarkdownText(
+                            text = sanitizeGerinDisplayText(block.text),
+                            color = textColor,
+                            modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+                        )
+                    }
+                }
                 is AgentContentBlock.Widget -> GerinWidgetBlock(
                     widget = block.widget,
                     labels = labels,
@@ -172,21 +195,19 @@ fun GerinWidgetBlock(
 
 @Composable
 private fun WidgetShell(
-    title: String?,
+    title: String,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     AppCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding)) {
-            if (title != null) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HertzGlass.contentOnGlass(),
-                    modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = HertzGlass.contentOnGlass(),
+                modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+            )
             content()
         }
     }
@@ -208,9 +229,9 @@ private fun GerinCardWidget(
     modifier: Modifier = Modifier,
 ) {
     WidgetShell(widget.title, modifier) {
-        if (widget.subtitle != null) {
+        if (widget.description != null) {
             Text(
-                text = widget.subtitle,
+                text = widget.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
@@ -292,16 +313,24 @@ private fun GerinTasksWidget(
                         )
                     }
                 }
-                Text(
-                    text = item.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (item.done) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        HertzGlass.contentOnGlass()
-                    },
-                    modifier = Modifier.padding(start = HertzDimensions.GridMedium),
-                )
+                Column(modifier = Modifier.padding(start = HertzDimensions.GridMedium)) {
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.done) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            HertzGlass.contentOnGlass()
+                        },
+                    )
+                    if (item.note != null) {
+                        Text(
+                            text = item.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -319,43 +348,54 @@ private fun GerinBarChartWidget(
             return@WidgetShell
         }
         val maxValue = widget.points.maxOf { it.value }.coerceAtLeast(MinorBarValue)
-        Row(
+        val lineColor = MaterialTheme.colorScheme.primary
+        if (widget.unit != null) {
+            Text(
+                text = widget.unit,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = HertzDimensions.Grid),
+            )
+        }
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(ChartHeight),
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-            verticalAlignment = Alignment.Bottom,
+                .height(ChartHeight)
+                .padding(vertical = HertzDimensions.GridMedium),
         ) {
-            widget.points.forEach { point ->
-                Column(
+            val count = widget.points.size
+            val stepX = if (count == 1) 0f else size.width / (count - 1)
+            val path = Path()
+            widget.points.forEachIndexed { index, point ->
+                val x = if (count == 1) size.width / 2f else stepX * index
+                val y = size.height - ((point.value / maxValue).toFloat() * size.height)
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                drawCircle(color = lineColor, radius = 6f, center = Offset(x, y))
+            }
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(width = 4f, cap = StrokeCap.Round),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            widget.points.forEachIndexed { index, point ->
+                Text(
+                    text = point.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = when (index) {
+                        0 -> TextAlign.Start
+                        widget.points.lastIndex -> TextAlign.End
+                        else -> TextAlign.Center
+                    },
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = formatChartValue(point.value),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(vertical = HertzDimensions.Grid)
-                            .fillMaxWidth(0.72f)
-                            .height(
-                                (ChartBarMaxHeight * (point.value / maxValue).toFloat())
-                                    .coerceAtLeast(MinorBarHeight),
-                            )
-                            .clip(HertzShapes.Small)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
-                    )
-                    Text(
-                        text = point.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
         }
     }
@@ -368,6 +408,14 @@ private fun GerinProsConsWidget(
     modifier: Modifier = Modifier,
 ) {
     WidgetShell(widget.title, modifier) {
+        if (widget.description != null) {
+            Text(
+                text = widget.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+            )
+        }
         if (widget.pros.isEmpty() && widget.cons.isEmpty()) {
             WidgetEmpty(labels.emptyProsCons)
             return@WidgetShell
@@ -393,6 +441,14 @@ private fun GerinProsConsWidget(
             marker = "–",
             markerColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (widget.verdict != null) {
+            Text(
+                text = widget.verdict,
+                style = MaterialTheme.typography.bodyMedium,
+                color = HertzGlass.contentOnGlass(),
+                modifier = Modifier.padding(top = HertzDimensions.GridMedium),
+            )
+        }
     }
 }
 

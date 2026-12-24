@@ -100,15 +100,22 @@ object GerinStructuredContentJson {
         if (widgetElement.toString().length > GerinStructuredContentContract.MAX_WIDGET_JSON_CHARS) {
             return null
         }
-        val widget = parseWidget(widgetElement) ?: return null
+        val widget = parseWidgetElement(widgetElement) ?: return null
         return AgentContentBlock.Widget(widget)
+    }
+
+    /** Public widget parse used by Markdown fences and structured payloads. */
+    fun parseWidgetElement(element: JsonElement?): AgentWidget? {
+        val obj = element as? JsonObject ?: return null
+        if (obj.toString().length > GerinStructuredContentContract.MAX_WIDGET_JSON_CHARS) return null
+        return parseWidget(obj)
     }
 
     /** Parses and validates one widget; any limit violation drops the whole widget. */
     private fun parseWidget(obj: JsonObject): AgentWidget? {
         val version = obj.int("version") ?: return null
         if (version != GerinStructuredContentContract.WIDGET_VERSION) return null
-        val title = optionalWidgetTitle(obj.string("title"))
+        val title = requiredWidgetTitle(obj.string("title")) ?: return null
         return when (obj.string("type")) {
             "card" -> parseCardWidget(obj, title)
             "tasks" -> parseTasksWidget(obj, title)
@@ -118,63 +125,118 @@ object GerinStructuredContentJson {
         }
     }
 
-    private fun parseCardWidget(obj: JsonObject, title: String?): AgentWidget.Card? {
-        val subtitle = optionalWidgetTitle(obj.string("subtitle"))
+    private fun parseCardWidget(obj: JsonObject, title: String): AgentWidget.Card? {
+        val descriptionKey = when {
+            obj.containsKey("description") -> "description"
+            obj.containsKey("subtitle") -> "subtitle"
+            else -> null
+        }
+        val (descriptionOk, description) = optionalContractText(
+            present = descriptionKey != null,
+            value = descriptionKey?.let { obj.string(it) },
+            maxChars = GerinStructuredContentContract.MAX_DESCRIPTION_CHARS,
+        )
+        if (!descriptionOk) return null
         val facts = obj.array("facts") ?: return null
-        if (facts.size > GerinStructuredContentContract.MAX_CARD_FACTS) return null
+        if (facts.isEmpty() || facts.size > GerinStructuredContentContract.MAX_CARD_FACTS) return null
         val parsed = mutableListOf<AgentWidgetFact>()
         for (entry in facts) {
             val factObj = entry as? JsonObject ?: return null
-            // Durry live web rules: label <= 80 chars, value <= 300 chars.
             val label = validCardFactLabel(factObj.string("label")) ?: return null
             val value = validCardFactValue(factObj.string("value")) ?: return null
             parsed += AgentWidgetFact(label, value)
         }
-        return AgentWidget.Card(title = title, subtitle = subtitle, facts = parsed)
+        return AgentWidget.Card(title = title, description = description, facts = parsed)
     }
 
-    private fun parseTasksWidget(obj: JsonObject, title: String?): AgentWidget.Tasks? {
+    private fun parseTasksWidget(obj: JsonObject, title: String): AgentWidget.Tasks? {
+        if (obj.containsKey("description")) return null
         val items = obj.array("items") ?: return null
-        if (items.size > GerinStructuredContentContract.MAX_TASK_ITEMS) return null
+        if (items.isEmpty() || items.size > GerinStructuredContentContract.MAX_TASK_ITEMS) return null
         val parsed = mutableListOf<AgentWidgetTask>()
         for (entry in items) {
             val itemObj = entry as? JsonObject ?: return null
-            val text = validWidgetText(itemObj.string("text")) ?: return null
+            val label = validWidgetText(
+                itemObj.string("label") ?: itemObj.string("text"),
+                GerinStructuredContentContract.MAX_TASK_LABEL_CHARS,
+            ) ?: return null
             val done = itemObj.bool("done") ?: return null
-            parsed += AgentWidgetTask(text, done)
+            val (noteOk, note) = optionalContractText(
+                present = itemObj.containsKey("note"),
+                value = itemObj.string("note"),
+                maxChars = GerinStructuredContentContract.MAX_TASK_NOTE_CHARS,
+            )
+            if (!noteOk) return null
+            parsed += AgentWidgetTask(label, done, note)
         }
         return AgentWidget.Tasks(title = title, items = parsed)
     }
 
-    private fun parseBarChartWidget(obj: JsonObject, title: String?): AgentWidget.BarChart? {
+    private fun parseBarChartWidget(obj: JsonObject, title: String): AgentWidget.BarChart? {
+        if (obj.containsKey("description")) return null
+        val (unitOk, unit) = optionalContractText(
+            present = obj.containsKey("unit"),
+            value = obj.string("unit"),
+            maxChars = GerinStructuredContentContract.MAX_CHART_UNIT_CHARS,
+        )
+        if (!unitOk) return null
         val points = obj.array("points") ?: return null
-        if (points.size > GerinStructuredContentContract.MAX_BAR_CHART_POINTS) return null
+        if (points.isEmpty() || points.size > GerinStructuredContentContract.MAX_BAR_CHART_POINTS) return null
         val parsed = mutableListOf<AgentWidgetPoint>()
         for (entry in points) {
             val pointObj = entry as? JsonObject ?: return null
-            val label = validWidgetText(pointObj.string("label")) ?: return null
+            val label = validWidgetText(
+                pointObj.string("label"),
+                GerinStructuredContentContract.MAX_CHART_LABEL_CHARS,
+            ) ?: return null
             val value = pointObj.double("value") ?: return null
-            // NaN/infinite/negative values would break the native bar layout.
-            if (!value.isFinite() || value < 0.0) return null
+            if (!value.isFinite() || value < 0.0 || value > GerinStructuredContentContract.MAX_CHART_VALUE) {
+                return null
+            }
             parsed += AgentWidgetPoint(label, value)
         }
-        return AgentWidget.BarChart(title = title, points = parsed)
+        return AgentWidget.BarChart(title = title, unit = unit, points = parsed)
     }
 
-    private fun parseProsConsWidget(obj: JsonObject, title: String?): AgentWidget.ProsCons? {
-        val pros = parseStringList(obj.array("pros"), GerinStructuredContentContract.MAX_PROS_CONS_ITEMS)
-            ?: return null
-        val cons = parseStringList(obj.array("cons"), GerinStructuredContentContract.MAX_PROS_CONS_ITEMS)
-            ?: return null
-        return AgentWidget.ProsCons(title = title, pros = pros, cons = cons)
+    private fun parseProsConsWidget(obj: JsonObject, title: String): AgentWidget.ProsCons? {
+        val (descriptionOk, description) = optionalContractText(
+            present = obj.containsKey("description"),
+            value = obj.string("description"),
+            maxChars = GerinStructuredContentContract.MAX_DESCRIPTION_CHARS,
+        )
+        if (!descriptionOk) return null
+        val (verdictOk, verdict) = optionalContractText(
+            present = obj.containsKey("verdict"),
+            value = obj.string("verdict"),
+            maxChars = GerinStructuredContentContract.MAX_DESCRIPTION_CHARS,
+        )
+        if (!verdictOk) return null
+        val pros = parseStringList(
+            obj.array("pros"),
+            GerinStructuredContentContract.MAX_PROS_CONS_ITEMS,
+            GerinStructuredContentContract.MAX_PROS_CONS_ITEM_CHARS,
+        ) ?: return null
+        val cons = parseStringList(
+            obj.array("cons"),
+            GerinStructuredContentContract.MAX_PROS_CONS_ITEMS,
+            GerinStructuredContentContract.MAX_PROS_CONS_ITEM_CHARS,
+        ) ?: return null
+        if (pros.isEmpty() || cons.isEmpty()) return null
+        return AgentWidget.ProsCons(
+            title = title,
+            description = description,
+            pros = pros,
+            cons = cons,
+            verdict = verdict,
+        )
     }
 
     /** Parses a bounded array of non-blank single-line strings; null when malformed. */
-    private fun parseStringList(array: List<JsonElement>?, maxItems: Int): List<String>? {
+    private fun parseStringList(array: List<JsonElement>?, maxItems: Int, maxChars: Int): List<String>? {
         if (array == null || array.size > maxItems) return null
         val parsed = mutableListOf<String>()
         for (entry in array) {
-            val text = validWidgetText((entry as? JsonPrimitive)?.contentOrNull) ?: return null
+            val text = validWidgetText((entry as? JsonPrimitive)?.contentOrNull, maxChars) ?: return null
             parsed += text
         }
         return parsed

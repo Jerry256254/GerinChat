@@ -181,6 +181,7 @@ class GerinAgentViewModel @Inject constructor(
         // queue duplicate coroutines while the first send waits for Room/network.
         if (!sendClickGate.tryBegin()) return
         val sentPaths = attachments.mapTo(hashSetOf()) { it.path }
+        if (draftVersion.get() == version) _draft.value = ""
         try {
             repository.sendMessage(
                 text = text,
@@ -188,14 +189,16 @@ class GerinAgentViewModel @Inject constructor(
                 tools = tools,
                 onAccepted = {
                     try {
-                        if (draftVersion.get() == version) _draft.value = ""
                         _pending.update { current -> current.filterNot { it.path in sentPaths } }
                         _pendingTools.value = emptyList()
                     } finally {
                         sendClickGate.finish()
                     }
                 },
-                onRejected = { sendClickGate.finish() },
+                onRejected = {
+                    if (draftVersion.get() == version && _draft.value.isEmpty()) _draft.value = text
+                    sendClickGate.finish()
+                },
             )
         } catch (error: Throwable) {
             sendClickGate.finish()

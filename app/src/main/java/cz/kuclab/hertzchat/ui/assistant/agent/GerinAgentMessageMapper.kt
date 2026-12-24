@@ -1,11 +1,7 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.MessageEntity
@@ -21,6 +17,7 @@ import cz.kuclab.hertzchat.network.agent.features.AgentSpaceAttachment
 import cz.kuclab.hertzchat.network.agent.features.AgentStructuredContent
 import cz.kuclab.hertzchat.network.agent.features.GerinSpaceCard
 import cz.kuclab.hertzchat.network.agent.features.GerinStructuredContentJson
+import cz.kuclab.hertzchat.network.agent.features.gerinContentFromMarkdown
 import cz.kuclab.hertzchat.network.agent.features.gerinSpaceCardsForMessage
 import cz.kuclab.hertzchat.ui.chatlist.GERIN_CONTACT_ID
 
@@ -38,18 +35,11 @@ fun rememberGerinAgentMessageRows(
     messages: List<AgentMessage>,
     spaces: List<AgentSpace> = emptyList(),
 ): List<GerinAgentMessageRow> {
-    // Initial history is available immediately; every later emission keeps the
-    // previous rows visible while JSON parsing and grouping run off the main thread.
-    val rows = remember { mutableStateOf(gerinAgentMessageRows(messages, spaces)) }
-    LaunchedEffect(messages, spaces) {
-        val messageSnapshot = messages
-        val spaceSnapshot = spaces
-        val mapped = withContext(Dispatchers.IO) {
-            gerinAgentMessageRows(messageSnapshot, spaceSnapshot)
-        }
-        rows.value = mapped
+    // Map on the same frame as the message list so a just-sent bubble is visible
+    // immediately. JSON widget parsing is bounded by the channel contract.
+    return remember(messages, spaces) {
+        gerinAgentMessageRows(messages, spaces)
     }
-    return rows.value
 }
 
 fun gerinAgentMessageRows(
@@ -68,7 +58,7 @@ fun gerinAgentMessageRows(
                 GerinStructuredContentJson.parseElement(raw)?.let {
                     GerinStructuredContentJson.parseContent(it)
                 }
-            }
+            } ?: gerinContentFromMarkdown(message.text)
         } else {
             null
         }

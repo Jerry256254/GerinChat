@@ -102,6 +102,7 @@ import cz.kuclab.hertzchat.ui.common.GlassMenuHorizontal
 import cz.kuclab.hertzchat.ui.common.GlassMenuVertical
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
+import cz.kuclab.hertzchat.ui.common.MarkdownText
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
@@ -162,7 +163,10 @@ fun GerinAgentScreen(
     )
     val showTyping = (activityPhase != null && isGerinTypingPhase(effectiveActivityPhase)) ||
         (jobTyping && channelActive)
-    val visibleAgentDrafts = if (channelActive) agentDrafts else emptyList()
+    val lastUserIndex = messages.indexOfLast { it.fromMe }
+    val hasFinalAnswerAfterSend = lastUserIndex >= 0 &&
+        messages.drop(lastUserIndex + 1).any { !it.fromMe && it.isFinal && !it.deleted }
+    val visibleAgentDrafts = if (channelActive && !hasFinalAnswerAfterSend) agentDrafts else emptyList()
     val typingSessionVisible = showTyping || visibleAgentDrafts.isNotEmpty()
     val typingJobId = state.jobStreamJobId ?: state.activeJobs.currentStopJob()?.jobId
     var retainedTypingSessionKey by remember { mutableStateOf<String?>(null) }
@@ -474,8 +478,7 @@ fun GerinAgentScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth()
-                            .padding(start = HertzDimensions.GridXLarge)
-                            .padding(end = HertzDimensions.GridMedium),
+                            .padding(horizontal = HertzDimensions.GridXLarge),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -495,7 +498,7 @@ fun GerinAgentScreen(
                                 .padding(end = HertzDimensions.GridMedium),
                         )
                         GerinContactAvatar(
-                            size = HertzDimensions.TouchTarget,
+                            size = HertzDimensions.AvatarSizeSmall,
                             contentDescription = stringResource(R.string.gerin_agent_profile_open),
                             state = mascotState,
                             onClick = { profileOpen = true },
@@ -997,7 +1000,7 @@ private fun AgentMessageRow(
                 } else {
                     null
                 },
-                textRenderer = if (structuredContent != null) {
+                textRenderer = if (!message.fromMe) {
                     { entity ->
                         GerinStructuredContentView(
                             content = structuredContent,
@@ -1289,10 +1292,9 @@ private fun AgentDraftBubble(text: String) {
                 max = HertzDimensions.MessageBubbleMaxWidth,
             ),
         ) {
-            Text(
+            MarkdownText(
                 text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = HertzGlass.contentOnGlass().copy(alpha = 0.72f),
+                color = HertzGlass.contentOnGlass(),
                 modifier = Modifier.padding(
                     horizontal = HertzDimensions.GridXLarge,
                     vertical = HertzDimensions.GridMedium,

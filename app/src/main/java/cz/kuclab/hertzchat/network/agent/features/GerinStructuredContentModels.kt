@@ -42,7 +42,14 @@ object GerinStructuredContentContract {
     const val MAX_MARKDOWN_CHARS = 100_000
     const val MAX_HTML_CHARS = 200_000
     const val MAX_TEXT_FIELD_CHARS = 240
-    const val MAX_TITLE_CHARS = 160
+    const val MAX_TITLE_CHARS = 100
+    const val MAX_DESCRIPTION_CHARS = 500
+    const val MAX_TASK_LABEL_CHARS = 200
+    const val MAX_TASK_NOTE_CHARS = 300
+    const val MAX_PROS_CONS_ITEM_CHARS = 200
+    const val MAX_CHART_LABEL_CHARS = 80
+    const val MAX_CHART_UNIT_CHARS = 30
+    const val MAX_CHART_VALUE = 1_000_000_000.0
 
     val WIDGET_TYPES = setOf("card", "tasks", "bar-chart", "proscons")
 }
@@ -70,8 +77,9 @@ data class AgentWidgetFact(
 
 /** One task row of a tasks widget. */
 data class AgentWidgetTask(
-    val text: String,
+    val label: String,
     val done: Boolean,
+    val note: String? = null,
 )
 
 /** One point of a bar-chart widget; values are finite and non-negative. */
@@ -82,28 +90,31 @@ data class AgentWidgetPoint(
 
 /** Validated widget payloads. Unknown versions/types never reach this model. */
 sealed interface AgentWidget {
-    val title: String?
+    val title: String
 
     data class Card(
-        override val title: String?,
-        val subtitle: String?,
+        override val title: String,
+        val description: String?,
         val facts: List<AgentWidgetFact>,
     ) : AgentWidget
 
     data class Tasks(
-        override val title: String?,
+        override val title: String,
         val items: List<AgentWidgetTask>,
     ) : AgentWidget
 
     data class BarChart(
-        override val title: String?,
+        override val title: String,
+        val unit: String?,
         val points: List<AgentWidgetPoint>,
     ) : AgentWidget
 
     data class ProsCons(
-        override val title: String?,
+        override val title: String,
+        val description: String?,
         val pros: List<String>,
         val cons: List<String>,
+        val verdict: String?,
     ) : AgentWidget
 }
 
@@ -168,9 +179,19 @@ fun validWidgetText(value: String?, maxChars: Int = GerinStructuredContentContra
     return value.trim()
 }
 
-/** Optional widget title/subtitle: malformed optional fields degrade to absent. */
-fun optionalWidgetTitle(value: String?): String? =
+/** Required widget title: blank, oversized or control characters fail closed. */
+fun requiredWidgetTitle(value: String?): String? =
     validWidgetText(value, GerinStructuredContentContract.MAX_TITLE_CHARS)
+
+/**
+ * Optional contract field. A missing field is absent; an empty string invalidates
+ * the whole widget, matching the live web parser.
+ */
+fun optionalContractText(present: Boolean, value: String?, maxChars: Int): Pair<Boolean, String?> {
+    if (!present) return true to null
+    val parsed = validWidgetText(value, maxChars) ?: return false to null
+    return true to parsed
+}
 
 /**
  * Dedicated card-fact validators implementing Durry's live web rules:

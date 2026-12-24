@@ -7,6 +7,19 @@ internal sealed interface MarkdownBlock {
         val rows: List<List<String>>,
         val alignments: List<MarkdownColumnAlignment>,
     ) : MarkdownBlock
+    data class Code(
+        val language: String?,
+        val code: String,
+    ) : MarkdownBlock
+    data class Image(
+        val alt: String,
+        val url: String,
+    ) : MarkdownBlock
+    data class Details(
+        val summary: String,
+        val body: String,
+        val open: Boolean,
+    ) : MarkdownBlock
 }
 
 internal enum class MarkdownColumnAlignment { DEFAULT, LEFT, CENTER, RIGHT }
@@ -17,13 +30,20 @@ private data class CodeSpan(val start: Int, val endExclusive: Int)
 
 private val FencePattern = Regex("^ {0,3}(`{3,}|~{3,})(.*)$")
 private val TableSeparatorCell = Regex("^:?-{1,}:?$")
+private val ImageLinePattern = Regex("""^\s*!\[(.*?)]\((\S+)\)\s*$""")
+private val DetailsOpenPattern = Regex("""^\s*<details(\s[^>]*)?>\s*$""", RegexOption.IGNORE_CASE)
+private val DetailsClosePattern = Regex("""^\s*</details>\s*$""", RegexOption.IGNORE_CASE)
+private val SummaryPattern = Regex(
+    """<summary>(.*?)</summary>""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+private val HtmlTagPattern = Regex("""<[^>]+>""")
 
 /** Splits prose and GFM-shaped tables without interpreting pipes inside code spans. */
 internal fun parseMarkdownBlocks(source: String): List<MarkdownBlock> {
     val lines = source.lines()
     val blocks = mutableListOf<MarkdownBlock>()
     val prose = mutableListOf<String>()
-    var fence: Fence? = null
 
     fun flushProse() {
         if (prose.isEmpty()) return
@@ -34,24 +54,71 @@ internal fun parseMarkdownBlocks(source: String): List<MarkdownBlock> {
     var index = 0
     while (index < lines.size) {
         val line = lines[index]
-        val delimiter = FencePattern.find(line)
-        if (delimiter != null) {
-            val marker = delimiter.groupValues[1]
-            val candidate = Fence(marker[0], marker.length)
-            val open = fence
-            fence = when {
-                open == null -> candidate
-                candidate.marker == open.marker && candidate.length >= open.length &&
-                    delimiter.groupValues[2].isBlank() -> null
-                else -> open
-            }
-            prose += line
+        val image = ImageLinePattern.matchEntire(line)
+        if (image != null) {
+            flushProse()
+            blocks += MarkdownBlock.Image(alt = image.groupValues[1], url = image.groupValues[2])
             index += 1
             continue
         }
-
+        if (DetailsOpenPattern.matches(line)) {
+            val open = line.contains("open", ignoreCase = true)
+            val body = mutableListOf<String>()
+            var cursor = index + 1
+            var closed = false
+            while (cursor < lines.size) {
+                if (DetailsClosePattern.matches(lines[cursor])) {
+                    closed = true
+                    break
+                }
+                body += lines[cursor]
+                cursor += 1
+            }
+            val rawBody = body.joinToString("\n")
+            val summaryMatch = SummaryPattern.find(rawBody)
+            val summary = summaryMatch?.groupValues?.get(1)
+                ?.let { HtmlTagPattern.replace(it, "") }
+                ?.trim()
+                .orEmpty()
+                .ifBlank { "Details" }
+            val inner = if (summaryMatch != null) {
+                rawBody.removeRange(summaryMatch.range).trim()
+            } else {
+                rawBody.trim()
+            }
+            flushProse()
+            blocks += MarkdownBlock.Details(summary = summary, body = inner, open = open)
+            index = if (closed) cursor + 1 else lines.size
+            continue
+        }
+        val delimiter = FencePattern.find(line)
+        if (delimiter != null) {
+            val marker = delimiter.groupValues[1]
+            val open = Fence(marker[0], marker.length)
+            val language = delimiter.groupValues[2].trim().takeIf { it.isNotEmpty() }
+            val code = mutableListOf<String>()
+            var cursor = index + 1
+            var closed = false
+            while (cursor < lines.size) {
+                val close = FencePattern.find(lines[cursor])
+                if (close != null &&
+                    close.groupValues[1][0] == open.marker &&
+                    close.groupValues[1].length >= open.length &&
+                    close.groupValues[2].isBlank()
+                ) {
+                    closed = true
+                    break
+                }
+                code += lines[cursor]
+                cursor += 1
+            }
+            flushProse()
+            blocks += MarkdownBlock.Code(language = language, code = code.joinToString("\n"))
+            index = if (closed) cursor + 1 else lines.size
+            continue
+        }
         val next = lines.getOrNull(index + 1)
-        if (fence == null && next != null) {
+        if (next != null) {
             val header = splitMarkdownTableRow(line)
             val separator = splitMarkdownTableRow(next)
             if (isMarkdownTable(line, next, header, separator)) {

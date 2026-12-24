@@ -71,6 +71,25 @@ class GerinAgentMessageMapperTest {
         assertTrue(row.spaceCards.isEmpty())
     }
 
+    @Test
+    fun `outgoing messages map immediately and widget fences become structured cards`() {
+        val outgoing = message("ahoj", fromMe = true, final = true).copy(seq = 0L)
+        assertEquals("ahoj", gerinAgentMessageRows(listOf(outgoing)).single().message.text)
+
+        val widget = message(
+            """
+            ```gerin-widget
+            {"version":1,"type":"card","title":"Stav","facts":[{"label":"OK","value":"Ano"}]}
+            ```
+            """.trimIndent(),
+            fromMe = false,
+            final = true,
+        )
+        val row = gerinAgentMessageRows(listOf(widget)).single()
+        assertNotNull(row.structuredContent)
+        assertTrue(row.structuredContent!!.blocks.any { it is cz.kuclab.hertzchat.network.agent.features.AgentContentBlock.Widget })
+    }
+
     private fun attachment(name: String, mime: String, local: Boolean) = AgentAttachment(
         attachmentId = "file1",
         fileName = name,

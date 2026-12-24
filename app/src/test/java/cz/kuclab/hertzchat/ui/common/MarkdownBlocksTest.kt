@@ -41,16 +41,38 @@ class MarkdownBlocksTest {
     }
 
     @Test
-    fun `fenced table examples remain code prose for backticks and tildes`() {
+    fun `fenced table examples remain code blocks for backticks and tildes`() {
         listOf("```md", "~~~md").forEach { fence ->
             val blocks = parseMarkdownBlocks(
                 "$fence\n| A | B |\n|---|---|\n| 1 | 2 |\n${fence.take(3)}",
             )
             assertEquals(1, blocks.size)
-            val prose = blocks.single() as MarkdownBlock.Prose
-            assertEquals(5, prose.lines.size)
-            assertTrue(prose.lines.any { it == "| 1 | 2 |" })
+            val code = blocks.single() as MarkdownBlock.Code
+            assertEquals("md", code.language)
+            assertTrue(code.code.contains("| 1 | 2 |"))
         }
+    }
+
+    @Test
+    fun `plain fenced code keeps language and body for the copy control`() {
+        val code = parseMarkdownBlocks("```js\nconst x = 1;\n```").single() as MarkdownBlock.Code
+        assertEquals("js", code.language)
+        assertEquals("const x = 1;", code.code)
+    }
+
+    @Test
+    fun `standalone markdown image and details become their own blocks`() {
+        val blocks = parseMarkdownBlocks(
+            "Intro\n![Chart](https://heygerin.com/chart.png)\n<details open>\n<summary>More</summary>\nHidden\n</details>",
+        )
+        assertEquals("Intro", (blocks[0] as MarkdownBlock.Prose).lines.first())
+        val image = blocks[1] as MarkdownBlock.Image
+        assertEquals("Chart", image.alt)
+        assertEquals("https://heygerin.com/chart.png", image.url)
+        val details = blocks[2] as MarkdownBlock.Details
+        assertEquals("More", details.summary)
+        assertEquals("Hidden", details.body)
+        assertTrue(details.open)
     }
 
     @Test
