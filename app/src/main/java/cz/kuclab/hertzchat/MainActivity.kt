@@ -20,8 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import cz.kuclab.hertzchat.data.agent.GerinAgentNotifier
+import cz.kuclab.hertzchat.crypto.IdentityKeyManager
+import cz.kuclab.hertzchat.data.agent.GerinPushRegistrar
 import cz.kuclab.hertzchat.data.agent.isGerinOAuthCallback
 import cz.kuclab.hertzchat.diagnostics.CrashReportDialog
 import cz.kuclab.hertzchat.locale.LocalePrefs
@@ -34,6 +38,9 @@ import cz.kuclab.hertzchat.ui.theme.HertzChatTheme
 import cz.kuclab.hertzchat.ui.theme.applyHertzWindowTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import javax.inject.Provider
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private class GerinOAuthIntent(val uri: Uri)
@@ -43,6 +50,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var p2pServiceStarter: P2pServiceStarter
     @Inject lateinit var activeChatTracker: ActiveChatTracker
+    @Inject lateinit var identityKeyManager: IdentityKeyManager
+    @Inject lateinit var gerinPushRegistrarProvider: Provider<GerinPushRegistrar>
 
     private val notificationTarget = mutableStateOf<NotificationTarget?>(null)
     private val gerinOAuthCallback = mutableStateOf<GerinOAuthIntent?>(null)
@@ -81,6 +90,18 @@ class MainActivity : ComponentActivity() {
                     )
                     CrashReportDialog()
                 }
+            }
+        }
+        lifecycleScope.launch {
+            if (!identityKeyManager.hasIdentity) return@launch
+            val registrar = gerinPushRegistrarProvider.get()
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                registrar.agentState()
+                    .map { it.hasLink && it.notifyEnabled }
+                    .distinctUntilChanged()
+                    .collect {
+                        registrar.registerIfNeeded(this@MainActivity)
+                    }
             }
         }
     }

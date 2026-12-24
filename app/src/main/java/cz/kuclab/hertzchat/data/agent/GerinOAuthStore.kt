@@ -3,7 +3,10 @@ package cz.kuclab.hertzchat.data.agent
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import cz.kuclab.hertzchat.network.agent.AgentPushContract
 import cz.kuclab.hertzchat.network.agent.AgentSession
+import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.isValidAgentLinkId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,6 +26,31 @@ private const val KEY_PENDING_CREATED = "pending_created_at_ms"
 private const val KEY_PENDING_VAULT = "pending_vault_requested"
 private const val KEY_ACTIVE_JOBS_LINK = "active_jobs_link_id"
 private const val KEY_ACTIVE_JOBS_JSON = "active_jobs_json"
+private const val KEY_TERMINATED_JOBS_LINK = "terminated_jobs_link_id"
+private const val KEY_TERMINATED_JOBS_JSON = "terminated_jobs_json"
+
+private fun pushEndpointKey(linkId: String) = "unifiedpush_endpoint_$linkId"
+private fun pushInstanceKey(linkId: String) = "unifiedpush_instance_$linkId"
+private fun pushAttemptedKey(linkId: String) = "unifiedpush_attempted_$linkId"
+private fun pushAttemptedAtKey(linkId: String) = "unifiedpush_attempted_at_$linkId"
+private fun pushUserDisabledKey(linkId: String) = "notify_user_disabled_$linkId"
+private fun pushNtfyServerKey(linkId: String) = "notify_ntfy_server_$linkId"
+private fun pushEventsKey(linkId: String) = "notify_handled_events_$linkId"
+private fun pushStateKeys(linkId: String) = listOf(
+    pushEndpointKey(linkId),
+    pushInstanceKey(linkId),
+    pushAttemptedKey(linkId),
+    pushAttemptedAtKey(linkId),
+    pushUserDisabledKey(linkId),
+    pushNtfyServerKey(linkId),
+    pushEventsKey(linkId),
+)
+
+data class AgentUnifiedPushRegistration(
+    val linkId: String,
+    val endpoint: String,
+    val instance: String,
+)
 
 data class PendingAgentPairing(
     val verifier: String,
@@ -93,7 +121,8 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
 
     @Synchronized
     fun clearSession() {
-        val written = prefs.edit()
+        val revokedLink = prefs.getString(KEY_LINK, null)
+        val editor = prefs.edit()
             .remove(KEY_ACCESS)
             .remove(KEY_REFRESH)
             .remove(KEY_EXPIRES)
@@ -103,7 +132,10 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             .remove(KEY_SCOPES)
             .remove(KEY_ACTIVE_JOBS_LINK)
             .remove(KEY_ACTIVE_JOBS_JSON)
-            .commit()
+            .remove(KEY_TERMINATED_JOBS_LINK)
+            .remove(KEY_TERMINATED_JOBS_JSON)
+        if (revokedLink != null) pushStateKeys(revokedLink).forEach(editor::remove)
+        val written = editor.commit()
         check(written) { "Could not clear Gerin agent session" }
     }
 
@@ -173,6 +205,179 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             .remove(KEY_ACTIVE_JOBS_JSON)
             .commit()
         check(written) { "Could not clear active Gerin jobs" }
+    }
+
+    /** Terminal job tombstones prevent a stale GET /jobs from reviving typing after final. */
+    @Synchronized
+    fun saveTerminatedJobs(linkId: String, jobIds: Set<String>) {
+        if (jobIds.isEmpty()) {
+            clearTerminatedJobs()
+            return
+        }
+        val encoded = AgentTerminatedJobCodec.encode(jobIds)
+        val written = prefs.edit()
+            .putString(KEY_TERMINATED_JOBS_LINK, linkId)
+            .putString(KEY_TERMINATED_JOBS_JSON, encoded)
+            .commit()
+        check(written) { "Could not persist terminated Gerin jobs" }
+    }
+
+    @Synchronized
+    fun loadTerminatedJobs(linkId: String): Set<String> {
+        val storedLink = prefs.getString(KEY_TERMINATED_JOBS_LINK, null) ?: return emptySet()
+        if (storedLink != linkId) return emptySet()
+        val encoded = prefs.getString(KEY_TERMINATED_JOBS_JSON, null) ?: return emptySet()
+        return AgentTerminatedJobCodec.decode(encoded)
+    }
+
+    @Synchronized
+    fun clearTerminatedJobs() {
+        val written = prefs.edit()
+            .remove(KEY_TERMINATED_JOBS_LINK)
+            .remove(KEY_TERMINATED_JOBS_JSON)
+            .commit()
+        check(written) { "Could not clear terminated Gerin jobs" }
+    }
+
+    @Synchronized
+    fun saveUnifiedPushRegistration(registration: AgentUnifiedPushRegistration) {
+        require(AgentPushContract.isValidInstanceForLink(registration.instance, registration.linkId))
+        val endpoint = AgentPushContract.validatedEndpoint(registration.endpoint)
+            ?: throw IllegalArgumentException("Invalid UnifiedPush endpoint")
+        val written = prefs.edit()
+            .putString(pushEndpointKey(registration.linkId), endpoint)
+            .putString(pushInstanceKey(registration.linkId), registration.instance)
+            .putBoolean(pushAttemptedKey(registration.linkId), true)
+            .putLong(pushAttemptedAtKey(registration.linkId), System.currentTimeMillis())
+            .commit()
+        check(written) { "Could not persist UnifiedPush registration" }
+    }
+
+    @Synchronized
+    fun loadUnifiedPushRegistration(linkId: String): AgentUnifiedPushRegistration? {
+        val endpoint = prefs.getString(pushEndpointKey(linkId), null) ?: return null
+        val instance = prefs.getString(pushInstanceKey(linkId), null)
+            ?: throw IllegalStateException("Incomplete UnifiedPush registration")
+        val validEndpoint = AgentPushContract.validatedEndpoint(endpoint)
+            ?: throw IllegalStateException("Invalid stored UnifiedPush endpoint")
+        if (!AgentPushContract.isValidInstanceForLink(instance, linkId)) {
+            throw IllegalStateException("UnifiedPush instance belongs to another link")
+        }
+        return AgentUnifiedPushRegistration(linkId, validEndpoint, instance)
+    }
+
+    /** Returns the stored routing identity, rotating legacy predictable instances once. */
+    @Synchronized
+    fun ensureUnifiedPushInstance(linkId: String): String {
+        val existing = prefs.getString(pushInstanceKey(linkId), null)
+        if (existing != null && AgentPushContract.isValidInstanceForLink(existing, linkId) &&
+            existing != AgentPushContract.instanceForLink(linkId)
+        ) {
+            return existing
+        }
+        val created = AgentPushContract.newInstanceForLink(linkId)
+        val written = prefs.edit().putString(pushInstanceKey(linkId), created).commit()
+        check(written) { "Could not persist UnifiedPush instance" }
+        return created
+    }
+
+    @Synchronized
+    fun loadUnifiedPushInstance(linkId: String): String? {
+        val stored = prefs.getString(pushInstanceKey(linkId), null) ?: return null
+        if (!AgentPushContract.isValidInstanceForLink(stored, linkId)) {
+            throw IllegalStateException("UnifiedPush instance belongs to another link")
+        }
+        return stored
+    }
+
+    /** Only the exact instance persisted for the current link may enter push callbacks. */
+    @Synchronized
+    fun resolveLinkIdForInstance(instance: String): String? {
+        val linkId = prefs.getString(KEY_LINK, null)?.takeIf(::isValidAgentLinkId) ?: return null
+        val expected = prefs.getString(pushInstanceKey(linkId), null) ?: return null
+        return linkId.takeIf { expected == instance && AgentPushContract.isValidInstanceForLink(instance, linkId) }
+    }
+
+    /** Clears the endpoint but retains the routing identity for late distributor callbacks. */
+    @Synchronized
+    fun clearUnifiedPushRegistration(linkId: String) {
+        val written = prefs.edit().remove(pushEndpointKey(linkId)).commit()
+        check(written) { "Could not clear UnifiedPush registration" }
+    }
+
+    @Synchronized
+    fun setUnifiedPushAttempted(linkId: String, attempted: Boolean) {
+        val editor = prefs.edit().putBoolean(pushAttemptedKey(linkId), attempted)
+        if (attempted) {
+            editor.putLong(pushAttemptedAtKey(linkId), System.currentTimeMillis())
+        } else {
+            editor.remove(pushAttemptedAtKey(linkId))
+        }
+        val written = editor.commit()
+        check(written) { "Could not persist UnifiedPush attempt state" }
+    }
+
+    @Synchronized
+    fun isUnifiedPushAttempted(linkId: String): Boolean {
+        if (!prefs.getBoolean(pushAttemptedKey(linkId), false)) return false
+        val attemptedAt = prefs.getLong(pushAttemptedAtKey(linkId), 0L)
+        return AgentPushContract.isUnifiedPushAttemptCurrent(
+            attemptedAtEpochMs = attemptedAt,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+    }
+
+    @Synchronized
+    fun setPushUserDisabled(linkId: String, disabled: Boolean) {
+        val written = prefs.edit().putBoolean(pushUserDisabledKey(linkId), disabled).commit()
+        check(written) { "Could not persist notification preference" }
+    }
+
+    @Synchronized
+    fun isPushUserDisabled(linkId: String): Boolean =
+        prefs.getBoolean(pushUserDisabledKey(linkId), false)
+
+    @Synchronized
+    fun saveNtfyServer(linkId: String, server: String) {
+        val valid = AgentPushContract.validatedNtfyServer(server)
+            ?: throw IllegalArgumentException("Invalid ntfy server")
+        val written = prefs.edit().putString(pushNtfyServerKey(linkId), valid).commit()
+        check(written) { "Could not persist agent ntfy server" }
+    }
+
+    @Synchronized
+    fun loadNtfyServer(linkId: String): String {
+        val stored = prefs.getString(pushNtfyServerKey(linkId), null)
+            ?: return GerinAgentContract.DEFAULT_NTFY_SERVER
+        return AgentPushContract.validatedNtfyServer(stored)
+            ?: throw IllegalStateException("Invalid stored agent ntfy server")
+    }
+
+    @Synchronized
+    fun isPushEventHandled(linkId: String, eventId: String): Boolean {
+        if (!isValidAgentPushEventId(eventId)) return false
+        val stored = prefs.getString(pushEventsKey(linkId), null) ?: return false
+        return eventId in AgentPushEventCodec.decode(stored)
+    }
+
+    @Synchronized
+    fun markPushEventHandled(linkId: String, eventId: String) {
+        val existing = prefs.getString(pushEventsKey(linkId), null)
+            ?.let(AgentPushEventCodec::decode)
+            .orEmpty()
+        val updated = AgentPushEventCodec.append(existing, eventId)
+        val written = prefs.edit()
+            .putString(pushEventsKey(linkId), AgentPushEventCodec.encode(updated))
+            .commit()
+        check(written) { "Could not persist Gerin push dedupe state" }
+    }
+
+    @Synchronized
+    fun clearPushState(linkId: String) {
+        val editor = prefs.edit()
+        pushStateKeys(linkId).forEach(editor::remove)
+        val written = editor.commit()
+        check(written) { "Could not clear Gerin push state" }
     }
 
     @Synchronized

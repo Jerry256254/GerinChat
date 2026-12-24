@@ -20,7 +20,7 @@ import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
-import cz.kuclab.hertzchat.network.agent.isValidAgentTool
+import cz.kuclab.hertzchat.network.agent.isValidOutgoingAgentTool
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
@@ -30,17 +30,15 @@ import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** Web-like attachment/tool menu pages. Photos and Files remain attachments. */
-enum class GerinToolMenuPage { ROOT, SPACES, MINIAPPS, OFFICE }
+enum class GerinToolMenuPage { ROOT, SPACES, OFFICE }
 
 /** Popup Back/outside dismissal returns from a subpage before closing ROOT. */
 internal fun agentToolMenuShouldCloseOnDismiss(page: GerinToolMenuPage): Boolean =
     page == GerinToolMenuPage.ROOT
 
 internal const val NEW_SPACE_TOOL_NAME = "New Space"
-internal const val NEW_MINIAPP_TOOL_NAME = "New mini-app"
 
 internal fun newSpaceAgentTool(): AgentTool = AgentTool(type = "space", name = NEW_SPACE_TOOL_NAME)
-internal fun newMiniAppAgentTool(): AgentTool = AgentTool(type = "miniapp", name = NEW_MINIAPP_TOOL_NAME)
 internal fun agentSpaceTool(space: AgentSpace): AgentTool =
     AgentTool(type = "space", name = space.name, id = space.id)
 
@@ -48,7 +46,7 @@ internal fun agentSpaceTool(space: AgentSpace): AgentTool =
 internal fun agentToolRowEnabled(selected: List<AgentTool>, candidate: AgentTool): Boolean =
     selected.size < GerinAgentContract.MAX_TOOLS &&
         !selected.contains(candidate) &&
-        isValidAgentTool(candidate)
+        isValidOutgoingAgentTool(candidate)
 
 @Composable
 fun GerinToolsPicker(
@@ -88,12 +86,6 @@ fun GerinToolsPicker(
                     secondaryText = stringResource(R.string.gerin_tools_spaces_desc),
                     icon = HertzIcons.Spaces,
                     onClick = { onPageChange(GerinToolMenuPage.SPACES); onLoadSpaces() },
-                )
-                GlassMenuItem(
-                    text = stringResource(R.string.gerin_tools_miniapps),
-                    secondaryText = stringResource(R.string.gerin_tools_miniapps_desc),
-                    icon = HertzIcons.MiniApps,
-                    onClick = { onPageChange(GerinToolMenuPage.MINIAPPS) },
                 )
                 GlassMenuItem(
                     text = stringResource(R.string.gerin_tools_office),
@@ -147,22 +139,6 @@ fun GerinToolsPicker(
                         onDismiss = onDismiss,
                     )
                 }
-            }
-            GerinToolMenuPage.MINIAPPS -> {
-                ToolMenuHeader(
-                    title = stringResource(R.string.gerin_tools_choose_miniapp),
-                    onBack = { onPageChange(GerinToolMenuPage.ROOT) },
-                )
-                ToolRow(
-                    tool = newMiniAppAgentTool(),
-                    title = stringResource(R.string.gerin_tools_create_miniapp),
-                    subtitle = stringResource(R.string.gerin_tools_create_space_desc),
-                    icon = HertzIcons.Plus,
-                    selected = selected,
-                    onToggle = onToggle,
-                    onDismiss = onDismiss,
-                )
-                ToolStatusText(stringResource(R.string.gerin_tools_miniapps_unavailable))
             }
             GerinToolMenuPage.OFFICE -> {
                 ToolMenuHeader(
@@ -258,7 +234,7 @@ private fun ToolRow(
     onDismiss: () -> Unit,
 ) {
     val alreadySelected = selected.contains(tool)
-    val valid = isValidAgentTool(tool)
+    val valid = isValidOutgoingAgentTool(tool)
     GlassMenuItem(
         text = title,
         secondaryText = when {

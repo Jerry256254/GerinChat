@@ -68,6 +68,43 @@ class GerinAccountApi internal constructor(
         return GerinAccountJson.parseConnections(response.body)
     }
 
+    /** GET /account/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD. */
+    suspend fun getCalendarEvents(
+        accessToken: String,
+        from: String,
+        to: String,
+        limit: Int = 500,
+        offset: Int = 0,
+        includeDeleted: Boolean = false,
+    ): AccountCalendarEventPage {
+        require(isValidCalendarDate(from) && isValidCalendarDate(to) && from <= to) { "Invalid calendar range" }
+        require(limit in 1..GerinAccountContract.MAX_CALENDAR_EVENTS && offset >= 0) { "Invalid calendar pagination" }
+        val query = mutableMapOf(
+            "from" to from,
+            "to" to to,
+            "limit" to limit.toString(),
+            "offset" to offset.toString(),
+        )
+        if (includeDeleted) query["includeDeleted"] = "1"
+        val response = executeFeatureJson(
+            client,
+            authorizedGet(GerinAccountContract.CALENDAR_EVENTS_PATH, accessToken, query),
+        )
+        if (response.code != 200) throw AgentContractException("Get calendar expected HTTP 200")
+        return GerinAccountJson.parseCalendarEvents(response.body)
+    }
+
+    /** GET /account/calendar/<id>. */
+    suspend fun getCalendarEvent(accessToken: String, id: String): AccountCalendarEvent {
+        require(isValidCalendarEventId(id)) { "Invalid calendar event id" }
+        val response = executeFeatureJson(
+            client,
+            authorizedGet(GerinAccountContract.CALENDAR_EVENTS_PATH + "/" + id, accessToken),
+        )
+        if (response.code != 200) throw AgentContractException("Get calendar event expected HTTP 200")
+        return GerinAccountJson.parseCalendarEventMutation(response.body, id)
+    }
+
     /** GET /account/schedules -> 200. */
     suspend fun getSchedules(accessToken: String): List<AccountScheduleTask> {
         val response = executeFeatureJson(client, authorizedGet(GerinAccountContract.SCHEDULES_PATH, accessToken))
@@ -128,6 +165,16 @@ class GerinAccountApi internal constructor(
         return GerinAccountJson.parseAgentDocuments(response.body)
     }
 
+    /** GET /account/behavior -> 200. */
+    suspend fun getBehavior(accessToken: String): AccountBehavior {
+        val response = executeFeatureJson(
+            client,
+            authorizedGet(GerinAccountContract.BEHAVIOR_PATH, accessToken),
+        )
+        if (response.code != 200) throw AgentContractException("Get behavior expected HTTP 200")
+        return GerinAccountJson.parseBehavior(response.body)
+    }
+
     /** GET /account/dreams -> 200 list. Read-only. */
     suspend fun getDreamsList(accessToken: String): AccountDreamsList {
         val response = executeFeatureJson(client, authorizedGet(GerinAccountContract.DREAMS_PATH, accessToken))
@@ -153,12 +200,12 @@ class GerinAccountApi internal constructor(
         return GerinAccountJson.parseTimeZone(response.body)
     }
 
-    // ---------- secret mutations (gerin.agent.write + vault token) ----------
+    // ---------- secret mutations (write + vault scope; legacy header optional) ----------
 
-    /** POST /account/connectors {provider,credentials}. Vault-gated. */
+    /** POST /account/connectors {provider,credentials}. Requires write+vault scope. */
     suspend fun connectConnector(
         accessToken: String,
-        vaultToken: String,
+        vaultToken: String? = null,
         provider: String,
         credentials: Map<String, String>,
     ) {
@@ -171,8 +218,8 @@ class GerinAccountApi internal constructor(
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
     }
 
-    /** DELETE /account/connectors?provider=<id>. Vault-gated. */
-    suspend fun disconnectConnector(accessToken: String, vaultToken: String, provider: String) {
+    /** DELETE /account/connectors?provider=<id>. Requires write+vault scope. */
+    suspend fun disconnectConnector(accessToken: String, vaultToken: String? = null, provider: String) {
         require(isValidConnectorProviderId(provider)) { "Invalid connector provider" }
         val request = authorized(
             GerinAccountContract.CONNECTORS_PATH,
@@ -184,10 +231,10 @@ class GerinAccountApi internal constructor(
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
     }
 
-    /** POST /account/connections/calendar {icsUrl,timeZone}. Vault-gated. */
+    /** POST /account/connections/calendar {icsUrl,timeZone}. Requires write+vault scope. */
     suspend fun connectCalendar(
         accessToken: String,
-        vaultToken: String,
+        vaultToken: String? = null,
         icsUrl: String,
         timeZone: String,
     ) {
@@ -200,8 +247,8 @@ class GerinAccountApi internal constructor(
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
     }
 
-    /** DELETE /account/connections/calendar. Vault-gated. */
-    suspend fun disconnectCalendar(accessToken: String, vaultToken: String) {
+    /** DELETE /account/connections/calendar. Requires write+vault scope. */
+    suspend fun disconnectCalendar(accessToken: String, vaultToken: String? = null) {
         val request = authorized(GerinAccountContract.CALENDAR_PATH, accessToken, vaultToken)
             .delete()
             .build()
@@ -209,10 +256,10 @@ class GerinAccountApi internal constructor(
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
     }
 
-    /** POST /account/connections/gmail {address,appPassword,label}. Vault-gated. */
+    /** POST /account/connections/gmail {address,appPassword,label}. Requires write+vault scope. */
     suspend fun connectGmail(
         accessToken: String,
-        vaultToken: String,
+        vaultToken: String? = null,
         address: String,
         appPassword: String,
         label: String?,
@@ -229,8 +276,8 @@ class GerinAccountApi internal constructor(
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
     }
 
-    /** DELETE /account/connections/gmail?address=<address>. Vault-gated. */
-    suspend fun disconnectGmail(accessToken: String, vaultToken: String, address: String) {
+    /** DELETE /account/connections/gmail?address=<address>. Requires write+vault scope. */
+    suspend fun disconnectGmail(accessToken: String, vaultToken: String? = null, address: String) {
         require(isValidGmailAddress(address)) { "Invalid gmail address" }
         val request = authorized(
             GerinAccountContract.GMAIL_PATH,
@@ -244,16 +291,53 @@ class GerinAccountApi internal constructor(
 
     // ---------- write mutations (gerin.agent.write) ----------
 
-    /**
-     * POST /account/connections/calendar/sync. Runs against the stored calendar
-     * secret, so like connect/disconnect it requires the vault token header.
-     */
-    suspend fun syncCalendar(accessToken: String, vaultToken: String) {
+    /** POST /account/connections/calendar/sync with write+vault scope. */
+    suspend fun syncCalendar(accessToken: String, vaultToken: String? = null) {
         val request = authorized(GerinAccountContract.CALENDAR_SYNC_PATH, accessToken, vaultToken)
             .post("{}".jsonRequestBody())
             .build()
         val response = executeFeatureJson(client, request, allowEmpty = true)
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
+    }
+
+    /** POST /account/calendar -> 201 {event}. */
+    suspend fun createCalendarEvent(accessToken: String, input: AccountCalendarEventInput): AccountCalendarEvent {
+        require(isValidCalendarEventInput(input)) { "Invalid calendar event" }
+        val request = authorized(GerinAccountContract.CALENDAR_EVENTS_PATH, accessToken)
+            .post(GerinAccountJson.calendarEventBody(input).jsonRequestBody())
+            .build()
+        val response = executeFeatureJson(client, request)
+        if (response.code != 201) throw AgentContractException("Create calendar event expected HTTP 201")
+        return GerinAccountJson.parseCalendarEventMutation(response.body)
+    }
+
+    /** PATCH /account/calendar/<id> with revision; conflicts map to 409. */
+    suspend fun updateCalendarEvent(
+        accessToken: String,
+        id: String,
+        revision: Long,
+        input: AccountCalendarEventInput,
+    ): AccountCalendarEvent {
+        require(isValidCalendarEventId(id) && revision > 0L) { "Invalid calendar event identity" }
+        require(isValidCalendarEventInput(input)) { "Invalid calendar event" }
+        val request = authorized(GerinAccountContract.CALENDAR_EVENTS_PATH + "/" + id, accessToken)
+            .patch(GerinAccountJson.calendarEventBody(input, revision).jsonRequestBody())
+            .build()
+        val response = executeFeatureJson(client, request)
+        if (response.code != 200) throw AgentContractException("Update calendar event expected HTTP 200")
+        return GerinAccountJson.parseCalendarEventMutation(response.body, id)
+    }
+
+    /** DELETE /account/calendar/<id>?revision=N (soft tombstone). */
+    suspend fun deleteCalendarEvent(accessToken: String, id: String, revision: Long) {
+        require(isValidCalendarEventId(id) && revision > 0L) { "Invalid calendar event identity" }
+        val request = authorized(
+            GerinAccountContract.CALENDAR_EVENTS_PATH + "/" + id,
+            accessToken,
+            query = mapOf("revision" to revision.toString()),
+        ).delete().build()
+        val response = executeFeatureJson(client, request, allowEmpty = true)
+        if (response.body.isNotBlank()) GerinAccountJson.parseCalendarDeleteAck(response.body, id)
     }
 
     /** POST /account/schedules {action,id}. Resume may answer 402 E_SUBSCRIPTION. */
@@ -332,6 +416,18 @@ class GerinAccountApi internal constructor(
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
     }
 
+    /** PATCH /account/behavior {behavior,version}; stale versions map to 409. */
+    suspend fun patchBehavior(accessToken: String, behavior: String, version: String): AccountBehavior {
+        require(isValidBehaviorOption(behavior)) { "Invalid behavior" }
+        require(isValidBehaviorVersion(version)) { "Invalid behavior version" }
+        val request = authorized(GerinAccountContract.BEHAVIOR_PATH, accessToken)
+            .patch(GerinAccountJson.behaviorBody(behavior, version).jsonRequestBody())
+            .build()
+        val response = executeFeatureJson(client, request)
+        if (response.code != 200) throw AgentContractException("Patch behavior expected HTTP 200")
+        return GerinAccountJson.parseBehavior(response.body)
+    }
+
     /** PUT /account/timezone {timeZone}. Null restores the server default. */
     suspend fun putTimeZone(accessToken: String, timeZone: String?) {
         require(timeZone == null || isValidIanaTimeZone(timeZone)) { "Invalid timezone" }
@@ -365,7 +461,7 @@ class GerinAccountApi internal constructor(
             .header("Cache-Control", "no-store")
             .header("Authorization", "Bearer $accessToken")
             .apply {
-                if (vaultToken != null) header(GerinVaultContract.TOKEN_HEADER, vaultToken)
+                if (!vaultToken.isNullOrEmpty()) header(GerinVaultContract.TOKEN_HEADER, vaultToken)
             }
     }
 }

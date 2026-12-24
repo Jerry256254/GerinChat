@@ -3,7 +3,6 @@
     <string name="gerin_tools_count">%1$d sur %2$d</string>
     <string name="gerin_tools_limit_reached">8 outils maximum</string>
     <string name="gerin_tools_space">Space</string>
-    <string name="gerin_tools_miniapp">Mini-app</string>
     <string name="gerin_tools_office">Office</string>
     <string name="gerin_tools_video">Vidéo</string>
     <string name="gerin_tools_name_hint">Nom</string>
@@ -18,19 +17,14 @@
     <string name="gerin_tools_files_desc">Joindre un fichier</string>
     <string name="gerin_tools_spaces">Espaces</string>
     <string name="gerin_tools_spaces_desc">Utiliser l’un de vos Spaces</string>
-    <string name="gerin_tools_miniapps">Mini-applis</string>
-    <string name="gerin_tools_miniapps_desc">Utiliser une mini-appli</string>
     <string name="gerin_tools_office_desc">Word, Excel ou PowerPoint</string>
     <string name="gerin_tools_video_desc">Créer une vidéo motion design</string>
     <string name="gerin_tools_choose_space">Choisir un espace</string>
-    <string name="gerin_tools_choose_miniapp">Choisir une mini-appli</string>
     <string name="gerin_tools_create_space">Créer un espace</string>
     <string name="gerin_tools_create_space_desc">Laissez Gerin le créer</string>
-    <string name="gerin_tools_create_miniapp">Créer une mini-appli</string>
     <string name="gerin_tools_loading">Chargement…</string>
     <string name="gerin_tools_no_spaces">Pas encore d’espaces.</string>
     <string name="gerin_tools_spaces_error">Impossible de charger les espaces.</string>
-    <string name="gerin_tools_miniapps_unavailable">Les mini-applis existantes apparaîtront ici lorsque l’API native sera disponible.</string>
     <string name="gerin_tools_word_desc">Document Word</string>
     <string name="gerin_tools_excel_desc">Feuille de calcul Excel</string>
     <string name="gerin_tools_powerpoint_desc">Présentation PowerPoint</string>

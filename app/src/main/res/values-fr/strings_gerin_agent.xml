@@ -39,6 +39,9 @@
     <string name="gerin_agent_notice_revoke_server_failed">Impossible de confirmer la déconnexion.</string>
     <string name="gerin_agent_notice_too_many">Trop de fichiers.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_error_notification">La tâche Gerin a échoué. Ouvrez le chat pour plus de détails.</string>
+    <string name="gerin_ntfy_fallback_channel">Gerin – réception de secours</string>
+    <string name="gerin_ntfy_fallback_text">Réception des messages lorsque UnifiedPush est indisponible</string>
     <string name="gerin_agent_profile_open">Ouvrir le profil de Gerin</string>
     <string name="gerin_agent_soul">ÂME</string>
     <string name="gerin_agent_memory">MÉMOIRE</string>

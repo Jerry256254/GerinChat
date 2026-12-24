@@ -39,6 +39,9 @@
     <string name="gerin_agent_notice_revoke_server_failed">Trennung konnte nicht bestätigt werden.</string>
     <string name="gerin_agent_notice_too_many">Zu viele Anhänge.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_error_notification">Die Gerin-Aufgabe ist fehlgeschlagen. Öffne den Chat für Details.</string>
+    <string name="gerin_ntfy_fallback_channel">Gerin – Backup-Empfang</string>
+    <string name="gerin_ntfy_fallback_text">Nachrichtenempfang, wenn UnifiedPush nicht verfügbar ist</string>
     <string name="gerin_agent_profile_open">Gerin-Profil öffnen</string>
     <string name="gerin_agent_soul">SEELE</string>
     <string name="gerin_agent_memory">GEDÄCHTNIS</string>

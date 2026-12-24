@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +88,7 @@ fun GerinFeatureContent(
         GerinFeature.USAGE -> AccountUsageFeature(viewModel, noticeCode, onBack)
         GerinFeature.CONNECTORS -> AccountConnectorsFeature(viewModel, noticeCode, onBack)
         GerinFeature.CALENDAR -> AccountCalendarFeature(viewModel, noticeCode, onBack)
+        GerinFeature.AGENDA -> CalendarAgendaFeature(viewModel, noticeCode, onBack)
         GerinFeature.GMAIL -> AccountGmailFeature(viewModel, noticeCode, onBack)
         GerinFeature.SCHEDULES -> AccountSchedulesFeature(viewModel, noticeCode, onBack)
         GerinFeature.BRAIN -> AccountBrainFeature(viewModel, noticeCode, onBack)
@@ -110,6 +110,8 @@ internal fun FeaturePage(
     compact: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
+    val domainConflictHandled = errorCode == "E_VERSION_CONFLICT" &&
+        (noticeCode == "BEHAVIOR_CONFLICT" || noticeCode == "CALENDAR_CONFLICT")
     Column(
         modifier = Modifier.fillMaxWidth().then(
             if (compact) Modifier else Modifier.fillMaxHeight(0.86f),
@@ -175,7 +177,7 @@ internal fun FeaturePage(
                     FeatureMessage(text = featureNoticeText(noticeCode), error = false)
                 }
             }
-            if (errorCode != null) {
+            if (errorCode != null && !domainConflictHandled) {
                 item(key = "error") {
                     FeatureMessage(text = featureErrorText(errorCode), error = true)
                 }
@@ -1208,18 +1210,12 @@ private fun VaultFeature(
     onBack: () -> Unit,
 ) {
     val credentials by viewModel.vaultCredentials.collectAsState()
-    val locked by viewModel.vaultLocked.collectAsState()
     val scopeRequired by viewModel.vaultScopeRequired.collectAsState()
     val busy by viewModel.vaultBusy.collectAsState()
     val errorCode by viewModel.vaultError.collectAsState()
     var consentOpen by remember { mutableStateOf(false) }
     var addOpen by remember { mutableStateOf(false) }
-    var password by remember { mutableStateOf("") }
-    var totp by remember { mutableStateOf("") }
     var credentialAction by remember { mutableStateOf<CredentialAction?>(null) }
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.lockVault() }
-    }
     FeaturePage(
         title = stringResource(R.string.gerin_agent_password_manager),
         subtitle = stringResource(R.string.gerin_vault_subtitle),
@@ -1229,19 +1225,11 @@ private fun VaultFeature(
         noticeCode = noticeCode,
     ) {
         item(key = "security-note") {
-            Column {
-                Text(
-                    text = stringResource(R.string.gerin_vault_password_never_returned),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.gerin_vault_token_expiry),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-            }
+            Text(
+                text = stringResource(R.string.gerin_vault_password_never_returned),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (scopeRequired) {
             item(key = "pairing-required") {
@@ -1263,60 +1251,7 @@ private fun VaultFeature(
             }
         } else if (errorCode == "VAULT_NOT_PAIRED") {
             item(key = "not-paired") { FeatureEmpty(stringResource(R.string.gerin_feature_not_paired)) }
-        } else if (locked) {
-            item(key = "unlock") {
-                AppCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-                        Text(
-                            text = stringResource(R.string.gerin_vault_unlock_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = stringResource(R.string.gerin_vault_unlock_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = HertzDimensions.Grid, bottom = HertzDimensions.GridLarge),
-                        )
-                        HertzTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text(stringResource(R.string.gerin_vault_password_label)) },
-                            singleLine = true,
-                            enabled = !busy,
-                            visualTransformation = PasswordVisualTransformation(),
-                        )
-                        HertzTextField(
-                            value = totp,
-                            onValueChange = { totp = it },
-                            label = { Text(stringResource(R.string.gerin_vault_totp_label)) },
-                            singleLine = true,
-                            enabled = !busy,
-                            modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                        )
-                        GlassPillButton(
-                            text = stringResource(R.string.gerin_vault_unlock),
-                            onClick = {
-                                viewModel.unlockVault(password, totp) {
-                                    password = ""
-                                    totp = ""
-                                }
-                            },
-                            enabled = !busy && password.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
-                        )
-                    }
-                }
-            }
         } else {
-            item(key = "lock") {
-                GlassTextButton(
-                    text = stringResource(R.string.gerin_vault_lock),
-                    onClick = viewModel::lockVault,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             item(key = "add") {
                 GlassPillButton(
                     text = stringResource(R.string.gerin_vault_add_title),
@@ -1583,6 +1518,8 @@ internal fun featureNoticeText(code: String): String = stringResource(
         "ACCOUNT_SYNC_STARTED" -> R.string.gerin_account_sync_started
         "ACCOUNT_SCHEDULE_UPDATED" -> R.string.gerin_account_schedule_updated
         "BEHAVIOR_PROFILE_INCOMPLETE" -> R.string.gerin_account_behavior_incomplete
+        "BEHAVIOR_CONFLICT" -> R.string.gerin_account_behavior_conflict
+        "CALENDAR_CONFLICT" -> R.string.gerin_calendar_conflict
         "LINK_COPIED" -> R.string.gerin_feature_link_copied
         "COPY_FAILED" -> R.string.gerin_feature_copy_failed
         "OPEN_FAILED" -> R.string.gerin_feature_open_failed

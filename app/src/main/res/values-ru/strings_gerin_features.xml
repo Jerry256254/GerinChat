@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">Галерея публична и не требует входа.</string>
     <string name="gerin_vault_subtitle">Сохранённые учётные данные. Приложение никогда не читает существующие пароли.</string>
     <string name="gerin_vault_consent_title">Разрешить менеджер паролей?</string>
-    <string name="gerin_vault_consent_body">Требуется новое подключение с разрешением gerin.agent.vault. После разблокировки паролем доступ действует 10 минут. Приложение никогда не получает существующие пароли; оно может только добавлять новые, показывать метаданные, удалять их или отзывать автоматическое использование.</string>
+    <string name="gerin_vault_consent_body">Требуется новое подключение с разрешением gerin.agent.vault. Обычные операции затем используют учетные данные связанного устройства без пароля, TOTP и повторной разблокировки. Приложение никогда не получает существующие пароли; оно может только добавлять новые, показывать метаданные, удалять их или отзывать автоматическое использование.</string>
     <string name="gerin_vault_consent_confirm">Понимаю, подключить заново</string>
     <string name="gerin_vault_pairing_required">Для менеджера паролей нужно новое подключение с отдельным согласием.</string>
     <string name="gerin_vault_unlock_title">Разблокировать Vault</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Поиск часового пояса</string>
     <string name="gerin_profile_usage_remaining">Осталось %1$s</string>
     <string name="gerin_account_behavior_incomplete">Сервер не вернул полный профиль, поэтому Behavior не сохранён. Повтори попытку позже.</string>
+    <string name="gerin_account_behavior_balanced">Сбалансированный</string>
+    <string name="gerin_account_behavior_balanced_description">Естественная длина и подробность ответов.</string>
+    <string name="gerin_account_behavior_concise">Краткий</string>
+    <string name="gerin_account_behavior_concise_description">Более короткие ответы сразу по сути.</string>
+    <string name="gerin_account_behavior_thorough">Подробный</string>
+    <string name="gerin_account_behavior_thorough_description">Больше контекста, объяснений и шагов.</string>
+    <string name="gerin_account_behavior_conflict">Профиль изменился. Текущее состояние загружено; выберите вариант ещё раз.</string>
+    <string name="gerin_profile_open_calendar">Календарь</string>
+    <string name="gerin_calendar_conflict">Событие изменилось. Календарь обновлён; повторите действие.</string>
+    <string name="gerin_calendar_agenda_subtitle">События и действия по месяцам.</string>
+    <string name="gerin_calendar_previous_month">Предыдущий месяц</string>
+    <string name="gerin_calendar_next_month">Следующий месяц</string>
+    <string name="gerin_calendar_today">Сегодня</string>
+    <string name="gerin_calendar_add_event">Добавить событие</string>
+    <string name="gerin_calendar_edit_event">Изменить событие</string>
+    <string name="gerin_calendar_empty_month">В этом месяце нет событий.</string>
+    <string name="gerin_calendar_all_day">весь день</string>
+    <string name="gerin_calendar_mark_done">Отметить выполненным</string>
+    <string name="gerin_calendar_reopen">Открыть снова</string>
+    <string name="gerin_calendar_delete_title">Удалить событие?</string>
+    <string name="gerin_calendar_delete_body">«%1$s» будет перемещено в корзину.</string>
+    <string name="gerin_calendar_event_title">Название</string>
+    <string name="gerin_calendar_event_date">Дата (ГГГГ-ММ-ДД)</string>
+    <string name="gerin_calendar_event_end_date">Дата окончания (необязательно, ГГГГ-ММ-ДД)</string>
+    <string name="gerin_calendar_event_time">Время (ЧЧ:ММ; пусто = весь день)</string>
+    <string name="gerin_calendar_event_end_time">Время окончания (необязательно, ЧЧ:ММ)</string>
+    <string name="gerin_calendar_event_notes">Заметки</string>
+    <string name="gerin_calendar_event_done">Выполнено</string>
+    <string name="gerin_calendar_invalid">Проверьте название, дату, время и часовой пояс. Время — ЧЧ:ММ, дата — ГГГГ-ММ-ДД.</string>
 </resources>

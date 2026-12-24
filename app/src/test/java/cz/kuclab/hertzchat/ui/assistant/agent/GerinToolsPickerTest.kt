@@ -32,9 +32,8 @@ class GerinToolsPickerTest {
     }
 
     @Test
-    fun `create actions use the same wire labels as the web`() {
+    fun `create space uses the same wire label as the web`() {
         assertEquals(AgentTool(type = "space", name = "New Space"), newSpaceAgentTool())
-        assertEquals(AgentTool(type = "miniapp", name = "New mini-app"), newMiniAppAgentTool())
     }
 
     @Test
@@ -56,10 +55,14 @@ class GerinToolsPickerTest {
     }
 
     @Test
+    fun `web-only miniapps cannot be selected in the native composer`() {
+        assertFalse(agentToolRowEnabled(emptyList(), AgentTool(type = "miniapp", name = "Calendar")))
+    }
+
+    @Test
     fun `popup dismissal returns from subpages before closing root`() {
         assertTrue(agentToolMenuShouldCloseOnDismiss(GerinToolMenuPage.ROOT))
         assertFalse(agentToolMenuShouldCloseOnDismiss(GerinToolMenuPage.SPACES))
-        assertFalse(agentToolMenuShouldCloseOnDismiss(GerinToolMenuPage.MINIAPPS))
         assertFalse(agentToolMenuShouldCloseOnDismiss(GerinToolMenuPage.OFFICE))
     }
 
@@ -69,7 +72,6 @@ class GerinToolsPickerTest {
             HertzIcons.Photos,
             HertzIcons.Files,
             HertzIcons.Spaces,
-            HertzIcons.MiniApps,
             HertzIcons.Office,
             HertzIcons.Video,
             HertzIcons.Plus,

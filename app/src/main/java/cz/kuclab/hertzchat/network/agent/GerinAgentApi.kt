@@ -126,7 +126,7 @@ class GerinAgentApi internal constructor(
         attachmentIds: List<String>,
         tools: List<AgentTool> = emptyList(),
     ): AgentSendReceipt {
-        require(isValidAgentToolSelection(tools)) { "Invalid tool selection" }
+        require(isValidOutgoingAgentToolSelection(tools)) { "Invalid tool selection" }
         val fields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
             "clientMessageId" to JsonPrimitive(clientMessageId),
             "text" to JsonPrimitive(text),
@@ -193,13 +193,19 @@ class GerinAgentApi internal constructor(
         clientUploadId: String,
         file: File,
         mimeType: String,
+        displayName: String,
     ): AgentUploadReceipt {
         require(file.isFile && file.length() > 0L) { "Upload file is missing" }
+        require(displayName.isNotBlank() && displayName.length <= 160 && displayName.none { it.isISOControl() }) {
+            "Invalid display name"
+        }
         val mediaType = mimeType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("clientUploadId", clientUploadId)
-            .addFormDataPart("file", file.name.take(160), file.asRequestBody(mediaType))
+            // The staged file has a random UUID name. The server must receive the
+            // user's real filename so extension/MIME handling and downloads work.
+            .addFormDataPart("file", displayName, file.asRequestBody(mediaType))
             .build()
         return GerinAgentJson.parseUploadReceipt(
             executeJson(
@@ -263,6 +269,45 @@ class GerinAgentApi internal constructor(
             ),
             allowEmpty = true,
         )
+    }
+
+    suspend fun notifyUnifiedPush(
+        accessToken: String,
+        action: String,
+        endpoint: String? = null,
+    ): AgentNotifyReceipt {
+        require(action in setOf("set", "rotate", "disable"))
+        val canonicalEndpoint = endpoint?.let {
+            AgentPushContract.validatedEndpoint(it)
+                ?: throw IllegalArgumentException("Invalid UnifiedPush endpoint")
+        }
+        require((action == "disable") == (canonicalEndpoint == null)) {
+            "UnifiedPush endpoint is required except for disable"
+        }
+        val fields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
+            "action" to JsonPrimitive(action),
+            "transport" to JsonPrimitive("unifiedpush"),
+        )
+        if (canonicalEndpoint != null) fields["endpoint"] = JsonPrimitive(canonicalEndpoint)
+        val response = executeJson(
+            authorized(
+                GerinAgentContract.CHANNEL_BASE_PATH + "/notify-topic",
+                accessToken,
+                jsonPost(JsonObject(fields).toString()),
+            ),
+            allowEmpty = true,
+        )
+        val receipt = if (response.body.isBlank()) {
+            AgentNotifyReceipt(notifyEnabled = action != "disable", transport = "unifiedpush")
+        } else {
+            GerinAgentJson.parseNotifyReceipt(response.body)
+        }
+        if (receipt.notifyEnabled != (action != "disable") ||
+            (receipt.transport != null && receipt.transport != "unifiedpush")
+        ) {
+            throw AgentContractException("Unexpected UnifiedPush registration receipt")
+        }
+        return receipt
     }
 
     suspend fun resync(accessToken: String) {

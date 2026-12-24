@@ -39,6 +39,9 @@
     <string name="gerin_agent_notice_revoke_server_failed">Не удалось подтвердить отключение.</string>
     <string name="gerin_agent_notice_too_many">Слишком много файлов.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_error_notification">Задача Gerin завершилась ошибкой. Откройте чат для подробностей.</string>
+    <string name="gerin_ntfy_fallback_channel">Gerin — резервная доставка</string>
+    <string name="gerin_ntfy_fallback_text">Получение сообщений, когда UnifiedPush недоступен</string>
     <string name="gerin_agent_profile_open">Открыть профиль Gerin</string>
     <string name="gerin_agent_soul">ДУША</string>
     <string name="gerin_agent_memory">ПАМЯТЬ</string>

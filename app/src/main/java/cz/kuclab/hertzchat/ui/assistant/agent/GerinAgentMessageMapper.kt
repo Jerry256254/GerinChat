@@ -1,5 +1,11 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.MessageEntity
@@ -26,6 +32,25 @@ data class GerinAgentMessageRow(
     val structuredContent: AgentStructuredContent? = null,
     val structuredSpaces: List<AgentSpaceAttachment> = emptyList(),
 )
+
+@Composable
+fun rememberGerinAgentMessageRows(
+    messages: List<AgentMessage>,
+    spaces: List<AgentSpace> = emptyList(),
+): List<GerinAgentMessageRow> {
+    // Initial history is available immediately; every later emission keeps the
+    // previous rows visible while JSON parsing and grouping run off the main thread.
+    val rows = remember { mutableStateOf(gerinAgentMessageRows(messages, spaces)) }
+    LaunchedEffect(messages, spaces) {
+        val messageSnapshot = messages
+        val spaceSnapshot = spaces
+        val mapped = withContext(Dispatchers.IO) {
+            gerinAgentMessageRows(messageSnapshot, spaceSnapshot)
+        }
+        rows.value = mapped
+    }
+    return rows.value
+}
 
 fun gerinAgentMessageRows(
     messages: List<AgentMessage>,

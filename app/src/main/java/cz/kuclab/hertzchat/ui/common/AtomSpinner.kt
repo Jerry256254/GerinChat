@@ -5,10 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -34,11 +34,13 @@ fun AtomSpinner(
     durationMs: Int = DEFAULT_ATOM_DURATION_MS,
     /** False keeps the same static mark without starting an infinite transition. */
     animated: Boolean = true,
-    angleOverride: Float? = null,
+    angleOverride: State<Float>? = null,
 ) {
     val localAngle = rememberAtomAngle(HertzMotion.reduced || !animated || angleOverride != null, durationMs)
-    val angle = angleOverride ?: localAngle
     Canvas(modifier = Modifier.size(size).then(modifier)) {
+        // Snapshot state is read in the draw phase. The frame clock therefore
+        // invalidates this small Canvas, not the screen that owns the rows.
+        val angle = angleOverride?.value ?: localAngle
         val d = size.toPx().coerceAtMost(this.size.minDimension)
         val r = d / 2f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -56,20 +58,23 @@ fun AtomSpinner(
     }
 }
 
-/** One frame clock for all pending indicators on a screen; idle screens do no work. */
+/**
+ * One frame clock for all pending indicators on a screen; idle screens do no work.
+ * Callers pass the State itself and read `.value` only inside a draw lambda.
+ */
 @Composable
-fun rememberSharedAtomAngle(enabled: Boolean): Float {
-    var angle by remember { mutableFloatStateOf(0f) }
+fun rememberSharedAtomAngle(enabled: Boolean): State<Float> {
+    val angle = remember { mutableFloatStateOf(0f) }
     val reduced = HertzMotion.reduced
     LaunchedEffect(enabled, reduced) {
         if (!enabled || reduced) {
-            angle = 0f
+            angle.floatValue = 0f
             return@LaunchedEffect
         }
         val startedAt = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
-                angle = (((now - startedAt) / (DEFAULT_ATOM_DURATION_MS * 1_000_000f)) * 360f) % 360f
+                angle.floatValue = (((now - startedAt) / (DEFAULT_ATOM_DURATION_MS * 1_000_000f)) * 360f) % 360f
             }
         }
     }

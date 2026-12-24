@@ -1,6 +1,7 @@
 package cz.kuclab.hertzchat.data.db
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,21 +44,39 @@ class MessageGroupingTest {
         assertTrue(groups.all { it.items.size == 2 })
     }
 
+    @Test
+    fun `shared animation clock is needed only for actual outgoing pending rows`() {
+        val sent = groupLogicalMessages(listOf(message("sent", timestamp = 1)))
+        assertFalse(hasPendingOutgoingMessages(sent))
+
+        val pending = groupLogicalMessages(
+            listOf(message("pending", timestamp = 2, deliveryState = DeliveryState.SENDING)),
+        )
+        assertTrue(hasPendingOutgoingMessages(pending))
+
+        val incomingPending = groupLogicalMessages(
+            listOf(message("incoming", timestamp = 3, fromMe = false, deliveryState = DeliveryState.PENDING)),
+        )
+        assertFalse(hasPendingOutgoingMessages(incomingPending))
+    }
+
     private fun message(
         id: String,
         batchId: String? = null,
         batchIndex: Int = 0,
         batchTotal: Int = 1,
         timestamp: Long,
+        fromMe: Boolean = true,
+        deliveryState: DeliveryState = DeliveryState.SENT,
     ) = MessageEntity(
         messageId = id,
         contactId = "thread",
-        fromMe = true,
+        fromMe = fromMe,
         type = MessageType.TEXT,
         text = id,
         timestamp = timestamp,
         seq = timestamp,
-        deliveryState = DeliveryState.SENT,
+        deliveryState = deliveryState,
         batchId = batchId,
         batchIndex = batchIndex,
         batchTotal = batchTotal,

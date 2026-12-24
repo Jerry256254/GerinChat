@@ -31,6 +31,13 @@ class AgentAttachmentTypesTest {
     }
 
     @Test
+    fun `server allowlist comparison ignores casing and MIME parameters`() {
+        assertTrue(isAgentMimeAllowed("Text/Plain; charset=utf-8", setOf("text/plain")))
+        assertTrue(isAgentMimeAllowed("text/plain", setOf("Text/Plain; charset=utf-8")))
+        assertFalse(isAgentMimeAllowed("image/png", setOf("text/plain")))
+    }
+
+    @Test
     fun `preview kinds cover GIF and all documented video extensions`() {
         assertEquals(AgentAttachmentKind.IMAGE, agentAttachmentKind("a.gif", "image/gif"))
         assertEquals(AgentAttachmentKind.IMAGE, agentAttachmentKind("a.png", "application/octet-stream"))

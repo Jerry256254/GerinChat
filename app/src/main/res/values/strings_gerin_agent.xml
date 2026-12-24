@@ -39,6 +39,9 @@
     <string name="gerin_agent_notice_revoke_server_failed">Odpojení se nepodařilo potvrdit.</string>
     <string name="gerin_agent_notice_too_many">Moc příloh.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_error_notification">Úloha Gerina selhala. Otevři chat pro podrobnosti.</string>
+    <string name="gerin_ntfy_fallback_channel">Gerin – záložní příjem</string>
+    <string name="gerin_ntfy_fallback_text">Příjem zpráv, když UnifiedPush není dostupný</string>
     <string name="gerin_agent_profile_open">Otevřít profil Gerina</string>
     <string name="gerin_agent_soul">SOUL</string>
     <string name="gerin_agent_memory">PAMĚŤ</string>

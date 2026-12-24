@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
@@ -48,7 +50,7 @@ fun LogicalMessageBubble(
     onDownload: (MessageEntity) -> Unit = {},
     onOpenFile: (MessageEntity) -> Unit = {},
     animatePending: Boolean = true,
-    pendingAngle: Float? = null,
+    pendingAngle: State<Float>? = null,
     onLongClick: (() -> Unit)? = null,
     /** Optional native renderer used only by the Gerin channel timeline. */
     textRenderer: (@Composable (MessageEntity) -> Unit)? = null,
@@ -79,50 +81,45 @@ fun LogicalMessageBubble(
                 GlassAvatar(
                     nickname = senderNickname.orEmpty(),
                     avatarPath = senderAvatarPath,
-                    modifier = Modifier.padding(end = HertzDimensions.Grid),
+                    modifier = Modifier.padding(end = HertzDimensions.GridMedium),
                     size = HertzDimensions.AvatarSizeTiny,
                 )
             }
-            Column {
+            Column(horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start) {
                 if (showSender && !fromMe) {
                     Text(
                         senderNickname.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = HertzGlass.accentText(),
-                        modifier = Modifier.padding(start = HertzDimensions.Grid, bottom = HertzDimensions.Grid),
+                        modifier = Modifier.padding(bottom = HertzDimensions.Grid),
                     )
                 }
-                Box(
-                    modifier = Modifier.fillMaxWidth(0.8f),
-                    contentAlignment = if (fromMe) Alignment.CenterEnd else Alignment.CenterStart,
-                ) {
-                    if (isBatch) {
-                        BatchBubble(
-                            items = items,
-                            fill = bubbleFill,
-                            shape = bubbleShape,
-                            textColor = textColor,
-                            searchQuery = searchQuery,
-                            onDownload = onDownload,
-                            onOpenFile = onOpenFile,
-                            onLongClick = onLongClick,
-                            textRenderer = textRenderer,
-                        )
-                    } else {
-                        SingleBubble(
-                            message = first,
-                            fill = bubbleFill,
-                            shape = bubbleShape,
-                            textColor = textColor,
-                            searchQuery = searchQuery,
-                            threadMedia = threadMedia,
-                            onDownload = onDownload,
-                            onOpenFile = onOpenFile,
-                            onLongClick = onLongClick,
-                            textRenderer = textRenderer,
-                        )
-                    }
+                if (isBatch) {
+                    BatchBubble(
+                        items = items,
+                        fill = bubbleFill,
+                        shape = bubbleShape,
+                        textColor = textColor,
+                        searchQuery = searchQuery,
+                        onDownload = onDownload,
+                        onOpenFile = onOpenFile,
+                        onLongClick = onLongClick,
+                        textRenderer = textRenderer,
+                    )
+                } else {
+                    SingleBubble(
+                        message = first,
+                        fill = bubbleFill,
+                        shape = bubbleShape,
+                        textColor = textColor,
+                        searchQuery = searchQuery,
+                        threadMedia = threadMedia,
+                        onDownload = onDownload,
+                        onOpenFile = onOpenFile,
+                        onLongClick = onLongClick,
+                        textRenderer = textRenderer,
+                    )
                 }
             }
         }
@@ -150,13 +147,13 @@ private fun SingleBubble(
             shadowElevation = HertzDimensions.NoElevation,
             onLongClick = onLongClick,
             modifier = Modifier.widthIn(
-                min = HertzDimensions.MessageBubbleMinWidth,
+                min = singleBubbleMinWidth(message.type),
                 max = HertzDimensions.MessageBubbleMaxWidth,
             ),
         ) {
             val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium)
             if (textRenderer != null) {
-                textRenderer(message)
+                Box(modifier = pad) { textRenderer(message) }
             } else if (searchQuery.isBlank()) {
                 CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
             } else {
@@ -179,12 +176,10 @@ private fun SingleBubble(
             shape = shape,
             fill = fill,
             shadowElevation = HertzDimensions.NoElevation,
-            modifier = Modifier
-                .widthIn(
-                    min = HertzDimensions.AttachmentBubbleMinWidth,
-                    max = HertzDimensions.MessageBubbleMaxWidth,
-                )
-                .fillMaxWidth(),
+            modifier = Modifier.widthIn(
+                min = singleBubbleMinWidth(message.type),
+                max = HertzDimensions.MessageBubbleMaxWidth,
+            ),
         ) {
             VoiceBubble(message, onSurface = textColor, accent = textColor, onDownload = onDownload)
         }
@@ -192,12 +187,10 @@ private fun SingleBubble(
             shape = shape,
             fill = fill,
             shadowElevation = HertzDimensions.NoElevation,
-            modifier = Modifier
-                .widthIn(
-                    min = HertzDimensions.AttachmentBubbleMinWidth,
-                    max = HertzDimensions.MessageBubbleMaxWidth,
-                )
-                .fillMaxWidth(),
+            modifier = Modifier.widthIn(
+                min = singleBubbleMinWidth(message.type),
+                max = HertzDimensions.MessageBubbleMaxWidth,
+            ),
         ) {
             FileBubble(message, onSurface = textColor, onOpenFile = onOpenFile, onDownload = onDownload)
         }
@@ -228,58 +221,64 @@ private fun BatchBubble(
         shadowElevation = HertzDimensions.NoElevation,
         onLongClick = onLongClick,
         modifier = Modifier.widthIn(
-            min = HertzDimensions.MessageBubbleMinWidth,
+            min = batchBubbleMinWidth(
+                hasMedia = media.isNotEmpty(),
+                hasText = textItems.isNotEmpty(),
+                hasAttachments = other.isNotEmpty(),
+            ),
             max = HertzDimensions.MessageBubbleMaxWidth,
         ),
     ) {
-        Column(modifier = Modifier.padding(if (media.isEmpty()) HertzDimensions.NoSpace else HertzDimensions.GridMedium)) {
+        Column {
             if (media.isNotEmpty()) {
-                val pagerState = rememberPagerState(pageCount = { media.size })
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
-                    pageSpacing = HertzDimensions.GridMedium,
-                ) { page ->
-                    val message = media[page]
-                    // The page, not a fixed-size child, owns the available size.
-                    // This prevents pageSpacing from clipping a 220dp thumbnail.
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        when (message.type) {
-                            MessageType.IMAGE -> ImageBubble(
-                                message = message,
-                                threadMedia = media,
-                                mediaIndex = page,
-                                onDownload = onDownload,
-                                shape = HertzShapes.CardInner,
-                                showEdge = false,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            MessageType.VIDEO -> VideoBubble(
-                                message = message,
-                                threadMedia = media,
-                                mediaIndex = page,
-                                onDownload = onDownload,
-                                shape = HertzShapes.CardInner,
-                                showEdge = false,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            else -> Unit
+                Column(modifier = Modifier.padding(HertzDimensions.GridMedium)) {
+                    val pagerState = rememberPagerState(pageCount = { media.size })
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.size(HertzDimensions.MediaBubbleSize),
+                        pageSpacing = HertzDimensions.GridMedium,
+                    ) { page ->
+                        val message = media[page]
+                        // The page, not a fixed-size child, owns the available size.
+                        // This prevents pageSpacing from clipping a 220dp thumbnail.
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            when (message.type) {
+                                MessageType.IMAGE -> ImageBubble(
+                                    message = message,
+                                    threadMedia = media,
+                                    mediaIndex = page,
+                                    onDownload = onDownload,
+                                    shape = HertzShapes.CardInner,
+                                    showEdge = false,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                MessageType.VIDEO -> VideoBubble(
+                                    message = message,
+                                    threadMedia = media,
+                                    mediaIndex = page,
+                                    onDownload = onDownload,
+                                    shape = HertzShapes.CardInner,
+                                    showEdge = false,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                else -> Unit
+                            }
                         }
                     }
-                }
-                if (media.size > 1) {
-                    Text(
-                        "${pagerState.currentPage + 1}/${media.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor.copy(alpha = 0.75f),
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = HertzDimensions.Grid),
-                    )
+                    if (media.size > 1) {
+                        Text(
+                            "${pagerState.currentPage + 1}/${media.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textColor.copy(alpha = 0.75f),
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = HertzDimensions.Grid),
+                        )
+                    }
                 }
             }
             textItems.forEach { message ->
-                val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = if (media.isEmpty()) HertzDimensions.GridMedium else HertzDimensions.GridMedium)
+                val pad = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium)
                 if (textRenderer != null) {
-                    textRenderer(message)
+                    Box(modifier = pad) { textRenderer(message) }
                 } else if (searchQuery.isBlank()) {
                     CollapsibleMessageText(message.text.orEmpty(), color = textColor, modifier = pad)
                 } else {
@@ -297,6 +296,20 @@ private fun BatchBubble(
     }
 }
 
+internal fun singleBubbleMinWidth(type: MessageType): Dp =
+    if (type == MessageType.VOICE || type == MessageType.FILE) {
+        HertzDimensions.AttachmentBubbleMinWidth
+    } else {
+        HertzDimensions.MessageBubbleMinWidth
+    }
+
+internal fun batchBubbleMinWidth(hasMedia: Boolean, hasText: Boolean, hasAttachments: Boolean): Dp =
+    if (!hasMedia && !hasText && hasAttachments) {
+        HertzDimensions.AttachmentBubbleMinWidth
+    } else {
+        HertzDimensions.MessageBubbleMinWidth
+    }
+
 internal fun privateDeliveryState(items: List<MessageEntity>): DeliveryState = when {
     items.any { it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING } -> DeliveryState.PENDING
     items.any { it.deliveryState == DeliveryState.FAILED } -> DeliveryState.FAILED
@@ -307,7 +320,7 @@ internal fun deliveryIndicatorVisible(state: DeliveryState): Boolean =
     state == DeliveryState.PENDING || state == DeliveryState.SENDING
 
 @Composable
-private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, animatePending: Boolean, pendingAngle: Float?) {
+private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, animatePending: Boolean, pendingAngle: State<Float>?) {
     if (!fromMe) return
     val state = privateDeliveryState(items)
     // Privacy and visual calm: no sent, delivered, read or failed glyphs.
@@ -318,7 +331,7 @@ private fun DeliveryIndicator(items: List<MessageEntity>, fromMe: Boolean, anima
         color = HertzGlass.contentOnGlass().copy(alpha = 0.65f),
         size = HertzDimensions.IconSizeSmall,
         modifier = Modifier
-            .padding(top = HertzDimensions.Grid, bottom = HertzDimensions.Grid, end = HertzDimensions.GridMedium)
+            .padding(top = HertzDimensions.Grid, bottom = HertzDimensions.Grid)
             .semantics { contentDescription = description },
         animated = animatePending,
         angleOverride = pendingAngle,

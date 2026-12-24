@@ -601,6 +601,15 @@ fun FileBubble(
 ) {
     val file = message.mediaPath?.let { File(it) }
     val name = message.mediaFileName ?: file?.name ?: stringResource(R.string.common_file)
+    val fileSize by produceState<Long?>(
+        initialValue = null,
+        key1 = message.messageId,
+        key2 = message.mediaPath,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            file?.takeIf { it.exists() }?.length()
+        }
+    }
 
     // Same feedback language as the GlassMenuItem rows: no ripple, a short tint
     // while held and an instant focus ring; the viewer still opens on release.
@@ -622,9 +631,9 @@ fun FileBubble(
         )
         Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
             Text(name, color = onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            file?.takeIf { it.exists() }?.let {
+            fileSize?.let { bytes ->
                 Text(
-                    formatFileSize(it.length()),
+                    formatFileSize(bytes),
                     color = onSurface.copy(alpha = 0.7f),
                     style = MaterialTheme.typography.labelSmall,
                 )

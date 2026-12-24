@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">Die Galerie ist öffentlich und erfordert keine Anmeldung.</string>
     <string name="gerin_vault_subtitle">Gespeicherte Zugangsdaten. Die App liest niemals bestehende Passwörter.</string>
     <string name="gerin_vault_consent_title">Passwort-Manager erlauben?</string>
-    <string name="gerin_vault_consent_body">Eine neue Kopplung mit der Berechtigung gerin.agent.vault ist erforderlich. Nach dem Entsperren mit dem Passwort gilt der Zugriff für 10 Minuten. Die App erhält niemals bestehende Passwörter; sie kann nur neue hinzufügen, Metadaten anzeigen, löschen oder die automatische Verwendung widerrufen.</string>
+    <string name="gerin_vault_consent_body">Eine neue Kopplung mit der Berechtigung gerin.agent.vault ist erforderlich. Normale Vorgänge nutzen dann die Berechtigung des gekoppelten Geräts ohne Passwort, TOTP oder wiederholtes Entsperren. Die App erhält niemals bestehende Passwörter; sie kann nur neue hinzufügen, Metadaten anzeigen, löschen oder die automatische Verwendung widerrufen.</string>
     <string name="gerin_vault_consent_confirm">Ich verstehe, erneut koppeln</string>
     <string name="gerin_vault_pairing_required">Für den Passwort-Manager ist eine neue Kopplung mit separater Zustimmung erforderlich.</string>
     <string name="gerin_vault_unlock_title">Vault entsperren</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Zeitzonen suchen</string>
     <string name="gerin_profile_usage_remaining">%1$s übrig</string>
     <string name="gerin_account_behavior_incomplete">Der Server hat kein vollständiges Profil geliefert. Verhalten wurde nicht gespeichert. Bitte später erneut versuchen.</string>
+    <string name="gerin_account_behavior_balanced">Ausgewogen</string>
+    <string name="gerin_account_behavior_balanced_description">Natürliche Länge und Detailgrad der Antworten.</string>
+    <string name="gerin_account_behavior_concise">Knapp</string>
+    <string name="gerin_account_behavior_concise_description">Kürzere Antworten direkt zum Punkt.</string>
+    <string name="gerin_account_behavior_thorough">Ausführlich</string>
+    <string name="gerin_account_behavior_thorough_description">Mehr Kontext, Erklärungen und Schritte.</string>
+    <string name="gerin_account_behavior_conflict">Das Profil wurde zwischenzeitlich geändert. Der aktuelle Stand wurde geladen; bitte wähle erneut.</string>
+    <string name="gerin_profile_open_calendar">Kalender</string>
+    <string name="gerin_calendar_conflict">Das Ereignis wurde zwischenzeitlich geändert. Der Kalender wurde aktualisiert; bitte versuche es erneut.</string>
+    <string name="gerin_calendar_agenda_subtitle">Ereignisse und Aktionen übersichtlich nach Monaten.</string>
+    <string name="gerin_calendar_previous_month">Vorheriger Monat</string>
+    <string name="gerin_calendar_next_month">Nächster Monat</string>
+    <string name="gerin_calendar_today">Heute</string>
+    <string name="gerin_calendar_add_event">Ereignis hinzufügen</string>
+    <string name="gerin_calendar_edit_event">Ereignis bearbeiten</string>
+    <string name="gerin_calendar_empty_month">Keine Ereignisse in diesem Monat.</string>
+    <string name="gerin_calendar_all_day">ganztägig</string>
+    <string name="gerin_calendar_mark_done">Als erledigt markieren</string>
+    <string name="gerin_calendar_reopen">Wieder öffnen</string>
+    <string name="gerin_calendar_delete_title">Ereignis löschen?</string>
+    <string name="gerin_calendar_delete_body">„%1$s“ wird in den Papierkorb verschoben.</string>
+    <string name="gerin_calendar_event_title">Titel</string>
+    <string name="gerin_calendar_event_date">Datum (JJJJ-MM-TT)</string>
+    <string name="gerin_calendar_event_end_date">Enddatum (optional, JJJJ-MM-TT)</string>
+    <string name="gerin_calendar_event_time">Uhrzeit (HH:MM; leer = ganztägig)</string>
+    <string name="gerin_calendar_event_end_time">Endzeit (optional, HH:MM)</string>
+    <string name="gerin_calendar_event_notes">Notizen</string>
+    <string name="gerin_calendar_event_done">Erledigt</string>
+    <string name="gerin_calendar_invalid">Prüfe Titel, Datum, Uhrzeit und Zeitzone. Uhrzeit ist HH:MM und Datum JJJJ-MM-TT.</string>
 </resources>

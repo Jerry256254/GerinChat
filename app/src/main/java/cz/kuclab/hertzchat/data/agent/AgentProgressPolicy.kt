@@ -105,9 +105,21 @@ fun GerinAgentState.reconcileAgentProgress(
     }
 }
 
-/** Job presence alone never decides done; only new work rearms it after a terminal event. */
-fun shouldApplyAgentProgress(state: GerinAgentState, phase: String?): Boolean =
-    !isAwaitingFinalAgentMessage(phase) || !state.agentTerminalEventReceived
+/**
+ * Job presence alone never decides done. After a terminal final, late work
+ * phases are ignored unless the event belongs to a different, non-terminated
+ * current job. Local send/receipt paths call withProgress directly and can
+ * explicitly rearm a genuinely new job.
+ */
+fun shouldApplyAgentProgress(
+    state: GerinAgentState,
+    phase: String?,
+    rearmWork: Boolean = false,
+): Boolean {
+    if (isAwaitingFinalAgentMessage(phase) && state.agentTerminalEventReceived) return false
+    if (isActiveAgentWorkPhase(phase) && state.agentTerminalEventReceived && !rearmWork) return false
+    return true
+}
 
 /** A new job always starts at thinking; only an idempotent receipt keeps its current phase. */
 fun receiptProgress(current: AgentProgress?, wasCurrent: Boolean): AgentProgress =

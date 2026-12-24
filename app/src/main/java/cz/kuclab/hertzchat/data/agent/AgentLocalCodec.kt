@@ -7,6 +7,8 @@ import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
 import cz.kuclab.hertzchat.network.agent.features.isValidSha256Hex
+import cz.kuclab.hertzchat.network.agent.normalizeAgentMimeType
+import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -80,9 +82,7 @@ object AgentLocalCodec {
         receipt.forEachIndexed { index, remote ->
             if (assignments[index] != null) return@forEachIndexed
             val candidates = local.indices.filter { candidate ->
-                candidate !in usedLocal &&
-                    local[candidate].sizeBytes == remote.sizeBytes &&
-                    local[candidate].mimeType == remote.mimeType
+                candidate !in usedLocal && receiptMetadataMatches(remote, local[candidate])
             }
             if (candidates.size != 1) throw AgentContractException("Ambiguous attachment mapping")
             assignments[index] = candidates.single()
@@ -90,10 +90,45 @@ object AgentLocalCodec {
         }
         return receipt.mapIndexed { index, remote ->
             val localMatch = local[assignments[index]!!]
-            if (localMatch.sizeBytes != remote.sizeBytes) {
-                throw AgentContractException("Receipt attachment size mismatch")
+            if (!receiptMetadataMatches(remote, localMatch)) {
+                throw AgentContractException("Receipt attachment metadata mismatch")
             }
-            remote.copy(localPath = localMatch.localPath, checksum = localMatch.checksum)
+            val canonicalName = remote.fileName.takeIf { it.isNotBlank() && it != "attachment" }
+                ?: localMatch.fileName
+            val canonicalSize = remote.sizeBytes.takeIf { it > 0L } ?: localMatch.sizeBytes
+            remote.copy(
+                fileName = canonicalName,
+                mimeType = resolvedReceiptMime(remote, localMatch, canonicalName),
+                sizeBytes = canonicalSize,
+                localPath = localMatch.localPath,
+                checksum = localMatch.checksum,
+            )
+        }
+    }
+
+    private fun receiptMetadataMatches(remote: AgentAttachment, local: AgentAttachment): Boolean {
+        if (remote.sizeBytes < 0L || local.sizeBytes < 0L) return false
+        val remoteSize = remote.sizeBytes.takeIf { it > 0L } ?: local.sizeBytes
+        if (remoteSize != local.sizeBytes) return false
+        val remoteName = remote.fileName.takeIf { it.isNotBlank() && it != "attachment" }
+            ?: local.fileName
+        return resolvedReceiptMime(remote, local, remoteName) ==
+            resolveAgentAttachmentMimeType(local.fileName, local.mimeType)
+    }
+
+    /** Only octet-stream/missing metadata may inherit from the validated local upload. */
+    private fun resolvedReceiptMime(
+        remote: AgentAttachment,
+        local: AgentAttachment,
+        canonicalName: String,
+    ): String {
+        val declared = normalizeAgentMimeType(remote.mimeType)
+        if (declared != "application/octet-stream") return declared
+        val resolved = resolveAgentAttachmentMimeType(canonicalName, declared)
+        return if (resolved == "application/octet-stream") {
+            resolveAgentAttachmentMimeType(local.fileName, local.mimeType)
+        } else {
+            resolved
         }
     }
 

@@ -1,9 +1,6 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
-import cz.kuclab.hertzchat.network.agent.account.AccountAgentDocuments
-import cz.kuclab.hertzchat.network.agent.account.AccountHeartbeat
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GerinFeaturePoliciesTest {
@@ -44,46 +41,4 @@ class GerinFeaturePoliciesTest {
         assertEquals(null, usageResetCountdown(10L, 10L))
         assertEquals(null, usageResetCountdown(9L, 10L))
     }
-
-    @Test
-    fun `behavior update preserves the latest whole profile fields`() {
-        val update = behaviorProfileUpdate(agentDocuments(), "  calm and concise  ")
-        assertEquals("Gerin", update?.name)
-        assertEquals("Help carefully", update?.instructions)
-        assertEquals("calm and concise", update?.behavior)
-        assertEquals(true, update?.heartbeat?.enabled)
-        assertEquals(30, update?.heartbeat?.intervalMinutes)
-        assertEquals("Check", update?.heartbeat?.prompt)
-        assertEquals("conv-1", update?.heartbeat?.conversationId)
-    }
-
-    @Test
-    fun `behavior update refuses to erase omitted profile fields`() {
-        assertNull(behaviorProfileUpdate(agentDocuments(name = null), "calm"))
-        assertNull(behaviorProfileUpdate(agentDocuments(instructions = null), "calm"))
-    }
-
-    private fun agentDocuments(
-        name: String? = "Gerin",
-        instructions: String? = "Help carefully",
-    ) = AccountAgentDocuments(
-        ready = true,
-        soulContent = null,
-        memoryContent = null,
-        soulAvailable = false,
-        memoryAvailable = false,
-        soulVersion = null,
-        memoryVersion = null,
-        name = name,
-        instructions = instructions,
-        behavior = "old",
-        heartbeat = AccountHeartbeat(
-            enabled = true,
-            intervalMinutes = 30,
-            prompt = "Check",
-            conversationId = "conv-1",
-            lastRunEpochMs = null,
-        ),
-        timeZone = null,
-    )
 }

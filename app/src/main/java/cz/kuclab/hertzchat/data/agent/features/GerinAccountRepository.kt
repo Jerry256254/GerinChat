@@ -1,11 +1,16 @@
 package cz.kuclab.hertzchat.data.agent.features
 
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentSession
 import cz.kuclab.hertzchat.network.agent.account.AccountAgentDocuments
 import cz.kuclab.hertzchat.network.agent.account.AccountAgentProfileUpdate
+import cz.kuclab.hertzchat.network.agent.account.AccountBehavior
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainList
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainNodeDetail
+import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEvent
+import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput
+import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventPage
 import cz.kuclab.hertzchat.network.agent.account.AccountConnections
 import cz.kuclab.hertzchat.network.agent.account.AccountConnectorProvider
 import cz.kuclab.hertzchat.network.agent.account.AccountDreamFileContent
@@ -20,9 +25,14 @@ import cz.kuclab.hertzchat.network.agent.account.GerinAccountApi
 import cz.kuclab.hertzchat.network.agent.account.GerinAccountContract
 import cz.kuclab.hertzchat.network.agent.account.areValidConnectorCredentials
 import cz.kuclab.hertzchat.network.agent.account.isValidAccountId
+import cz.kuclab.hertzchat.network.agent.account.isValidBehaviorOption
+import cz.kuclab.hertzchat.network.agent.account.isValidBehaviorVersion
 import cz.kuclab.hertzchat.network.agent.account.isValidBrainNodePath
 import cz.kuclab.hertzchat.network.agent.account.isValidAccountSkillPath
 import cz.kuclab.hertzchat.network.agent.account.isValidAgentProfileUpdate
+import cz.kuclab.hertzchat.network.agent.account.isValidCalendarDate
+import cz.kuclab.hertzchat.network.agent.account.isValidCalendarEventId
+import cz.kuclab.hertzchat.network.agent.account.isValidCalendarEventInput
 import cz.kuclab.hertzchat.network.agent.account.isValidCalendarIcsUrl
 import cz.kuclab.hertzchat.network.agent.account.isValidConnectorProviderId
 import cz.kuclab.hertzchat.network.agent.account.isValidDreamFileName
@@ -35,6 +45,7 @@ import cz.kuclab.hertzchat.network.agent.account.isValidScheduleTaskId
 import cz.kuclab.hertzchat.network.agent.account.isValidWatchInterval
 import cz.kuclab.hertzchat.network.agent.account.isValidWatchMode
 import cz.kuclab.hertzchat.network.agent.features.AgentScopeException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,6 +55,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+private const val MAX_CALENDAR_EVENTS_PER_RANGE = 10_000
+
+private data class SectionRequest(
+    val resetGeneration: Long,
+    val requestGeneration: Long,
+)
+
+private data class MutationOutcome(
+    val success: Boolean,
+    val errorCode: String? = null,
+    val resetGeneration: Long,
+    val stateCurrent: Boolean,
+)
+
+private class SupersededRequestException : CancellationException("Superseded account request")
+
 /** Immutable snapshot of one account section for the native profile UI. */
 data class GerinAccountSectionState<out T>(
     val data: T? = null,
@@ -52,26 +79,12 @@ data class GerinAccountSectionState<out T>(
 )
 
 /**
- * Narrow vault seam for account secret mutations. Production wiring delegates
- * to [GerinVaultRepository], which resolves the fresh agent session, enforces
- * the gerin.agent.vault scope and the in-memory link-bound token, then runs
- * the block with the session and the vault token. The token exists only as a
- * block argument: it is never persisted, logged or returned. A null result
- * means a vault-level failure (locked, scope missing, session gone or a server
- * rejection); [errorCode] then carries the vault core's code.
- */
-internal interface GerinAccountVaultAccess {
-    suspend fun <T> withVaultToken(block: suspend (session: AgentSession, vaultToken: String) -> T): T?
-    val errorCode: StateFlow<String?>
-}
-
-/**
  * Account API backend for the native profile UI (usage, connectors,
  * connections, schedules, watches, brain, skills, agent documents, dreams,
  * timezone). Every section keeps its own immutable state so network errors
  * stay isolated from chat state and from each other. Read endpoints require
  * gerin.agent.read, mutations gerin.agent.write; connector/calendar/gmail
- * secret mutations additionally run through [GerinAccountVaultAccess].
+ * secret mutations additionally require the paired gerin.agent.vault scope.
  *
  * All identifiers, paths, URLs and input sizes are validated fail-closed
  * before the transport; response identities are verified by the JSON layer.
@@ -80,20 +93,46 @@ internal interface GerinAccountVaultAccess {
 class GerinAccountRepository internal constructor(
     private val sessionAccess: GerinFeatureSessionAccess,
     private val api: GerinAccountApi,
-    private val vaultAccess: GerinAccountVaultAccess,
 ) {
     @Inject
     constructor(
         agentRepository: GerinAgentRepository,
         api: GerinAccountApi,
-        vaultRepository: GerinVaultRepository,
     ) : this(
         sessionAccess = agentRepository.asFeatureSessionAccess(),
         api = api,
-        vaultAccess = vaultRepository.asAccountVaultAccess(),
     )
 
     private val generation = AtomicLong(0L)
+    private val requestGenerations = ConcurrentHashMap<MutableStateFlow<*>, AtomicLong>()
+    private val stateLock = Any()
+
+    private fun nextRequest(state: MutableStateFlow<*>): Long = synchronized(stateLock) {
+        requestGenerations.computeIfAbsent(state) { AtomicLong(0L) }.incrementAndGet()
+    }
+
+    private fun ensureResetGeneration(expectedResetGeneration: Long?) {
+        if (expectedResetGeneration != null && expectedResetGeneration != generation.get()) {
+            throw SupersededRequestException()
+        }
+    }
+
+    private fun <T> beginRequest(
+        state: MutableStateFlow<GerinAccountSectionState<T>>,
+        expectedResetGeneration: Long? = null,
+    ): SectionRequest = synchronized(stateLock) {
+        ensureResetGeneration(expectedResetGeneration)
+        val currentResetGeneration = generation.get()
+        val request = SectionRequest(currentResetGeneration, nextRequest(state))
+        state.update { it.copy(busy = true, errorCode = null) }
+        request
+    }
+
+    private fun isCurrentRequest(state: MutableStateFlow<*>, request: SectionRequest): Boolean =
+        synchronized(stateLock) {
+            request.resetGeneration == generation.get() &&
+                requestGenerations[state]?.get() == request.requestGeneration
+        }
 
     private val _usage = MutableStateFlow<GerinAccountSectionState<AccountUsage>>(GerinAccountSectionState())
     val usage: StateFlow<GerinAccountSectionState<AccountUsage>> = _usage.asStateFlow()
@@ -103,6 +142,11 @@ class GerinAccountRepository internal constructor(
 
     private val _connections = MutableStateFlow<GerinAccountSectionState<AccountConnections>>(GerinAccountSectionState())
     val connections: StateFlow<GerinAccountSectionState<AccountConnections>> = _connections.asStateFlow()
+
+    private val _calendarEvents = MutableStateFlow<GerinAccountSectionState<AccountCalendarEventPage>>(GerinAccountSectionState())
+    val calendarEvents: StateFlow<GerinAccountSectionState<AccountCalendarEventPage>> = _calendarEvents.asStateFlow()
+    @Volatile
+    private var calendarRange: Pair<String, String>? = null
 
     private val _schedules = MutableStateFlow<GerinAccountSectionState<List<AccountScheduleTask>>>(GerinAccountSectionState())
     val schedules: StateFlow<GerinAccountSectionState<List<AccountScheduleTask>>> = _schedules.asStateFlow()
@@ -125,6 +169,9 @@ class GerinAccountRepository internal constructor(
     private val _agentDocuments = MutableStateFlow<GerinAccountSectionState<AccountAgentDocuments>>(GerinAccountSectionState())
     val agentDocuments: StateFlow<GerinAccountSectionState<AccountAgentDocuments>> = _agentDocuments.asStateFlow()
 
+    private val _behavior = MutableStateFlow<GerinAccountSectionState<AccountBehavior>>(GerinAccountSectionState())
+    val behavior: StateFlow<GerinAccountSectionState<AccountBehavior>> = _behavior.asStateFlow()
+
     private val _dreams = MutableStateFlow<GerinAccountSectionState<AccountDreamsList>>(GerinAccountSectionState())
     val dreams: StateFlow<GerinAccountSectionState<AccountDreamsList>> = _dreams.asStateFlow()
 
@@ -140,19 +187,73 @@ class GerinAccountRepository internal constructor(
         api.getUsage(session.accessToken)
     }
 
-    suspend fun loadConnectors() = loadSection(_connectors, GerinAccountContract.SCOPE_READ) { session ->
+    suspend fun loadConnectors(expectedResetGeneration: Long? = null) =
+        loadSection(_connectors, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
         api.getConnectors(session.accessToken)
     }
 
-    suspend fun loadConnections() = loadSection(_connections, GerinAccountContract.SCOPE_READ) { session ->
+    suspend fun loadConnections(expectedResetGeneration: Long? = null) =
+        loadSection(_connections, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
         api.getConnections(session.accessToken)
     }
 
-    suspend fun loadSchedules() = loadSection(_schedules, GerinAccountContract.SCOPE_READ) { session ->
+    suspend fun loadCalendarEvents(from: String, to: String, expectedResetGeneration: Long? = null) {
+        synchronized(stateLock) {
+            // Validate lineage before any range, busy or error state is written.
+            ensureResetGeneration(expectedResetGeneration)
+            if (!isValidCalendarDate(from) || !isValidCalendarDate(to) || from > to) {
+                publishLocalError(_calendarEvents, GerinAccountContract.E_INVALID_REQUEST)
+                return
+            }
+            val newRange = from to to
+            val rangeChanged = calendarRange != newRange
+            calendarRange = newRange
+            if (rangeChanged) {
+                // Invalidate and clear atomically with reset/publication.
+                nextRequest(_calendarEvents)
+                _calendarEvents.value = GerinAccountSectionState(busy = true)
+            }
+        }
+        loadSectionCancellable(_calendarEvents, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session, isStale ->
+            val accumulated = mutableListOf<AccountCalendarEvent>()
+            var offset = 0
+            var lastPage: AccountCalendarEventPage? = null
+            while (true) {
+                if (isStale()) throw SupersededRequestException()
+                val page = api.getCalendarEvents(
+                    session.accessToken,
+                    from,
+                    to,
+                    limit = GerinAccountContract.MAX_CALENDAR_EVENTS,
+                    offset = offset,
+                )
+                if (page.offset != offset) throw AgentContractException("Calendar page offset mismatch")
+                accumulated += page.events
+                if (accumulated.size > MAX_CALENDAR_EVENTS_PER_RANGE) {
+                    throw AgentContractException("Too many calendar events in range")
+                }
+                if (page.hasMore && page.events.isEmpty()) {
+                    throw AgentContractException("Calendar pagination made no progress")
+                }
+                offset += page.events.size
+                lastPage = page
+                if (!page.hasMore) break
+            }
+            if (accumulated.map { it.id }.distinct().size != accumulated.size) {
+                throw AgentContractException("Duplicate calendar event across pages")
+            }
+            val finalPage = lastPage ?: throw AgentContractException("Calendar page is missing")
+            finalPage.copy(events = accumulated, offset = 0, hasMore = false)
+        }
+    }
+
+    suspend fun loadSchedules(expectedResetGeneration: Long? = null) =
+        loadSection(_schedules, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
         api.getSchedules(session.accessToken)
     }
 
-    suspend fun loadWatches() = loadSection(_watches, GerinAccountContract.SCOPE_READ) { session ->
+    suspend fun loadWatches(expectedResetGeneration: Long? = null) =
+        loadSection(_watches, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
         api.getWatches(session.accessToken)
     }
 
@@ -184,8 +285,14 @@ class GerinAccountRepository internal constructor(
         }
     }
 
-    suspend fun loadAgentDocuments() = loadSection(_agentDocuments, GerinAccountContract.SCOPE_READ) { session ->
+    suspend fun loadAgentDocuments(expectedResetGeneration: Long? = null) =
+        loadSection(_agentDocuments, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
         api.getAgentDocuments(session.accessToken)
+    }
+
+    suspend fun loadBehavior(expectedResetGeneration: Long? = null) =
+        loadSection(_behavior, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
+        api.getBehavior(session.accessToken)
     }
 
     suspend fun loadDreams() = loadSection(_dreams, GerinAccountContract.SCOPE_READ) { session ->
@@ -202,11 +309,12 @@ class GerinAccountRepository internal constructor(
         }
     }
 
-    suspend fun loadTimeZone() = loadSection(_timeZone, GerinAccountContract.SCOPE_READ) { session ->
+    suspend fun loadTimeZone(expectedResetGeneration: Long? = null) =
+        loadSection(_timeZone, GerinAccountContract.SCOPE_READ, expectedResetGeneration) { session ->
         api.getTimeZone(session.accessToken)
     }
 
-    // ---------- secret mutations (write scope + vault token) ----------
+    // ---------- secret mutations (write + vault scope, no unlock token) ----------
 
     /** POST /account/connectors. Refreshes the connector list on success. */
     suspend fun connectConnector(provider: String, credentials: Map<String, String>): Boolean {
@@ -214,11 +322,11 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_connectors, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runVaultMutation(_connectors) { session, vaultToken ->
-            api.connectConnector(session.accessToken, vaultToken, provider, credentials)
-        } ?: return false
-        if (succeeded) loadConnectors()
-        return succeeded
+        val outcome = runScopedMutation(_connectors) { session ->
+            api.connectConnector(session.accessToken, provider = provider, credentials = credentials)
+        }
+        refreshAfterMutation(outcome) { loadConnectors(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** DELETE /account/connectors?provider=<id>. Refreshes the list on success. */
@@ -227,11 +335,11 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_connectors, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runVaultMutation(_connectors) { session, vaultToken ->
-            api.disconnectConnector(session.accessToken, vaultToken, provider)
-        } ?: return false
-        if (succeeded) loadConnectors()
-        return succeeded
+        val outcome = runScopedMutation(_connectors) { session ->
+            api.disconnectConnector(session.accessToken, provider = provider)
+        }
+        refreshAfterMutation(outcome) { loadConnectors(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** POST /account/connections/calendar. Refreshes connections on success. */
@@ -240,20 +348,20 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_connections, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runVaultMutation(_connections) { session, vaultToken ->
-            api.connectCalendar(session.accessToken, vaultToken, icsUrl, timeZone)
-        } ?: return false
-        if (succeeded) loadConnections()
-        return succeeded
+        val outcome = runScopedMutation(_connections) { session ->
+            api.connectCalendar(session.accessToken, icsUrl = icsUrl, timeZone = timeZone)
+        }
+        refreshAfterMutation(outcome) { loadConnections(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** DELETE /account/connections/calendar. Refreshes connections on success. */
     suspend fun disconnectCalendar(): Boolean {
-        val succeeded = runVaultMutation(_connections) { session, vaultToken ->
-            api.disconnectCalendar(session.accessToken, vaultToken)
-        } ?: return false
-        if (succeeded) loadConnections()
-        return succeeded
+        val outcome = runScopedMutation(_connections) { session ->
+            api.disconnectCalendar(session.accessToken)
+        }
+        refreshAfterMutation(outcome) { loadConnections(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** POST /account/connections/gmail. Refreshes connections on success. */
@@ -266,11 +374,16 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_connections, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runVaultMutation(_connections) { session, vaultToken ->
-            api.connectGmail(session.accessToken, vaultToken, address, appPassword, label)
-        } ?: return false
-        if (succeeded) loadConnections()
-        return succeeded
+        val outcome = runScopedMutation(_connections) { session ->
+            api.connectGmail(
+                session.accessToken,
+                address = address,
+                appPassword = appPassword,
+                label = label,
+            )
+        }
+        refreshAfterMutation(outcome) { loadConnections(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** DELETE /account/connections/gmail?address=<address>. Refreshes on success. */
@@ -279,26 +392,64 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_connections, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runVaultMutation(_connections) { session, vaultToken ->
-            api.disconnectGmail(session.accessToken, vaultToken, address)
-        } ?: return false
-        if (succeeded) loadConnections()
-        return succeeded
+        val outcome = runScopedMutation(_connections) { session ->
+            api.disconnectGmail(session.accessToken, address = address)
+        }
+        refreshAfterMutation(outcome) { loadConnections(outcome.resetGeneration) }
+        return outcome.success
     }
 
     // ---------- write mutations (gerin.agent.write) ----------
 
-    /**
-     * POST /account/connections/calendar/sync. Sync runs against the stored
-     * calendar secret, so like connect/disconnect it goes through the vault
-     * token seam. Refreshes connections on success.
-     */
+    /** POST /account/connections/calendar/sync using the paired write+vault scopes. */
     suspend fun syncCalendar(): Boolean {
-        val succeeded = runVaultMutation(_connections) { session, vaultToken ->
-            api.syncCalendar(session.accessToken, vaultToken)
-        } ?: return false
-        if (succeeded) loadConnections()
-        return succeeded
+        val outcome = runScopedMutation(_connections) { session ->
+            api.syncCalendar(session.accessToken)
+        }
+        refreshAfterMutation(outcome) { loadConnections(outcome.resetGeneration) }
+        return outcome.success
+    }
+
+    /** Native local-calendar mutations need only the paired write scope. */
+    suspend fun createCalendarEvent(input: AccountCalendarEventInput): Boolean {
+        if (!isValidCalendarEventInput(input)) {
+            publishLocalError(_calendarEvents, GerinAccountContract.E_INVALID_REQUEST)
+            return false
+        }
+        val outcome = runWriteMutation(_calendarEvents) { session ->
+            api.createCalendarEvent(session.accessToken, input)
+        }
+        refreshAfterMutation(outcome) { refreshCalendarEvents(outcome.resetGeneration) }
+        return outcome.success
+    }
+
+    suspend fun updateCalendarEvent(id: String, revision: Long, input: AccountCalendarEventInput): Boolean {
+        if (!isValidCalendarEventId(id) || revision <= 0L || !isValidCalendarEventInput(input)) {
+            publishLocalError(_calendarEvents, GerinAccountContract.E_INVALID_REQUEST)
+            return false
+        }
+        val outcome = runWriteMutation(_calendarEvents) { session ->
+            api.updateCalendarEvent(session.accessToken, id, revision, input)
+        }
+        refreshAfterMutation(outcome) { refreshCalendarEvents(outcome.resetGeneration) }
+        return outcome.success
+    }
+
+    suspend fun deleteCalendarEvent(id: String, revision: Long): Boolean {
+        if (!isValidCalendarEventId(id) || revision <= 0L) {
+            publishLocalError(_calendarEvents, GerinAccountContract.E_INVALID_REQUEST)
+            return false
+        }
+        val outcome = runWriteMutation(_calendarEvents) { session ->
+            api.deleteCalendarEvent(session.accessToken, id, revision)
+        }
+        refreshAfterMutation(outcome) { refreshCalendarEvents(outcome.resetGeneration) }
+        return outcome.success
+    }
+
+    private suspend fun refreshCalendarEvents(expectedResetGeneration: Long) {
+        val range = calendarRange ?: return
+        loadCalendarEvents(range.first, range.second, expectedResetGeneration)
     }
 
     /** POST /account/schedules {action,id}. Resume may fail with 402. */
@@ -307,11 +458,11 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_schedules, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runWriteMutation(_schedules) { session ->
+        val outcome = runWriteMutation(_schedules) { session ->
             api.scheduleAction(session.accessToken, action, id)
         }
-        if (succeeded) loadSchedules()
-        return succeeded
+        refreshAfterMutation(outcome) { loadSchedules(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** POST /account/watches. Refreshes the watch list on success. */
@@ -332,11 +483,11 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_watches, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runWriteMutation(_watches) { session ->
+        val outcome = runWriteMutation(_watches) { session ->
             api.createWatch(session.accessToken, url, title, mode, expression, intervalMinutes)
         }
-        if (succeeded) loadWatches()
-        return succeeded
+        refreshAfterMutation(outcome) { loadWatches(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** PATCH /account/watches/<id> {active}. Refreshes the list on success. */
@@ -345,11 +496,11 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_watches, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runWriteMutation(_watches) { session ->
+        val outcome = runWriteMutation(_watches) { session ->
             api.setWatchActive(session.accessToken, id, active)
         }
-        if (succeeded) loadWatches()
-        return succeeded
+        refreshAfterMutation(outcome) { loadWatches(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** DELETE /account/watches/<id>. Refreshes the list on success. */
@@ -358,11 +509,11 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_watches, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runWriteMutation(_watches) { session ->
+        val outcome = runWriteMutation(_watches) { session ->
             api.deleteWatch(session.accessToken, id)
         }
-        if (succeeded) loadWatches()
-        return succeeded
+        refreshAfterMutation(outcome) { loadWatches(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** PUT /account/agent-profile. Refreshes the documents on success. */
@@ -371,11 +522,29 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_agentDocuments, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runWriteMutation(_agentDocuments) { session ->
+        val outcome = runWriteMutation(_agentDocuments) { session ->
             api.putAgentProfile(session.accessToken, update)
         }
-        if (succeeded) loadAgentDocuments()
-        return succeeded
+        refreshAfterMutation(outcome) { loadAgentDocuments(outcome.resetGeneration) }
+        return outcome.success
+    }
+
+    /** PATCH /account/behavior with optimistic profile-version checking. */
+    suspend fun updateBehavior(behavior: String, version: String): Boolean {
+        if (!isValidBehaviorOption(behavior) || !isValidBehaviorVersion(version)) {
+            publishLocalError(_behavior, GerinAccountContract.E_INVALID_REQUEST)
+            return false
+        }
+        var updated: AccountBehavior? = null
+        val outcome = runWriteMutation(_behavior) { session ->
+            updated = api.patchBehavior(session.accessToken, behavior, version)
+        }
+        if (outcome.success && updated != null) {
+            // Refresh inherits the PATCH reset generation; a reset or newer
+            // user load can supersede it without changing the confirmed result.
+            refreshAfterMutation(outcome) { loadBehavior(outcome.resetGeneration) }
+        }
+        return outcome.success && updated != null
     }
 
     /** PUT /account/timezone. Null restores the server default. */
@@ -384,19 +553,21 @@ class GerinAccountRepository internal constructor(
             publishLocalError(_timeZone, GerinAccountContract.E_INVALID_REQUEST)
             return false
         }
-        val succeeded = runWriteMutation(_timeZone) { session ->
+        val outcome = runWriteMutation(_timeZone) { session ->
             api.putTimeZone(session.accessToken, timeZone)
         }
-        if (succeeded) loadTimeZone()
-        return succeeded
+        refreshAfterMutation(outcome) { loadTimeZone(outcome.resetGeneration) }
+        return outcome.success
     }
 
     /** Clears every cached account section on logout or a new pairing. */
-    fun reset() {
+    fun reset() = synchronized(stateLock) {
         generation.incrementAndGet()
         _usage.value = GerinAccountSectionState()
         _connectors.value = GerinAccountSectionState()
         _connections.value = GerinAccountSectionState()
+        _calendarEvents.value = GerinAccountSectionState()
+        calendarRange = null
         _schedules.value = GerinAccountSectionState()
         _watches.value = GerinAccountSectionState()
         _brain.value = GerinAccountSectionState()
@@ -404,20 +575,24 @@ class GerinAccountRepository internal constructor(
         _skills.value = GerinAccountSectionState()
         _skillDetail.value = GerinAccountSectionState()
         _agentDocuments.value = GerinAccountSectionState()
+        _behavior.value = GerinAccountSectionState()
         _dreams.value = GerinAccountSectionState()
         _dreamFile.value = GerinAccountSectionState()
         _timeZone.value = GerinAccountSectionState()
     }
 
-    fun clearBrainNode() {
+    fun clearBrainNode() = synchronized(stateLock) {
+        nextRequest(_brainNode)
         _brainNode.value = GerinAccountSectionState()
     }
 
-    fun clearSkillDetail() {
+    fun clearSkillDetail() = synchronized(stateLock) {
+        nextRequest(_skillDetail)
         _skillDetail.value = GerinAccountSectionState()
     }
 
-    fun clearDreamFile() {
+    fun clearDreamFile() = synchronized(stateLock) {
+        nextRequest(_dreamFile)
         _dreamFile.value = GerinAccountSectionState()
     }
 
@@ -426,106 +601,129 @@ class GerinAccountRepository internal constructor(
     private suspend fun <T> loadSection(
         state: MutableStateFlow<GerinAccountSectionState<T>>,
         scope: String,
+        expectedResetGeneration: Long? = null,
         fetch: suspend (AgentSession) -> T,
+    ) = loadSectionCancellable(state, scope, expectedResetGeneration) { session, _ -> fetch(session) }
+
+    /** Fetch may stop expensive work when a newer request or reset supersedes it. */
+    private suspend fun <T> loadSectionCancellable(
+        state: MutableStateFlow<GerinAccountSectionState<T>>,
+        scope: String,
+        expectedResetGeneration: Long? = null,
+        fetch: suspend (AgentSession, isStale: () -> Boolean) -> T,
     ) {
-        val requestGeneration = generation.get()
-        state.update { it.copy(busy = true, errorCode = null) }
+        val request = beginRequest(state, expectedResetGeneration)
         try {
             val result = sessionAccess.withFreshSession { session ->
                 if (scope !in session.scopes) throw AgentScopeException(scope)
-                fetch(session)
+                fetch(session) { !isCurrentRequest(state, request) }
             }
-            if (requestGeneration != generation.get()) return
-            state.value = GerinAccountSectionState(data = result)
+            synchronized(stateLock) {
+                if (!isCurrentRequest(state, request)) return
+                state.value = GerinAccountSectionState(data = result)
+            }
         } catch (error: CancellationException) {
-            if (requestGeneration == generation.get()) state.update { it.copy(busy = false) }
+            synchronized(stateLock) {
+                if (isCurrentRequest(state, request)) state.update { it.copy(busy = false) }
+            }
             throw error
         } catch (error: Throwable) {
-            if (requestGeneration != generation.get()) return
-            state.update { it.copy(busy = false, errorCode = error.featureErrorCode()) }
+            synchronized(stateLock) {
+                if (!isCurrentRequest(state, request)) return
+                state.update { it.copy(busy = false, errorCode = error.featureErrorCode()) }
+            }
         }
     }
 
-    /**
-     * Write-scope mutation without vault involvement. Returns true only after
-     * a confirmed success response; failures set the section error code.
-     */
+    /** Write-scope mutation; UI supersession never changes the server outcome. */
     private suspend fun <T> runWriteMutation(
         state: MutableStateFlow<GerinAccountSectionState<T>>,
         block: suspend (AgentSession) -> Unit,
-    ): Boolean {
-        val requestGeneration = generation.get()
-        state.update { it.copy(busy = true, errorCode = null) }
+    ): MutationOutcome = runMutation(state, setOf(GerinAccountContract.SCOPE_WRITE), block)
+
+    /** Secret mutation requiring write+vault; no unlock token is involved. */
+    private suspend fun <T> runScopedMutation(
+        state: MutableStateFlow<GerinAccountSectionState<T>>,
+        block: suspend (AgentSession) -> Unit,
+    ): MutationOutcome = runMutation(
+        state,
+        setOf(GerinAccountContract.SCOPE_WRITE, GerinAccountContract.VAULT_SCOPE),
+        block,
+    )
+
+    private suspend fun <T> runMutation(
+        state: MutableStateFlow<GerinAccountSectionState<T>>,
+        requiredScopes: Set<String>,
+        block: suspend (AgentSession) -> Unit,
+    ): MutationOutcome {
+        val request = beginRequest(state)
         try {
             sessionAccess.withFreshSession { session ->
-                if (GerinAccountContract.SCOPE_WRITE !in session.scopes) {
-                    throw AgentScopeException(GerinAccountContract.SCOPE_WRITE)
+                requiredScopes.forEach { scope ->
+                    if (scope !in session.scopes) throw AgentScopeException(scope)
                 }
                 block(session)
             }
-            if (requestGeneration != generation.get()) return false
-            state.update { it.copy(busy = false, errorCode = null) }
-            return true
+            return synchronized(stateLock) {
+                val resetIsCurrent = request.resetGeneration == generation.get()
+                if (resetIsCurrent) {
+                    // The completed mutation wins over every read that started
+                    // before it, including reads that began while it was running.
+                    nextRequest(state)
+                    state.update { it.copy(busy = false, errorCode = null) }
+                }
+                MutationOutcome(
+                    success = true,
+                    resetGeneration = request.resetGeneration,
+                    stateCurrent = resetIsCurrent,
+                )
+            }
         } catch (error: CancellationException) {
-            if (requestGeneration == generation.get()) state.update { it.copy(busy = false) }
+            synchronized(stateLock) {
+                if (isCurrentRequest(state, request)) state.update { it.copy(busy = false) }
+            }
             throw error
         } catch (error: Throwable) {
-            if (requestGeneration == generation.get()) {
-                state.update { it.copy(busy = false, errorCode = error.featureErrorCode()) }
+            val code = error.featureErrorCode()
+            return synchronized(stateLock) {
+                val resetIsCurrent = request.resetGeneration == generation.get()
+                if (resetIsCurrent) {
+                    // Error/conflict outcomes are mutation results too; never
+                    // discard them merely because a newer read owns the section.
+                    nextRequest(state)
+                    state.update { it.copy(busy = false, errorCode = code) }
+                }
+                MutationOutcome(
+                    success = false,
+                    errorCode = code,
+                    resetGeneration = request.resetGeneration,
+                    stateCurrent = resetIsCurrent,
+                )
             }
-            return false
         }
     }
 
-    /**
-     * Vault-gated secret mutation. The block receives the vault core's own
-     * fresh session (so the write-scope check and the link-bound token always
-     * agree) plus the in-memory vault token. Returns null when the vault layer
-     * refused the call; the section error then mirrors the vault core code.
-     * Server rejections inside the block also surface as null with the server
-     * code preserved in the vault core.
-     */
-    private suspend fun <T> runVaultMutation(
-        state: MutableStateFlow<GerinAccountSectionState<T>>,
-        block: suspend (AgentSession, String) -> Unit,
-    ): Boolean? {
-        val requestGeneration = generation.get()
-        state.update { it.copy(busy = true, errorCode = null) }
-        val outcome = try {
-            vaultAccess.withVaultToken { session, vaultToken ->
-                if (GerinAccountContract.SCOPE_WRITE !in session.scopes) {
-                    throw AgentScopeException(GerinAccountContract.SCOPE_WRITE)
-                }
-                block(session, vaultToken)
-                true
-            }
-        } catch (error: CancellationException) {
-            if (requestGeneration == generation.get()) state.update { it.copy(busy = false) }
-            throw error
-        } catch (error: Throwable) {
-            if (requestGeneration == generation.get()) {
-                state.update { it.copy(busy = false, errorCode = error.featureErrorCode()) }
-            }
-            return false
+    /** A refresh never changes an already confirmed mutation outcome. */
+    private suspend fun refreshAfterMutation(
+        outcome: MutationOutcome,
+        refresh: suspend () -> Unit,
+    ) {
+        if (!outcome.success || !outcome.stateCurrent) return
+        try {
+            refresh()
+        } catch (_: SupersededRequestException) {
+            // A newer user load or reset owns the UI now. The mutation result
+            // remains successful and must not be retried or rewritten.
         }
-        if (requestGeneration != generation.get()) return false
-        if (outcome == null) {
-            state.update {
-                it.copy(
-                    busy = false,
-                    errorCode = vaultAccess.errorCode.value ?: GerinAccountContract.E_VAULT_LOCKED,
-                )
-            }
-            return null
-        }
-        state.update { it.copy(busy = false, errorCode = null) }
-        return true
     }
 
     private fun <T> publishLocalError(
         state: MutableStateFlow<GerinAccountSectionState<T>>,
         code: String,
     ) {
-        state.update { it.copy(busy = false, errorCode = code) }
+        synchronized(stateLock) {
+            nextRequest(state)
+            state.update { it.copy(busy = false, errorCode = code) }
+        }
     }
 }

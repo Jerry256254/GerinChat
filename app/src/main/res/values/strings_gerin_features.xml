@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">Galerie je veřejná a nevyžaduje přihlášení.</string>
     <string name="gerin_vault_subtitle">Uložené přihlašovací údaje. Existující hesla aplikace nikdy nečte.</string>
     <string name="gerin_vault_consent_title">Povolit Správce hesel?</string>
-    <string name="gerin_vault_consent_body">Bude potřeba nové párování s oprávněním gerin.agent.vault. Po odemčení heslem je přístup platný 10 minut. Aplikace nikdy nedostane existující hesla; může jen přidat nové, zobrazit metadata, smazat nebo zrušit automatické použití.</string>
+    <string name="gerin_vault_consent_body">Je potřeba nové párování s oprávněním gerin.agent.vault. Běžné operace potom používají oprávnění spárovaného zařízení bez hesla, TOTP a opakovaného odemykání. Aplikace nikdy nedostane existující hesla; může jen přidat nové, zobrazit metadata, smazat je nebo zrušit automatické použití.</string>
     <string name="gerin_vault_consent_confirm">Rozumím, spárovat znovu</string>
     <string name="gerin_vault_pairing_required">Pro Správce hesel je potřeba nové párování se samostatným souhlasem.</string>
     <string name="gerin_vault_unlock_title">Odemknout Vault</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Hledat časové pásmo</string>
     <string name="gerin_profile_usage_remaining">Zbývá %1$s</string>
     <string name="gerin_account_behavior_incomplete">Server nevrátil celý profil, takže Behavior nebyl uložen. Zkus to znovu později.</string>
+    <string name="gerin_account_behavior_balanced">Vyvážené</string>
+    <string name="gerin_account_behavior_balanced_description">Přirozená délka a podrobnost odpovědí.</string>
+    <string name="gerin_account_behavior_concise">Stručné</string>
+    <string name="gerin_account_behavior_concise_description">Kratší odpovědi přímo k věci.</string>
+    <string name="gerin_account_behavior_thorough">Podrobné</string>
+    <string name="gerin_account_behavior_thorough_description">Více souvislostí, vysvětlení a kroků.</string>
+    <string name="gerin_account_behavior_conflict">Mezitím se profil změnil. Načetl se aktuální stav, zkus volbu znovu.</string>
+    <string name="gerin_profile_open_calendar">Kalendář</string>
+    <string name="gerin_calendar_conflict">Událost se mezitím změnila. Kalendář se obnovil, zkus to znovu.</string>
+    <string name="gerin_calendar_agenda_subtitle">Události a akce přehledně po měsících.</string>
+    <string name="gerin_calendar_previous_month">Předchozí měsíc</string>
+    <string name="gerin_calendar_next_month">Další měsíc</string>
+    <string name="gerin_calendar_today">Dnes</string>
+    <string name="gerin_calendar_add_event">Přidat událost</string>
+    <string name="gerin_calendar_edit_event">Upravit událost</string>
+    <string name="gerin_calendar_empty_month">V tomto měsíci nejsou žádné události.</string>
+    <string name="gerin_calendar_all_day">celý den</string>
+    <string name="gerin_calendar_mark_done">Hotovo</string>
+    <string name="gerin_calendar_reopen">Otevřít znovu</string>
+    <string name="gerin_calendar_delete_title">Smazat událost?</string>
+    <string name="gerin_calendar_delete_body">Událost „%1$s“ se přesune do koše.</string>
+    <string name="gerin_calendar_event_title">Název</string>
+    <string name="gerin_calendar_event_date">Datum (RRRR-MM-DD)</string>
+    <string name="gerin_calendar_event_end_date">Konec data (nepovinné, RRRR-MM-DD)</string>
+    <string name="gerin_calendar_event_time">Čas (HH:MM; prázdné = celý den)</string>
+    <string name="gerin_calendar_event_end_time">Konec času (nepovinné, HH:MM)</string>
+    <string name="gerin_calendar_event_notes">Poznámky</string>
+    <string name="gerin_calendar_event_done">Hotovo</string>
+    <string name="gerin_calendar_invalid">Zkontroluj název, datum, čas a pásmo. Čas je HH:MM a datum RRRR-MM-DD.</string>
 </resources>

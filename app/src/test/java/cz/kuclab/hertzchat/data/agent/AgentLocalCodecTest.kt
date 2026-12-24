@@ -124,6 +124,36 @@ class AgentLocalCodecTest {
     }
 
     @Test
+    fun `missing receipt size and MIME inherit only from the matched validated upload`() {
+        val local = AgentAttachment("upload", "photo.png", "image/png", 123L, "/private/photo")
+        val receipt = AgentAttachment("remote", "attachment", "application/octet-stream", 0L)
+        val merged = mergeReceiptAttachments(listOf(receipt), listOf(local)).single()
+        assertEquals("photo.png", merged.fileName)
+        assertEquals("image/png", merged.mimeType)
+        assertEquals(123L, merged.sizeBytes)
+        assertEquals("/private/photo", merged.localPath)
+    }
+
+    @Test
+    fun `receipt MIME parameters and casing are normalized but conflicts fail closed`() {
+        val local = AgentAttachment("a", "a.txt", "text/plain", 10L, "/private/a")
+        val normalized = mergeReceiptAttachments(
+            listOf(AgentAttachment("a", "a.txt", "Text/Plain; charset=utf-8", 10L)),
+            listOf(local),
+        ).single()
+        assertEquals("text/plain", normalized.mimeType)
+        try {
+            mergeReceiptAttachments(
+                listOf(AgentAttachment("a", "a.txt", "image/png", 10L)),
+                listOf(local),
+            )
+            throw AssertionError("accepted explicit receipt MIME conflict")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+    }
+
+    @Test
     fun `message origin and legacy archived flag round trip without being cleared`() {
         val entity = AgentMessageEntity(
             linkId = "storage",

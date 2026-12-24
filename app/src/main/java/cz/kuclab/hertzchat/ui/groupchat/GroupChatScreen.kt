@@ -54,9 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
-import cz.kuclab.hertzchat.data.db.DeliveryState
+import cz.kuclab.hertzchat.data.db.hasPendingOutgoingMessages
 import cz.kuclab.hertzchat.data.db.MessageEntity
-import cz.kuclab.hertzchat.data.db.groupLogicalMessages
+import cz.kuclab.hertzchat.ui.chat.rememberDisplayMessageGroups
 import cz.kuclab.hertzchat.data.db.MessageType
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.media.VoiceRecorder
@@ -194,15 +194,9 @@ fun GroupChatScreen(
         matchPos = 0
     }
 
-    val displayGroups = remember(messages) { groupLogicalMessages(messages).asReversed() }
+    val displayGroups = rememberDisplayMessageGroups(messages)
     var handledTargetMessageId by remember { mutableStateOf<String?>(null) }
-    val hasPending = remember(displayGroups) {
-        displayGroups.any { group ->
-            group.items.any {
-                it.fromMe && (it.deliveryState == DeliveryState.PENDING || it.deliveryState == DeliveryState.SENDING)
-            }
-        }
-    }
+    val hasPending = remember(displayGroups) { hasPendingOutgoingMessages(displayGroups) }
     val sharedPendingAngle = rememberSharedAtomAngle(hasPending)
 
     LaunchedEffect(targetMessageId, displayGroups) {

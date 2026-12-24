@@ -2,6 +2,7 @@ package cz.kuclab.hertzchat.network.agent.account
 
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import java.net.URI
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -9,8 +10,8 @@ import java.time.ZoneId
  * https://heygerin.com/app/api/agent/channel/v1/account with a Bearer access
  * token. GET endpoints require gerin.agent.read, mutations gerin.agent.write.
  * Connector/Calendar/Gmail secret mutations additionally require the
- * gerin.agent.vault scope and the X-Gerin-Vault-Token header from the existing
- * POST /vault/unlock flow (600 s, bound to the link).
+ * gerin.agent.vault scope on the paired device credential. Routine operations
+ * do not use a password, TOTP or X-Gerin-Vault-Token unlock header.
  *
  * Errors arrive as {error:{code,message,retryable,requestId}} and are mapped by
  * the shared feature HTTP layer; the codes below name the ones the native UI
@@ -30,6 +31,8 @@ object GerinAccountContract {
     const val SKILLS_PATH = "$ACCOUNT_PATH/skills"
     const val AGENT_DOCUMENTS_PATH = "$ACCOUNT_PATH/agent-documents"
     const val AGENT_PROFILE_PATH = "$ACCOUNT_PATH/agent-profile"
+    const val BEHAVIOR_PATH = "$ACCOUNT_PATH/behavior"
+    const val CALENDAR_EVENTS_PATH = "$ACCOUNT_PATH/calendar"
     const val DREAMS_PATH = "$ACCOUNT_PATH/dreams"
     const val TIMEZONE_PATH = "$ACCOUNT_PATH/timezone"
 
@@ -51,6 +54,9 @@ object GerinAccountContract {
     const val E_SUBSCRIPTION = "E_SUBSCRIPTION"
     const val E_CALENDAR_SYNC_FAILED = "E_CALENDAR_SYNC_FAILED"
     const val E_UNAVAILABLE = "E_UNAVAILABLE"
+    const val E_VERSION_CONFLICT = "E_VERSION_CONFLICT"
+
+    val BEHAVIOR_OPTIONS = listOf("balanced", "concise", "thorough")
 
     // Client-side limits mirrored from the live contract. The server stays
     // authoritative; these keep invalid input away from the transport.
@@ -80,6 +86,9 @@ object GerinAccountContract {
     const val MAX_CONNECTOR_CREDENTIAL_VALUE_CHARS = 4096
     const val MAX_CONNECTOR_CREDENTIAL_FIELDS = 32
     const val MAX_TIMEZONE_CHARS = 64
+    const val MAX_CALENDAR_EVENTS = 2000
+    const val MAX_CALENDAR_TITLE_CHARS = 500
+    const val MAX_CALENDAR_NOTES_CHARS = 10000
 
     val WATCH_MODES = setOf("zmena", "obsahuje", "neobsahuje")
     val SCHEDULE_ACTIONS = setOf("pause", "resume", "delete")
@@ -194,6 +203,8 @@ data class AccountScheduleTask(
     val lastError: String?,
     val runCount: Long,
     val pending: AccountSchedulePending?,
+    val createdAtEpochMs: Long? = null,
+    val updatedAtEpochMs: Long? = null,
 )
 
 data class AccountSchedule(
@@ -211,6 +222,9 @@ data class AccountSchedulePending(
     val runId: String?,
     val jobId: String?,
     val messageId: String?,
+    val claimedAtEpochMs: Long? = null,
+    val dueAtEpochMs: Long? = null,
+    val rawJson: String = "",
 )
 
 /** GET /account/watches row. */
@@ -313,6 +327,55 @@ data class AccountHeartbeatUpdate(
     val conversationId: String?,
 )
 
+/** GET/PATCH /account/behavior. Version is the server profile hash. */
+data class AccountBehavior(
+    val behavior: String,
+    val version: String,
+    val options: List<String>,
+)
+
+/** Native local-calendar event from /account/calendar. */
+data class AccountCalendarEvent(
+    val id: String,
+    val revision: Long,
+    val title: String,
+    val date: String,
+    val endDate: String?,
+    val time: String?,
+    val endTime: String?,
+    val allDay: Boolean,
+    val timeZone: String,
+    val kind: String?,
+    val calendar: String?,
+    val notes: String?,
+    val description: String?,
+    val done: Boolean,
+    val status: String,
+    val createdAtEpochMs: Long?,
+    val updatedAtEpochMs: Long?,
+    val deletedAtEpochMs: Long?,
+)
+
+data class AccountCalendarEventPage(
+    val events: List<AccountCalendarEvent>,
+    val total: Long,
+    val limit: Int,
+    val offset: Int,
+    val hasMore: Boolean,
+)
+
+/** Full create/patch representation; PATCH additionally sends revision. */
+data class AccountCalendarEventInput(
+    val title: String,
+    val date: String,
+    val endDate: String? = null,
+    val time: String? = null,
+    val endTime: String? = null,
+    val timeZone: String,
+    val notes: String? = null,
+    val done: Boolean = false,
+)
+
 /** GET /account/dreams list response. Read-only. */
 data class AccountDreamsList(
     val available: Boolean,
@@ -328,6 +391,7 @@ data class AccountDreamFile(
 data class AccountDreamFileContent(
     val name: String,
     val content: String,
+    val files: List<AccountDreamFile> = emptyList(),
 )
 
 /** GET/PUT /account/timezone. Null means the server default (unset). */
@@ -339,6 +403,7 @@ private val ACCOUNT_ID_REGEX = Regex("[A-Za-z0-9._-]{1,128}")
 private val CONNECTOR_ID_REGEX = Regex("[A-Za-z0-9._-]{1,64}")
 private val DREAM_FILE_REGEX = Regex("[A-Za-z0-9._-]{1,64}")
 private val SCHEDULE_TASK_ID_REGEX = Regex("[a-f0-9-]{36}")
+private val BEHAVIOR_VERSION_REGEX = Regex("[a-f0-9]{64}")
 private val GMAIL_ADDRESS_REGEX = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 private val IPV4_LITERAL_REGEX = Regex("(\\d{1,3}\\.){3}\\d{1,3}")
 private val SECRET_KEY_REGEX = Regex("(?i).*(password|passwd|secret|token|credential|appkey|api[-_]?key|private[-_]?key).*")
@@ -352,6 +417,28 @@ fun isValidAccountId(value: String): Boolean =
  * Uppercase or wrong-length ids are rejected before the transport.
  */
 fun isValidScheduleTaskId(value: String): Boolean = SCHEDULE_TASK_ID_REGEX.matches(value)
+
+fun isValidBehaviorOption(value: String): Boolean = value in GerinAccountContract.BEHAVIOR_OPTIONS
+
+fun isValidBehaviorVersion(value: String): Boolean = BEHAVIOR_VERSION_REGEX.matches(value)
+
+fun isValidCalendarEventId(value: String): Boolean = SCHEDULE_TASK_ID_REGEX.matches(value)
+
+fun isValidCalendarDate(value: String): Boolean =
+    value.length == 10 && runCatching { LocalDate.parse(value).toString() == value }.getOrDefault(false)
+
+fun isValidCalendarTime(value: String): Boolean =
+    value.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))
+
+fun isValidCalendarEventInput(value: AccountCalendarEventInput): Boolean {
+    if (value.title.isBlank() || value.title.length > GerinAccountContract.MAX_CALENDAR_TITLE_CHARS) return false
+    if (!isValidCalendarDate(value.date) || !isValidIanaTimeZone(value.timeZone)) return false
+    if (value.endDate != null && (!isValidCalendarDate(value.endDate) || value.endDate < value.date)) return false
+    if (value.time != null && !isValidCalendarTime(value.time)) return false
+    if (value.endTime != null && (value.time == null || !isValidCalendarTime(value.endTime))) return false
+    if ((value.notes?.length ?: 0) > GerinAccountContract.MAX_CALENDAR_NOTES_CHARS) return false
+    return true
+}
 
 fun isValidConnectorProviderId(value: String): Boolean =
     CONNECTOR_ID_REGEX.matches(value) && value != "." && value != ".."
@@ -387,12 +474,14 @@ fun isValidAccountSkillPath(value: String): Boolean =
     isValidRelativePath(value, GerinAccountContract.MAX_SKILL_PATH_CHARS)
 
 /**
- * Brain node ids are relative vault paths such as hermes/SOUL.md or
- * dreams/2026-12-22.md. No absolute paths, backslashes, traversal, empty
- * segments or control characters; bounded to 512 chars.
+ * Brain node ids are opaque server strings. They are URL-encoded at the
+ * transport boundary, bounded and control-free; the client never interprets
+ * them as local paths.
  */
 fun isValidBrainNodePath(value: String): Boolean =
-    isValidRelativePath(value, GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+    value.isNotBlank() &&
+        value.length <= GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS &&
+        value.none { it.isISOControl() }
 
 /** IANA region name (Europe/Prague, UTC, ...). Fixed offsets are not accepted. */
 fun isValidIanaTimeZone(value: String): Boolean {

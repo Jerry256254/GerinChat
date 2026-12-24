@@ -72,10 +72,10 @@ class GerinVaultApi internal constructor(
     }
 
     /** GET /vault. Metadata only; the parser rejects any password field. */
-    suspend fun list(accessToken: String, vaultToken: String): List<VaultCredentialMetadata> {
+    suspend fun list(accessToken: String, vaultToken: String? = null): List<VaultCredentialMetadata> {
         val request = request(GerinVaultContract.VAULT_PATH)
             .header("Authorization", "Bearer $accessToken")
-            .header(GerinVaultContract.TOKEN_HEADER, vaultToken)
+            .vaultHeader(vaultToken)
             .get()
             .build()
         return GerinVaultJson.parseCredentials(executeJson(request).body)
@@ -84,7 +84,7 @@ class GerinVaultApi internal constructor(
     /** POST /vault -> 201 {id}. The new password exists only in this request body. */
     suspend fun save(
         accessToken: String,
-        vaultToken: String,
+        vaultToken: String? = null,
         origin: String,
         label: String,
         username: String,
@@ -102,7 +102,7 @@ class GerinVaultApi internal constructor(
         ).toString()
         val request = request(GerinVaultContract.VAULT_PATH)
             .header("Authorization", "Bearer $accessToken")
-            .header(GerinVaultContract.TOKEN_HEADER, vaultToken)
+            .vaultHeader(vaultToken)
             .post(jsonPost(body))
             .build()
         val response = executeJson(request)
@@ -111,29 +111,32 @@ class GerinVaultApi internal constructor(
     }
 
     /** DELETE /vault/<id> -> 200 {deleted:true}. Idempotent on the server. */
-    suspend fun delete(accessToken: String, vaultToken: String, credentialId: String) {
+    suspend fun delete(accessToken: String, vaultToken: String? = null, credentialId: String) {
         val path = GerinVaultContract.VAULT_PATH + "/" + encodedCredentialId(credentialId)
         val request = request(path)
             .header("Authorization", "Bearer $accessToken")
-            .header(GerinVaultContract.TOKEN_HEADER, vaultToken)
+            .vaultHeader(vaultToken)
             .delete()
             .build()
         GerinVaultJson.parseDeleted(executeJson(request).body)
     }
 
     /** POST /vault/<id>/revoke -> 200 {revoked:true}. Disables automatic login without deleting. */
-    suspend fun revoke(accessToken: String, vaultToken: String, credentialId: String) {
+    suspend fun revoke(accessToken: String, vaultToken: String? = null, credentialId: String) {
         val path = GerinVaultContract.VAULT_PATH + "/" + encodedCredentialId(credentialId) +
             GerinVaultContract.REVOKE_SUFFIX
         // Same empty-body POST convention as the channel-v1 stop endpoint.
         val empty = "".toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = request(path)
             .header("Authorization", "Bearer $accessToken")
-            .header(GerinVaultContract.TOKEN_HEADER, vaultToken)
+            .vaultHeader(vaultToken)
             .post(empty)
             .build()
         GerinVaultJson.parseRevoked(executeJson(request).body)
     }
+
+    private fun Request.Builder.vaultHeader(token: String?): Request.Builder =
+        if (token.isNullOrEmpty()) this else header(GerinVaultContract.TOKEN_HEADER, token)
 
     private fun request(path: String): Request.Builder = Request.Builder()
         .url(baseUrl + path)

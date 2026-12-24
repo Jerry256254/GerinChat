@@ -286,4 +286,11 @@ object HertzIcons {
         )
     }
     val Plus: ImageVector by lazy { strokeIcon("HertzPlus", "M12 5v14M5 12h14") }
+    val Calendar: ImageVector by lazy {
+        strokeIcon(
+            "HertzCalendar",
+            "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+            "M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01",
+        )
+    }
 }

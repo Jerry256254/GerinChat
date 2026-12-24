@@ -3,7 +3,6 @@
     <string name="gerin_tools_count">%1$d von %2$d</string>
     <string name="gerin_tools_limit_reached">Maximal 8 Werkzeuge</string>
     <string name="gerin_tools_space">Space</string>
-    <string name="gerin_tools_miniapp">Mini-App</string>
     <string name="gerin_tools_office">Office</string>
     <string name="gerin_tools_video">Video</string>
     <string name="gerin_tools_name_hint">Name</string>
@@ -18,19 +17,14 @@
     <string name="gerin_tools_files_desc">Beliebige Datei anhängen</string>
     <string name="gerin_tools_spaces">Spaces</string>
     <string name="gerin_tools_spaces_desc">Verwende einen deiner Spaces</string>
-    <string name="gerin_tools_miniapps">Mini-Apps</string>
-    <string name="gerin_tools_miniapps_desc">Verwende eine Mini-App</string>
     <string name="gerin_tools_office_desc">Word, Excel oder PowerPoint</string>
     <string name="gerin_tools_video_desc">Motion-Graphics-Video erstellen</string>
     <string name="gerin_tools_choose_space">Wähle einen Space</string>
-    <string name="gerin_tools_choose_miniapp">Wähle eine Mini-App</string>
     <string name="gerin_tools_create_space">Neuen Space erstellen</string>
     <string name="gerin_tools_create_space_desc">Lass Gerin einen erstellen</string>
-    <string name="gerin_tools_create_miniapp">Neue Mini-App erstellen</string>
     <string name="gerin_tools_loading">Laden…</string>
     <string name="gerin_tools_no_spaces">Noch keine Spaces.</string>
     <string name="gerin_tools_spaces_error">Spaces konnten nicht geladen werden.</string>
-    <string name="gerin_tools_miniapps_unavailable">Vorhandene Mini-Apps erscheinen hier, sobald die native API verfügbar ist.</string>
     <string name="gerin_tools_word_desc">Word-Dokument</string>
     <string name="gerin_tools_excel_desc">Excel-Tabelle</string>
     <string name="gerin_tools_powerpoint_desc">PowerPoint-Präsentation</string>

@@ -49,6 +49,11 @@ fun resolveAgentAttachmentMimeType(fileName: String?, declaredMimeType: String?)
 fun isSupportedAgentDownloadMime(mimeType: String?): Boolean =
     normalizeAgentMimeType(mimeType) in SUPPORTED_AGENT_DOWNLOAD_MIMES
 
+fun isAgentMimeAllowed(mimeType: String?, allowedMimeTypes: Set<String>): Boolean {
+    val mime = normalizeAgentMimeType(mimeType)
+    return allowedMimeTypes.any { normalizeAgentMimeType(it) == mime }
+}
+
 fun agentAttachmentKind(fileName: String?, declaredMimeType: String?): AgentAttachmentKind {
     return when (resolveAgentAttachmentMimeType(fileName, declaredMimeType)) {
         in ImageMimes -> AgentAttachmentKind.IMAGE

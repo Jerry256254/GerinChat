@@ -51,6 +51,27 @@ class NtfyPollTest {
     }
 
     @Test
+    fun `SSE framing emits only complete message events with their opaque data`() {
+        val parser = NtfySseParser()
+        assertNull(parser.feed("event: keepalive"))
+        assertNull(parser.feed("data: {}"))
+        assertNull(parser.feed(""))
+        assertNull(parser.feed("id: ntfy-1"))
+        assertNull(parser.feed("event: message"))
+        assertNull(parser.feed("""data: {"id":"ntfy-1","event":"message","message":"{\"eventId\":\"evt_1\"}"}"""))
+        val message = parser.feed("")
+        assertEquals("ntfy-1", message?.id)
+        assertEquals("""{"eventId":"evt_1"}""", NtfyPing.payloadFromStreamData(message?.data.orEmpty()))
+    }
+
+    @Test
+    fun `empty legacy wakes and malformed envelopes remain safe`() {
+        assertEquals("", NtfyPing.payloadFromStreamData("""{"id":"m1","event":"message","message":""}"""))
+        assertNull(NtfyPing.payloadFromStreamData("not json"))
+        assertNull(NtfyPing.payloadFromStreamData("""{"event":"message"}"""))
+    }
+
+    @Test
     fun `generated topics are 128-bit random ids`() {
         val a = NtfyPing.newTopic()
         val b = NtfyPing.newTopic()

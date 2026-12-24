@@ -41,9 +41,11 @@ class GerinAgentSyncWorker @AssistedInject constructor(
         }
         if (!hasSession) return Result.success()
         return try {
-            val messages = repository.backgroundSync()
-            val posted = notifierProvider.get().notify(messages)
-            repository.markNotified(messages, posted)
+            val result = repository.backgroundSync()
+            val notifier = notifierProvider.get()
+            val posted = notifier.notify(result.messages)
+            repository.markNotified(result.messages, posted)
+            result.deletedMessages.forEach(notifier::cancel)
             Result.success()
         } catch (error: IllegalStateException) {
             // Same fail-closed behavior if loading the session fails later.
@@ -53,6 +55,8 @@ class GerinAgentSyncWorker @AssistedInject constructor(
                 error.code in setOf("E_LINK_REVOKED", "invalid_grant", "E_REFRESH_REUSED", "E_REFRESH_TOKEN_REUSED")
             ) {
                 Result.success()
+            } else if (runAttemptCount >= 5) {
+                Result.success()
             } else {
                 Result.retry()
             }
@@ -60,7 +64,7 @@ class GerinAgentSyncWorker @AssistedInject constructor(
             // A contract/visibility violation needs a client or server fix, not a retry flood.
             Result.success()
         } catch (error: Exception) {
-            Result.retry()
+            if (runAttemptCount >= 5) Result.success() else Result.retry()
         }
     }
 

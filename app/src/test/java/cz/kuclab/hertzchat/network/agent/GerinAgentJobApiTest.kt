@@ -1,5 +1,7 @@
 package cz.kuclab.hertzchat.network.agent
 
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -9,6 +11,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -172,6 +175,52 @@ class GerinAgentJobApiTest {
             throw AssertionError("accepted mismatched clientMessageId")
         } catch (expected: AgentContractException) {
             assertEquals("Send receipt clientMessageId mismatch", expected.message)
+        }
+    }
+
+    @Test
+    fun `UnifiedPush registration sends an opaque HTTPS endpoint and verifies its receipt`() = runBlocking {
+        lateinit var captured: CapturedRequest
+        val api = api(200, """{"notifyEnabled":true,"transport":"unifiedpush"}""") { captured = it }
+        val receipt = api.notifyUnifiedPush(
+            "access-token",
+            "rotate",
+            "https://distributor.example/endpoint-id",
+        )
+        assertEquals("/app/api/agent/channel/v1/notify-topic", captured.path)
+        assertEquals("Bearer access-token", captured.authorization)
+        assertTrue(captured.body.contains("\"transport\":\"unifiedpush\""))
+        assertTrue(captured.body.contains("\"action\":\"rotate\""))
+        assertTrue(captured.body.contains("\"endpoint\":\"https://distributor.example/endpoint-id\""))
+        assertTrue(receipt.notifyEnabled)
+        assertEquals("unifiedpush", receipt.transport)
+    }
+
+    @Test
+    fun `upload sends the original display name instead of the staged UUID`() = runBlocking {
+        val directory = Files.createTempDirectory("gerin-agent-upload").toFile()
+        try {
+            val staged = File(directory, "6f1307c2-random-staged-name").apply { writeText("hello") }
+            lateinit var captured: CapturedRequest
+            val api = api(
+                201,
+                """{"attachmentId":"file-1","clientUploadId":"upload-1","filename":"note.txt","mime":"text/plain","size":5}""",
+            ) { captured = it }
+
+            val receipt = api.upload(
+                "access-token",
+                "upload-1",
+                staged,
+                "text/plain",
+                "note.txt",
+            )
+
+            assertTrue(captured.body.contains("filename=\"note.txt\""))
+            assertFalse(captured.body.contains("filename=\"6f1307c2-random-staged-name\""))
+            assertEquals("note.txt", receipt.fileName)
+            assertEquals("file-1", receipt.attachmentId)
+        } finally {
+            directory.deleteRecursively()
         }
     }
 }

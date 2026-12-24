@@ -5,7 +5,6 @@ import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentSession
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
-import cz.kuclab.hertzchat.network.agent.features.AgentScopeException
 import cz.kuclab.hertzchat.network.agent.features.GerinVaultApi
 import cz.kuclab.hertzchat.network.agent.features.GerinVaultContract
 import cz.kuclab.hertzchat.network.agent.features.VaultCredentialMetadata
@@ -62,6 +61,7 @@ internal class VaultRepositoryCore(
     private val lockGeneration = AtomicLong(0L)
 
     /** Instant local lock; in-flight calls discard their results via the generation check. */
+    @Synchronized
     fun lock() {
         lockGeneration.incrementAndGet()
         clearToken()
@@ -82,7 +82,7 @@ internal class VaultRepositoryCore(
         try {
             val generation = lockGeneration.get()
             val session = resolveSession() ?: return@withLock false
-            if (!applyScopeLocked(session)) return@withLock false
+            if (!applyScopeLocked(session, generation)) return@withLock false
             if (password.isEmpty()) {
                 _errorCode.value = GerinVaultContract.VAULT_PASSWORD_REQUIRED
                 return@withLock false
@@ -102,11 +102,10 @@ internal class VaultRepositoryCore(
                 GerinVaultContract.MAX_TOKEN_LIFETIME_SECONDS,
             )
             val fromExpiresIn = clock() + cappedExpiresIn * 1000L
-            vaultToken = result.vaultToken
-            vaultTokenLinkId = session.linkId
-            vaultTokenExpiresAtMs = result.expiresAtEpochMs?.let { minOf(fromExpiresIn, it) }
-                ?: fromExpiresIn
-            _locked.value = false
+            val expiresAt = result.expiresAtEpochMs?.let { minOf(fromExpiresIn, it) } ?: fromExpiresIn
+            if (!publishUnlockLocked(result.vaultToken, session.linkId, expiresAt, generation)) {
+                return@withLock false
+            }
             refreshCredentialsLocked(session, generation)
             vaultToken != null && !_locked.value
         } finally {
@@ -114,14 +113,22 @@ internal class VaultRepositoryCore(
         }
     }
 
-    /** Refreshes the credential metadata. Requires an unlocked, in-date token. */
+    /** Checks the paired credential's vault scope without a vault network call. */
+    suspend fun checkScope(): Boolean = mutex.withLock {
+        _errorCode.value = null
+        val generation = lockGeneration.get()
+        val session = resolveSession() ?: return@withLock false
+        applyScopeLocked(session, generation)
+    }
+
+    /** Refreshes the credential metadata using the paired Bearer credential. */
     suspend fun list(): Boolean = mutex.withLock {
         _busy.value = true
         _errorCode.value = null
         try {
             val generation = lockGeneration.get()
             val session = resolveSession() ?: return@withLock false
-            if (!applyScopeLocked(session)) return@withLock false
+            if (!applyScopeLocked(session, generation)) return@withLock false
             refreshCredentialsLocked(session, generation)
         } finally {
             _busy.value = false
@@ -140,8 +147,7 @@ internal class VaultRepositoryCore(
         try {
             val generation = lockGeneration.get()
             val session = resolveSession() ?: return@withLock null
-            if (!applyScopeLocked(session)) return@withLock null
-            val token = requireTokenLocked(session) ?: return@withLock null
+            if (!applyScopeLocked(session, generation)) return@withLock null
             if (!isValidVaultOrigin(origin)) {
                 _errorCode.value = GerinVaultContract.VAULT_INVALID_ORIGIN
                 return@withLock null
@@ -151,7 +157,13 @@ internal class VaultRepositoryCore(
                 return@withLock null
             }
             val id = try {
-                api.save(session.accessToken, token, origin, label.trim(), username.trim(), password)
+                api.save(
+                    session.accessToken,
+                    origin = origin,
+                    label = label.trim(),
+                    username = username.trim(),
+                    password = password,
+                )
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleCallError(error)
@@ -172,14 +184,13 @@ internal class VaultRepositoryCore(
         try {
             val generation = lockGeneration.get()
             val session = resolveSession() ?: return@withLock false
-            if (!applyScopeLocked(session)) return@withLock false
-            val token = requireTokenLocked(session) ?: return@withLock false
+            if (!applyScopeLocked(session, generation)) return@withLock false
             if (!isValidVaultCredentialId(credentialId)) {
                 _errorCode.value = GerinVaultContract.VAULT_INVALID_ID
                 return@withLock false
             }
             try {
-                api.delete(session.accessToken, token, credentialId)
+                api.delete(session.accessToken, credentialId = credentialId)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleCallError(error)
@@ -194,9 +205,8 @@ internal class VaultRepositoryCore(
     }
 
     /**
-     * Revokes one credential's automatic login without deleting it. The vault
-     * token itself stays valid; a revoked agent link clears it via
-     * [resolveSession]/[validTokenLocked] on the next request.
+     * Revokes one credential's automatic login without deleting it. A revoked
+     * agent link is rejected by [resolveSession] on the next request.
      */
     suspend fun revoke(credentialId: String): Boolean = mutex.withLock {
         _busy.value = true
@@ -204,14 +214,13 @@ internal class VaultRepositoryCore(
         try {
             val generation = lockGeneration.get()
             val session = resolveSession() ?: return@withLock false
-            if (!applyScopeLocked(session)) return@withLock false
-            val token = requireTokenLocked(session) ?: return@withLock false
+            if (!applyScopeLocked(session, generation)) return@withLock false
             if (!isValidVaultCredentialId(credentialId)) {
                 _errorCode.value = GerinVaultContract.VAULT_INVALID_ID
                 return@withLock false
             }
             try {
-                api.revoke(session.accessToken, token, credentialId)
+                api.revoke(session.accessToken, credentialId = credentialId)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleCallError(error)
@@ -225,68 +234,38 @@ internal class VaultRepositoryCore(
         }
     }
 
-    /**
-     * Narrow internal seam for account secret mutations (connectors, calendar,
-     * gmail). Resolves the fresh agent session, enforces the vault scope and
-     * the in-memory link-bound token, then runs [block] with that session and
-     * the vault token. The token exists only as a block argument: it is never
-     * persisted, logged or returned to any other component.
-     *
-     * Returns null when the vault layer refuses the call (session gone, scope
-     * missing, token locked/expired) or when the server rejects the call inside
-     * [block]; [errorCode] then carries the reason and E_VAULT_LOCKED / link
-     * revocations update the vault state. Scope, contract and network failures
-     * from [block] propagate to the caller unchanged.
-     */
-    internal suspend fun <T> withVaultToken(
-        block: suspend (session: AgentSession, vaultToken: String) -> T,
-    ): T? = mutex.withLock {
-        _busy.value = true
-        _errorCode.value = null
-        try {
-            val generation = lockGeneration.get()
-            val session = resolveSession() ?: return@withLock null
-            if (!applyScopeLocked(session)) return@withLock null
-            val token = requireTokenLocked(session) ?: return@withLock null
-            val result = try {
-                block(session, token)
-            } catch (error: Throwable) {
-                when (error) {
-                    is CancellationException -> throw error
-                    is AgentScopeException -> throw error
-                    is AgentContractException -> throw error
-                    is IOException -> throw error
-                    else -> {
-                        // Server rejections (AgentApiException) and unexpected
-                        // failures update the vault state, then surface as null.
-                        handleCallError(error)
-                        return@withLock null
-                    }
-                }
-            }
-            if (generation != lockGeneration.get()) return@withLock null
-            result
-        } finally {
-            _busy.value = false
-        }
+    @Synchronized
+    private fun publishUnlockLocked(
+        token: String,
+        linkId: String,
+        expiresAtEpochMs: Long,
+        generation: Long,
+    ): Boolean {
+        if (generation != lockGeneration.get()) return false
+        vaultToken = token
+        vaultTokenLinkId = linkId
+        vaultTokenExpiresAtMs = expiresAtEpochMs
+        _locked.value = false
+        return true
     }
 
     private suspend fun refreshCredentialsLocked(session: AgentSession, generation: Long): Boolean {
-        val token = requireTokenLocked(session) ?: return false
         val listed = try {
-            api.list(session.accessToken, token)
+            api.list(session.accessToken)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             handleCallError(error)
             return false
         }
+        return publishCredentialsLocked(listed, generation)
+    }
+
+    @Synchronized
+    private fun publishCredentialsLocked(
+        listed: List<VaultCredentialMetadata>,
+        generation: Long,
+    ): Boolean {
         if (generation != lockGeneration.get()) return false
-        // Never publish metadata fetched under a token that died while the call was in flight.
-        if (validTokenLocked(session) == null) {
-            _credentials.value = emptyList()
-            _locked.value = true
-            return false
-        }
         _credentials.value = listed
         _locked.value = false
         return true
@@ -322,7 +301,9 @@ internal class VaultRepositoryCore(
     }
 
     /** A session without the vault scope must fail before any vault network call. */
-    private fun applyScopeLocked(session: AgentSession): Boolean {
+    @Synchronized
+    private fun applyScopeLocked(session: AgentSession, generation: Long): Boolean {
+        if (generation != lockGeneration.get()) return false
         if (GerinAgentContract.VAULT_SCOPE !in session.scopes) {
             clearToken()
             _credentials.value = emptyList()
@@ -332,28 +313,9 @@ internal class VaultRepositoryCore(
             return false
         }
         _scopeRequired.value = false
+        // A scoped device credential is sufficient; no unlock token is needed.
+        _locked.value = false
         return true
-    }
-
-    /** Per-request check: the token must exist, match the link and be unexpired. */
-    private fun validTokenLocked(session: AgentSession): String? {
-        val token = vaultToken ?: return null
-        if (vaultTokenLinkId != session.linkId || clock() >= vaultTokenExpiresAtMs) {
-            clearToken()
-            return null
-        }
-        return token
-    }
-
-    private fun requireTokenLocked(session: AgentSession): String? {
-        val token = validTokenLocked(session)
-        if (token == null) {
-            clearToken()
-            _credentials.value = emptyList()
-            _locked.value = true
-            _errorCode.value = GerinVaultContract.E_VAULT_LOCKED
-        }
-        return token
     }
 
     private fun handleCallError(error: Throwable) {
@@ -374,6 +336,7 @@ internal class VaultRepositoryCore(
         }
     }
 
+    @Synchronized
     private fun clearToken() {
         vaultToken = null
         vaultTokenLinkId = null

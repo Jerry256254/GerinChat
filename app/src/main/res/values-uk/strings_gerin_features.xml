@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">Галерея публічна і не потребує входу.</string>
     <string name="gerin_vault_subtitle">Збережені облікові дані. Застосунок ніколи не читає наявні паролі.</string>
     <string name="gerin_vault_consent_title">Дозволити менеджер паролів?</string>
-    <string name="gerin_vault_consent_body">Потрібне нове підключення з дозволом gerin.agent.vault. Після розблокування паролем доступ діє 10 хвилин. Застосунок ніколи не отримує наявні паролі; він може лише додавати нові, показувати метадані, видаляти їх або скасовувати автоматичне використання.</string>
+    <string name="gerin_vault_consent_body">Потрібне нове підключення з дозволом gerin.agent.vault. Звичайні операції використовують облікові дані зв’язаного пристрою без пароля, TOTP і повторного розблокування. Застосунок ніколи не отримує наявні паролі; він може лише додавати нові, показувати метадані, видаляти їх або скасовувати автоматичне використання.</string>
     <string name="gerin_vault_consent_confirm">Розумію, підключити знову</string>
     <string name="gerin_vault_pairing_required">Для менеджера паролів потрібне нове підключення з окремою згодою.</string>
     <string name="gerin_vault_unlock_title">Розблокувати Vault</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Пошук часового поясу</string>
     <string name="gerin_profile_usage_remaining">Залишилося %1$s</string>
     <string name="gerin_account_behavior_incomplete">Сервер не повернув повний профіль, тому Behavior не збережено. Спробуй пізніше.</string>
+    <string name="gerin_account_behavior_balanced">Збалансований</string>
+    <string name="gerin_account_behavior_balanced_description">Природна довжина та детальність відповідей.</string>
+    <string name="gerin_account_behavior_concise">Стислий</string>
+    <string name="gerin_account_behavior_concise_description">Коротші відповіді одразу по суті.</string>
+    <string name="gerin_account_behavior_thorough">Докладний</string>
+    <string name="gerin_account_behavior_thorough_description">Більше контексту, пояснень і кроків.</string>
+    <string name="gerin_account_behavior_conflict">Профіль змінився. Поточний стан завантажено; обери варіант ще раз.</string>
+    <string name="gerin_profile_open_calendar">Календар</string>
+    <string name="gerin_calendar_conflict">Подію змінено. Календар оновлено; спробуй ще раз.</string>
+    <string name="gerin_calendar_agenda_subtitle">Події та дії зручно по місяцях.</string>
+    <string name="gerin_calendar_previous_month">Попередній місяць</string>
+    <string name="gerin_calendar_next_month">Наступний місяць</string>
+    <string name="gerin_calendar_today">Сьогодні</string>
+    <string name="gerin_calendar_add_event">Додати подію</string>
+    <string name="gerin_calendar_edit_event">Редагувати подію</string>
+    <string name="gerin_calendar_empty_month">Цього місяця немає подій.</string>
+    <string name="gerin_calendar_all_day">цілий день</string>
+    <string name="gerin_calendar_mark_done">Позначити виконаною</string>
+    <string name="gerin_calendar_reopen">Відкрити знову</string>
+    <string name="gerin_calendar_delete_title">Видалити подію?</string>
+    <string name="gerin_calendar_delete_body">«%1$s» буде переміщено до кошика.</string>
+    <string name="gerin_calendar_event_title">Назва</string>
+    <string name="gerin_calendar_event_date">Дата (РРРР-ММ-ДД)</string>
+    <string name="gerin_calendar_event_end_date">Дата завершення (необов’язково, РРРР-ММ-ДД)</string>
+    <string name="gerin_calendar_event_time">Час (ГГ:ХХ; порожньо = цілий день)</string>
+    <string name="gerin_calendar_event_end_time">Час завершення (необов’язково, ГГ:ХХ)</string>
+    <string name="gerin_calendar_event_notes">Нотатки</string>
+    <string name="gerin_calendar_event_done">Виконано</string>
+    <string name="gerin_calendar_invalid">Перевір назву, дату, час і часовий пояс. Час — ГГ:ХХ, дата — РРРР-ММ-ДД.</string>
 </resources>

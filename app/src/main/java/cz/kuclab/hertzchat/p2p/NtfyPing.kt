@@ -1,11 +1,56 @@
 package cz.kuclab.hertzchat.p2p
 
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+
+data class NtfyStreamMessage(val id: String?, val data: String)
+
+/** Incremental SSE framing for the fallback-only ntfy wake connection. */
+class NtfySseParser {
+    private var eventType: String? = null
+    private var eventId: String? = null
+    private val data = StringBuilder()
+
+    fun feed(line: String): NtfyStreamMessage? {
+        if (line.isEmpty()) {
+            val message = if (eventType == "message" && data.isNotEmpty()) {
+                NtfyStreamMessage(eventId, data.toString())
+            } else {
+                null
+            }
+            eventType = null
+            eventId = null
+            data.clear()
+            return message
+        }
+        if (line.startsWith(":")) return null
+        val colon = line.indexOf(':')
+        if (colon < 0) return null
+        val field = line.substring(0, colon)
+        val value = line.substring(colon + 1).removePrefix(" ")
+        when (field) {
+            "event" -> eventType = value
+            "id" -> eventId = value
+            "data" -> {
+                if (data.isNotEmpty()) data.append('\n')
+                data.append(value)
+            }
+        }
+        return null
+    }
+}
 
 /**
  * Wake-up pings over plain ntfy (https://ntfy.sh/docs), the Google-free
@@ -115,6 +160,40 @@ object NtfyPing {
         }
         return latest
     }
+
+    /** Fallback-only long poll. Callers collect on IO and cancel closes the socket. */
+    fun streamMessages(serverUrl: String, topic: String): Flow<NtfyStreamMessage> = flow {
+        require(isValidTopic(topic))
+        val connection = URL(normalizeServer(serverUrl) + "/" + topic + "/sse")
+            .openConnection() as HttpURLConnection
+        currentCoroutineContext()[Job]?.invokeOnCompletion { connection.disconnect() }
+        try {
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = 90_000
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "text/event-stream")
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                throw java.io.IOException("ntfy SSE HTTP ${connection.responseCode}")
+            }
+            val reader = BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8))
+            val parser = NtfySseParser()
+            reader.use {
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    parser.feed(line)?.let { emit(it) }
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /** Extracts only ntfy's opaque message string; no agent text is expected here. */
+    fun payloadFromStreamData(data: String): String? = runCatching {
+        val root = json.parseToJsonElement(data).jsonObject
+        root["message"]?.jsonPrimitive?.content
+    }.getOrNull()
 
     private fun normalizeServer(serverUrl: String): String = serverUrl.trim().trimEnd('/')
 }

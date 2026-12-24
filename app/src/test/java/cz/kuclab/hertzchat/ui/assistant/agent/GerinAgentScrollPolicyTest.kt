@@ -1,6 +1,8 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,6 +13,25 @@ class GerinAgentScrollPolicyTest {
         assertTrue(agentShouldFollowLatest(1))
         assertFalse(agentShouldFollowLatest(2))
         assertFalse(agentShouldFollowLatest(20))
+    }
+
+    @Test
+    fun `typing keeps one session identity until it is actually hidden`() {
+        val started = stableAgentTypingSessionKey(visible = true, jobId = "job-1", retainedKey = null)
+        assertEquals("job-1", started)
+        assertEquals(
+            started,
+            stableAgentTypingSessionKey(visible = true, jobId = "job-1", retainedKey = started),
+        )
+        assertEquals(
+            started,
+            stableAgentTypingSessionKey(visible = true, jobId = null, retainedKey = started),
+        )
+        assertNull(stableAgentTypingSessionKey(visible = false, jobId = null, retainedKey = started))
+        assertEquals(
+            "channel",
+            stableAgentTypingSessionKey(visible = true, jobId = null, retainedKey = null),
+        )
     }
 
     @Test

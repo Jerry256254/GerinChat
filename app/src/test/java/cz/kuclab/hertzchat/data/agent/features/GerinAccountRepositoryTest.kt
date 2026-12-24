@@ -1,7 +1,6 @@
 package cz.kuclab.hertzchat.data.agent.features
 
 import cz.kuclab.hertzchat.data.agent.NotPairedException
-import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentSession
 import cz.kuclab.hertzchat.network.agent.account.GerinAccountApi
 import kotlinx.coroutines.CompletableDeferred
@@ -64,29 +63,13 @@ class GerinAccountRepositoryTest {
             block(session ?: throw NotPairedException())
     }
 
-    /** Mimics the vault core contract: locked -> null + E_VAULT_LOCKED; server
-     *  rejections inside the block -> null + the server code. */
+    /** Retained only as a test fixture marker; production has no vault-token seam. */
     private class FakeVaultAccess(
-        private val session: AgentSession?,
-        private val token: String?,
-    ) : GerinAccountVaultAccess {
+        @Suppress("UNUSED_PARAMETER") session: AgentSession?,
+        @Suppress("UNUSED_PARAMETER") token: String?,
+    ) {
         val tokens = mutableListOf<String>()
-        override val errorCode = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
         var locked: Boolean = false
-
-        override suspend fun <T> withVaultToken(block: suspend (AgentSession, String) -> T): T? {
-            if (locked || session == null || token == null) {
-                errorCode.value = "E_VAULT_LOCKED"
-                return null
-            }
-            return try {
-                tokens += token
-                block(session, token)
-            } catch (error: AgentApiException) {
-                errorCode.value = error.code
-                null
-            }
-        }
     }
 
     private fun session(scopes: Set<String> = setOf("gerin.agent.read", "gerin.agent.write", "gerin.agent.vault")) =
@@ -102,14 +85,13 @@ class GerinAccountRepositoryTest {
 
     private fun repository(
         sessions: GerinFeatureSessionAccess,
-        vault: GerinAccountVaultAccess,
+        @Suppress("UNUSED_PARAMETER") vault: FakeVaultAccess,
         handler: (Captured) -> Pair<Int, String>,
     ): Pair<GerinAccountRepository, FakeTransport> {
         val transport = FakeTransport(handler)
         val repository = GerinAccountRepository(
             sessions,
             GerinAccountApi("https://unit.test/app/api/agent/channel/v1", transport.client),
-            vault,
         )
         return repository to transport
     }
@@ -150,17 +132,18 @@ class GerinAccountRepositoryTest {
     }
 
     @Test
-    fun `vault mutation refused while locked never reaches transport`() = runBlocking {
+    fun `vault mutation without vault scope never reaches transport`() = runBlocking {
         val vault = FakeVaultAccess(session(), "vault-token").apply { locked = true }
-        val (repo, transport) = repository(FakeSessions(session()), vault) { 200 to "{}" }
+        val scopes = setOf("gerin.agent.read", "gerin.agent.write")
+        val (repo, transport) = repository(FakeSessions(session(scopes)), vault) { 200 to "{}" }
         assertFalse(repo.connectConnector("github", mapOf("token" to "secret")))
-        assertEquals("E_VAULT_LOCKED", repo.connectors.value.errorCode)
+        assertEquals("E_FORBIDDEN_SCOPE", repo.connectors.value.errorCode)
         assertEquals(0, transport.requests.size)
         assertTrue(vault.tokens.isEmpty())
     }
 
     @Test
-    fun `connector connect sends the vault token and reloads the list`() = runBlocking {
+    fun `connector connect uses bearer only and reloads the list`() = runBlocking {
         val vault = FakeVaultAccess(session(), "vault-token")
         val (repo, transport) = repository(FakeSessions(session()), vault) { request ->
             if (request.method == "GET") {
@@ -170,9 +153,9 @@ class GerinAccountRepositoryTest {
             }
         }
         assertTrue(repo.connectConnector("github", mapOf("token" to "secret")))
-        assertEquals(listOf("vault-token"), vault.tokens)
+        assertTrue(vault.tokens.isEmpty())
         val post = transport.requests.first { it.method == "POST" }
-        assertEquals("vault-token", post.vaultToken)
+        assertNull(post.vaultToken)
         assertEquals("/app/api/agent/channel/v1/account/connectors", post.path)
         // success reloads the connector list
         assertEquals("octocat", repo.connectors.value.data?.single()?.account)
@@ -180,7 +163,7 @@ class GerinAccountRepositoryTest {
     }
 
     @Test
-    fun `calendar sync requires the vault token like connect and disconnect`() = runBlocking {
+    fun `calendar sync requires vault scope but no unlock token`() = runBlocking {
         val vault = FakeVaultAccess(session(), "vault-token")
         val (repo, transport) = repository(FakeSessions(session()), vault) { request ->
             if (request.method == "GET") 200 to connectionsBody else 200 to "{}"
@@ -188,16 +171,17 @@ class GerinAccountRepositoryTest {
         assertTrue(repo.syncCalendar())
         val sync = transport.requests.first { it.path.endsWith("/calendar/sync") }
         assertEquals("POST", sync.method)
-        assertEquals("vault-token", sync.vaultToken)
-        assertEquals(listOf("vault-token"), vault.tokens)
+        assertNull(sync.vaultToken)
+        assertTrue(vault.tokens.isEmpty())
     }
 
     @Test
-    fun `calendar sync refused while vault locked`() = runBlocking {
+    fun `calendar sync without vault scope is refused before transport`() = runBlocking {
         val vault = FakeVaultAccess(session(), "vault-token").apply { locked = true }
-        val (repo, transport) = repository(FakeSessions(session()), vault) { 200 to "{}" }
+        val scopes = setOf("gerin.agent.read", "gerin.agent.write")
+        val (repo, transport) = repository(FakeSessions(session(scopes)), vault) { 200 to "{}" }
         assertFalse(repo.syncCalendar())
-        assertEquals("E_VAULT_LOCKED", repo.connections.value.errorCode)
+        assertEquals("E_FORBIDDEN_SCOPE", repo.connections.value.errorCode)
         assertEquals(0, transport.requests.size)
     }
 
@@ -282,18 +266,78 @@ class GerinAccountRepositoryTest {
     }
 
     @Test
-    fun `brain node load accepts durry path ids`() = runBlocking {
+    fun `brain node load accepts opaque ids and rejects controls`() = runBlocking {
         val vault = FakeVaultAccess(session(), "vault-token")
         val (repo, transport) = repository(FakeSessions(session()), vault) {
-            200 to """{"id":"hermes/SOUL.md","content":"# SOUL"}"""
+            200 to """{"node":{"id":"hermes/SOUL.md","content":"# SOUL"}}"""
         }
         repo.loadBrainNode("hermes/SOUL.md")
         assertEquals("# SOUL", repo.brainNode.value.data?.content)
         assertEquals("node=hermes%2FSOUL.md", transport.requests.single().query)
-        // traversal is rejected locally
-        repo.loadBrainNode("../secret.md")
+        repo.loadBrainNode("bad\u0000id")
         assertEquals("E_INVALID_REQUEST", repo.brainNode.value.errorCode)
         assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `behavior patch uses current version and surfaces conflicts`() = runBlocking {
+        val oldVersion = "a".repeat(64)
+        val newVersion = "b".repeat(64)
+        val vault = FakeVaultAccess(session(), "vault-token")
+        var patched = false
+        val (repo, transport) = repository(FakeSessions(session()), vault) { request ->
+            if (request.method == "PATCH") {
+                patched = true
+                200 to """{"behavior":"thorough","version":"$newVersion","options":["balanced","concise","thorough"]}"""
+            } else if (patched) {
+                200 to """{"behavior":"thorough","version":"$newVersion","options":["balanced","concise","thorough"]}"""
+            } else {
+                200 to """{"behavior":"balanced","version":"$oldVersion","options":["balanced","concise","thorough"]}"""
+            }
+        }
+        repo.loadBehavior()
+        assertTrue(repo.updateBehavior("thorough", oldVersion))
+        assertEquals("thorough", repo.behavior.value.data?.behavior)
+        assertEquals(newVersion, repo.behavior.value.data?.version)
+        assertEquals("GET", transport.requests.last().method)
+        assertEquals(1, transport.requests.count { it.method == "PATCH" })
+
+        val (conflictRepo, _) = repository(FakeSessions(session()), vault) {
+            409 to """{"error":{"code":"E_VERSION_CONFLICT","retryable":false}}"""
+        }
+        assertFalse(conflictRepo.updateBehavior("concise", oldVersion))
+        assertEquals("E_VERSION_CONFLICT", conflictRepo.behavior.value.errorCode)
+    }
+
+    @Test
+    fun `native calendar CRUD needs write scope but not vault scope`() = runBlocking {
+        val id = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val event = """{"id":"$id","revision":1,"title":"Event","date":"2026-12-24","endDate":"2026-12-24","time":"09:30","endTime":"10:30","allDay":false,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":"test","description":"test","done":false,"status":"scheduled","createdAt":"2026-12-23T21:31:01.116Z","updatedAt":"2026-12-23T21:31:01.116Z","deletedAt":null}"""
+        val scopes = setOf("gerin.agent.read", "gerin.agent.write")
+        val vault = FakeVaultAccess(session(scopes), null)
+        val (repo, transport) = repository(FakeSessions(session(scopes)), vault) { request ->
+            when (request.method) {
+                "GET" -> 200 to """{"events":[],"total":0,"limit":2000,"offset":0,"hasMore":false}"""
+                "POST" -> 201 to """{"event":$event}"""
+                "PATCH" -> 200 to """{"event":$event}"""
+                else -> 200 to ""
+            }
+        }
+        val input = cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput(
+            title = "Event",
+            date = "2026-12-24",
+            time = "09:30",
+            endTime = "10:30",
+            timeZone = "Europe/Prague",
+        )
+        repo.loadCalendarEvents("2026-12-01", "2026-12-31")
+        assertTrue(repo.createCalendarEvent(input))
+        assertTrue(repo.updateCalendarEvent(id, 1L, input.copy(done = true)))
+        assertTrue(repo.deleteCalendarEvent(id, 1L))
+        assertEquals(1, transport.requests.count { it.method == "POST" })
+        assertEquals(1, transport.requests.count { it.method == "PATCH" })
+        assertEquals(1, transport.requests.count { it.method == "DELETE" })
+        assertTrue(transport.requests.all { it.vaultToken == null })
     }
 
     @Test
@@ -304,6 +348,262 @@ class GerinAccountRepositoryTest {
         assertFalse(repo.deleteWatch("w1"))
         assertEquals("E_FORBIDDEN_SCOPE", repo.watches.value.errorCode)
         assertEquals(0, transport.requests.size)
+    }
+
+    @Test
+    fun `newer section response wins when older request finishes last`() = runBlocking {
+        val firstEntered = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        var calls = 0
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, _) = repository(FakeSessions(session()), vault) {
+            val call = ++calls
+            if (call == 1) {
+                firstEntered.complete(Unit)
+                runBlocking { releaseFirst.await() }
+                200 to usageBody
+            } else {
+                200 to usageBody.replace("\"messages\":1", "\"messages\":2")
+            }
+        }
+        val first = async { repo.loadUsage() }
+        firstEntered.await()
+        val second = async { repo.loadUsage() }
+        second.await()
+        assertEquals(2L, repo.usage.value.data?.usage?.messages)
+        releaseFirst.complete(Unit)
+        first.await()
+        assertEquals(2L, repo.usage.value.data?.usage?.messages)
+    }
+
+    @Test
+    fun `calendar consumes every page`() = runBlocking {
+        val firstId = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val secondId = "c42fb664-4404-42eb-a7fe-9fc2737b763e"
+        fun event(id: String, title: String) =
+            """{"id":"$id","revision":1,"title":"$title","date":"2026-12-24","endDate":"2026-12-24","time":"09:30","endTime":"10:30","allDay":false,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":null,"description":null,"done":false,"status":"scheduled","createdAt":null,"updatedAt":null,"deletedAt":null}"""
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, transport) = repository(FakeSessions(session()), vault) { request ->
+            if (request.query?.contains("offset=1") == true) {
+                200 to """{"events":[${event(secondId, "Second")}],"total":2,"limit":2000,"offset":1,"hasMore":false}"""
+            } else {
+                200 to """{"events":[${event(firstId, "First")}],"total":2,"limit":2000,"offset":0,"hasMore":true}"""
+            }
+        }
+        repo.loadCalendarEvents("2026-12-01", "2026-12-31")
+        assertEquals(listOf(firstId, secondId), repo.calendarEvents.value.data?.events?.map { it.id })
+        assertEquals(2, transport.requests.size)
+        assertFalse(repo.calendarEvents.value.data?.hasMore == true)
+    }
+
+    @Test
+    fun `calendar cannot show an older month after a newer range loads`() = runBlocking {
+        val oldEntered = CompletableDeferred<Unit>()
+        val releaseOld = CompletableDeferred<Unit>()
+        val oldId = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val newId = "c42fb664-4404-42eb-a7fe-9fc2737b763e"
+        fun event(id: String, date: String) =
+            """{"id":"$id","revision":1,"title":"Event","date":"$date","endDate":"$date","time":null,"endTime":null,"allDay":true,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":null,"description":null,"done":false,"status":"scheduled","createdAt":null,"updatedAt":null,"deletedAt":null}"""
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, _) = repository(FakeSessions(session()), vault) { request ->
+            if (request.query?.contains("from=2026-12-01") == true) {
+                oldEntered.complete(Unit)
+                runBlocking { releaseOld.await() }
+                200 to """{"events":[${event(oldId, "2026-12-24")}],"total":1,"limit":2000,"offset":0,"hasMore":false}"""
+            } else {
+                200 to """{"events":[${event(newId, "2027-01-05")}],"total":1,"limit":2000,"offset":0,"hasMore":false}"""
+            }
+        }
+        val oldLoad = async { repo.loadCalendarEvents("2026-12-01", "2026-12-31") }
+        oldEntered.await()
+        val newLoad = async { repo.loadCalendarEvents("2027-01-01", "2027-01-31") }
+        newLoad.await()
+        assertEquals(listOf(newId), repo.calendarEvents.value.data?.events?.map { it.id })
+        releaseOld.complete(Unit)
+        oldLoad.await()
+        assertEquals(listOf(newId), repo.calendarEvents.value.data?.events?.map { it.id })
+    }
+
+    @Test
+    fun `confirmed create stays successful when a newer read supersedes it`() = runBlocking {
+        val id = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val event = """{"id":"$id","revision":1,"title":"Created","date":"2026-12-24","endDate":"2026-12-24","time":null,"endTime":null,"allDay":true,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":null,"description":null,"done":false,"status":"scheduled","createdAt":null,"updatedAt":null,"deletedAt":null}"""
+        val postEntered = CompletableDeferred<Unit>()
+        val releasePost = CompletableDeferred<Unit>()
+        var getCount = 0
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, transport) = repository(FakeSessions(session()), vault) { request ->
+            when (request.method) {
+                "POST" -> {
+                    postEntered.complete(Unit)
+                    runBlocking { releasePost.await() }
+                    201 to """{"event":$event}"""
+                }
+                "GET" -> {
+                    getCount += 1
+                    if (getCount == 1) {
+                        200 to """{"events":[],"total":0,"limit":2000,"offset":0,"hasMore":false}"""
+                    } else {
+                        200 to """{"events":[$event],"total":1,"limit":2000,"offset":0,"hasMore":false}"""
+                    }
+                }
+                else -> 200 to ""
+            }
+        }
+        val input = cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput(
+            title = "Created",
+            date = "2026-12-24",
+            timeZone = "Europe/Prague",
+        )
+        val creating = async { repo.createCalendarEvent(input) }
+        postEntered.await()
+        repo.loadCalendarEvents("2026-12-01", "2026-12-31")
+        assertTrue(repo.calendarEvents.value.data?.events?.isEmpty() == true)
+        releasePost.complete(Unit)
+        assertTrue(creating.await())
+        assertEquals(listOf(id), repo.calendarEvents.value.data?.events?.map { it.id })
+        assertEquals(1, transport.requests.count { it.method == "POST" })
+    }
+
+    @Test
+    fun `superseded calendar pagination stops before another page`() = runBlocking {
+        val oldSecondEntered = CompletableDeferred<Unit>()
+        val releaseOldSecond = CompletableDeferred<Unit>()
+        val newId = "c42fb664-4404-42eb-a7fe-9fc2737b763e"
+        fun event(id: String, date: String) =
+            """{"id":"$id","revision":1,"title":"Event","date":"$date","endDate":"$date","time":null,"endTime":null,"allDay":true,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":null,"description":null,"done":false,"status":"scheduled","createdAt":null,"updatedAt":null,"deletedAt":null}"""
+        val oldId1 = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val oldId2 = "d42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, transport) = repository(FakeSessions(session()), vault) { request ->
+            val query = request.query.orEmpty()
+            when {
+                query.contains("from=2027-01-01") ->
+                    200 to """{"events":[${event(newId, "2027-01-05")}],"total":1,"limit":2000,"offset":0,"hasMore":false}"""
+                query.contains("offset=1") -> {
+                    oldSecondEntered.complete(Unit)
+                    runBlocking { releaseOldSecond.await() }
+                    200 to """{"events":[${event(oldId2, "2026-12-25")}],"total":3,"limit":2000,"offset":1,"hasMore":true}"""
+                }
+                query.contains("from=2026-12-01") && query.contains("offset=0") ->
+                    200 to """{"events":[${event(oldId1, "2026-12-24")}],"total":3,"limit":2000,"offset":0,"hasMore":true}"""
+                else -> 200 to """{"events":[],"total":3,"limit":2000,"offset":2,"hasMore":false}"""
+            }
+        }
+        val oldLoad = async { repo.loadCalendarEvents("2026-12-01", "2026-12-31") }
+        oldSecondEntered.await()
+        repo.loadCalendarEvents("2027-01-01", "2027-01-31")
+        releaseOldSecond.complete(Unit)
+        assertTrue(runCatching { oldLoad.await() }.isFailure)
+        assertEquals(listOf(newId), repo.calendarEvents.value.data?.events?.map { it.id })
+        assertEquals(2, transport.requests.count { it.query?.contains("from=2026-12-01") == true })
+    }
+
+    @Test
+    fun `superseded refresh cannot change a confirmed create result`() = runBlocking {
+        val createdId = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val latestId = "c42fb664-4404-42eb-a7fe-9fc2737b763e"
+        fun event(id: String) =
+            """{"id":"$id","revision":1,"title":"Event","date":"2026-12-24","endDate":"2026-12-24","time":null,"endTime":null,"allDay":true,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":null,"description":null,"done":false,"status":"scheduled","createdAt":null,"updatedAt":null,"deletedAt":null}"""
+        val refreshEntered = CompletableDeferred<Unit>()
+        val releaseRefresh = CompletableDeferred<Unit>()
+        var getCount = 0
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, _) = repository(FakeSessions(session()), vault) { request ->
+            when (request.method) {
+                "POST" -> 201 to """{"event":${event(createdId)}}"""
+                "GET" -> {
+                    getCount += 1
+                    when (getCount) {
+                        1 -> 200 to """{"events":[],"total":0,"limit":2000,"offset":0,"hasMore":false}"""
+                        2 -> {
+                            refreshEntered.complete(Unit)
+                            runBlocking { releaseRefresh.await() }
+                            200 to """{"events":[${event(createdId)}],"total":2,"limit":2000,"offset":0,"hasMore":true}"""
+                        }
+                        else -> 200 to """{"events":[${event(latestId)}],"total":1,"limit":2000,"offset":0,"hasMore":false}"""
+                    }
+                }
+                else -> 200 to ""
+            }
+        }
+        val input = cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput(
+            title = "Event",
+            date = "2026-12-24",
+            timeZone = "Europe/Prague",
+        )
+        repo.loadCalendarEvents("2026-12-01", "2026-12-31")
+        val creating = async { repo.createCalendarEvent(input) }
+        refreshEntered.await()
+        repo.loadCalendarEvents("2026-12-01", "2026-12-31")
+        releaseRefresh.complete(Unit)
+        assertTrue(creating.await())
+        assertEquals(listOf(latestId), repo.calendarEvents.value.data?.events?.map { it.id })
+    }
+
+    @Test
+    fun `reset during automatic refresh cannot republish private rows`() = runBlocking {
+        val id = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val event = """{"id":"$id","revision":1,"title":"Private","date":"2026-12-24","endDate":"2026-12-24","time":null,"endTime":null,"allDay":true,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":null,"description":null,"done":false,"status":"scheduled","createdAt":null,"updatedAt":null,"deletedAt":null}"""
+        val refreshEntered = CompletableDeferred<Unit>()
+        val releaseRefresh = CompletableDeferred<Unit>()
+        var getCount = 0
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, _) = repository(FakeSessions(session()), vault) { request ->
+            when (request.method) {
+                "POST" -> 201 to """{"event":$event}"""
+                "GET" -> {
+                    getCount += 1
+                    if (getCount == 1) {
+                        200 to """{"events":[],"total":0,"limit":2000,"offset":0,"hasMore":false}"""
+                    } else {
+                        refreshEntered.complete(Unit)
+                        runBlocking { releaseRefresh.await() }
+                        200 to """{"events":[$event],"total":1,"limit":2000,"offset":0,"hasMore":false}"""
+                    }
+                }
+                else -> 200 to ""
+            }
+        }
+        val input = cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput(
+            title = "Private",
+            date = "2026-12-24",
+            timeZone = "Europe/Prague",
+        )
+        repo.loadCalendarEvents("2026-12-01", "2026-12-31")
+        val creating = async { repo.createCalendarEvent(input) }
+        refreshEntered.await()
+        repo.reset()
+        releaseRefresh.complete(Unit)
+        assertTrue(creating.await())
+        assertNull(repo.calendarEvents.value.data)
+        assertFalse(repo.calendarEvents.value.busy)
+    }
+
+    @Test
+    fun `mutation conflict survives a newer read clearing section error`() = runBlocking {
+        val oldVersion = "a".repeat(64)
+        val patchEntered = CompletableDeferred<Unit>()
+        val releasePatch = CompletableDeferred<Unit>()
+        val vault = FakeVaultAccess(session(), "vault-token")
+        val (repo, _) = repository(FakeSessions(session()), vault) { request ->
+            when (request.method) {
+                "PATCH" -> {
+                    patchEntered.complete(Unit)
+                    runBlocking { releasePatch.await() }
+                    409 to """{"error":{"code":"E_VERSION_CONFLICT","retryable":false}}"""
+                }
+                else -> 200 to """{"behavior":"balanced","version":"$oldVersion","options":["balanced","concise","thorough"]}"""
+            }
+        }
+        repo.loadBehavior()
+        val updating = async { repo.updateBehavior("concise", oldVersion) }
+        patchEntered.await()
+        repo.loadBehavior()
+        assertNull(repo.behavior.value.errorCode)
+        releasePatch.complete(Unit)
+        assertFalse(updating.await())
+        assertEquals("E_VERSION_CONFLICT", repo.behavior.value.errorCode)
     }
 
     @Test

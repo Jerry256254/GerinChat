@@ -169,6 +169,10 @@ interface AgentDao {
     @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND archived = 0 AND isFinal = 1 AND fromMe = 0 AND deleted = 0 AND seq > :afterSeq ORDER BY seq ASC")
     suspend fun incomingAgentMessagesAfter(linkId: String, afterSeq: Long): List<AgentMessageEntity>
 
+    /** Idempotent notification cancels, derived from Room rather than a transient push payload. */
+    @Query("SELECT m.* FROM agent_messages m INNER JOIN agent_links l ON m.linkId = l.linkId WHERE l.conversationId = :conversationId AND m.isFinal = 1 AND m.fromMe = 0 AND m.deleted = 1 ORDER BY m.timestamp DESC, m.seq DESC LIMIT 500")
+    suspend fun deletedConversationMessages(conversationId: String): List<AgentMessageEntity>
+
     @Query("SELECT * FROM agent_messages WHERE linkId = :linkId AND messageId = :messageId")
     suspend fun findMessage(linkId: String, messageId: String): AgentMessageEntity?
 

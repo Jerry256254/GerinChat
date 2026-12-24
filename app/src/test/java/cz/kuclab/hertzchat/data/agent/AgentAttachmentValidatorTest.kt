@@ -50,6 +50,45 @@ class AgentAttachmentValidatorTest {
     }
 
     @Test
+    fun `UTF-16 plain text is accepted without allowing binary or active content`() {
+        val plain = File(directory, "utf16.txt").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "hello\nworld".toByteArray(Charsets.UTF_16LE))
+        }
+        assertEquals("text/plain", AgentAttachmentValidator.validate(plain, "text/plain", limits))
+        val active = File(directory, "utf16-active.txt").apply {
+            writeBytes(
+                byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
+                    "<script>alert(1)</script>".toByteArray(Charsets.UTF_16LE),
+            )
+        }
+        assertRejected(active, "text/plain")
+    }
+
+    @Test
+    fun `PDF active names are exact tokens rather than substring matches`() {
+        val benign = File(directory, "benign.pdf").apply { writeText("%PDF-1.4\n/JSON\n%%EOF") }
+        assertEquals(
+            "application/pdf",
+            AgentAttachmentValidator.validate(
+                benign,
+                "application/pdf",
+                limits.copy(allowedMimeTypes = limits.allowedMimeTypes + "application/pdf"),
+            ),
+        )
+        val active = File(directory, "active.pdf").apply { writeText("%PDF-1.4\n/JS\n%%EOF") }
+        try {
+            AgentAttachmentValidator.validate(
+                active,
+                "application/pdf",
+                limits.copy(allowedMimeTypes = limits.allowedMimeTypes + "application/pdf"),
+            )
+            throw AssertionError("accepted active PDF")
+        } catch (expected: AgentContractException) {
+            // expected
+        }
+    }
+
+    @Test
     fun `Office macros are rejected while an inert document passes`() {
         val inert = File(directory, "inert.docx")
         writeOffice(inert, includeMacro = false)

@@ -7,3 +7,20 @@ internal fun agentShouldFollowLatest(firstVisibleItemIndex: Int): Boolean =
 /** Same threshold as the existing P2P chat screens' shared scroll-down button. */
 internal fun agentScrollDownVisible(firstVisibleItemIndex: Int): Boolean =
     firstVisibleItemIndex > 2
+
+private const val AGENT_CHANNEL_TYPING_SESSION = "channel"
+
+/**
+ * Keeps one animation identity while a typing session is continuously visible.
+ * Job-id and draft updates must not recreate the indicator; hiding it ends the
+ * session and a later genuine session receives a fresh identity.
+ */
+internal fun stableAgentTypingSessionKey(
+    visible: Boolean,
+    jobId: String?,
+    retainedKey: String?,
+): String? = if (!visible) {
+    null
+} else {
+    retainedKey ?: jobId ?: AGENT_CHANNEL_TYPING_SESSION
+}

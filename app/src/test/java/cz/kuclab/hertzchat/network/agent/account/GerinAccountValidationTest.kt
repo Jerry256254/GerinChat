@@ -41,17 +41,12 @@ class GerinAccountValidationTest {
     }
 
     @Test
-    fun `brain node path rejects traversal absolute and controls`() {
-        assertFalse(isValidBrainNodePath("../secret.md"))
-        assertFalse(isValidBrainNodePath("hermes/../secret.md"))
-        assertFalse(isValidBrainNodePath("/etc/passwd"))
-        assertFalse(isValidBrainNodePath("~/secret.md"))
-        assertFalse(isValidBrainNodePath("hermes\\SOUL.md"))
-        assertFalse(isValidBrainNodePath("hermes//SOUL.md"))
-        assertFalse(isValidBrainNodePath("hermes/"))
-        assertFalse(isValidBrainNodePath("/hermes"))
+    fun `brain node id is opaque but bounded and control-free`() {
+        assertTrue(isValidBrainNodePath("../opaque-server-id"))
+        assertTrue(isValidBrainNodePath("/opaque/server/id"))
+        assertTrue(isValidBrainNodePath("hermes//SOUL.md"))
         assertFalse(isValidBrainNodePath(""))
-        assertFalse(isValidBrainNodePath("hermes/./SOUL.md"))
+        assertFalse(isValidBrainNodePath("   "))
         assertFalse(isValidBrainNodePath("hermes/SOUL.md\u0000"))
         assertFalse(isValidBrainNodePath("hermes/" + "a".repeat(600)))
     }

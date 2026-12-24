@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">La Galería es pública y no requiere iniciar sesión.</string>
     <string name="gerin_vault_subtitle">Credenciales guardadas. La aplicación nunca lee las contraseñas existentes.</string>
     <string name="gerin_vault_consent_title">¿Permitir el gestor de contraseñas?</string>
-    <string name="gerin_vault_consent_body">Se requiere una nueva vinculación con el permiso gerin.agent.vault. Tras desbloquear con la contraseña, el acceso dura 10 minutos. La aplicación nunca recibe las contraseñas existentes; solo puede añadir nuevas, mostrar metadatos, eliminarlas o revocar el uso automático.</string>
+    <string name="gerin_vault_consent_body">Se requiere una nueva vinculación con el permiso gerin.agent.vault. Las operaciones normales usan después la credencial del dispositivo vinculado sin contraseña, TOTP ni desbloqueos repetidos. La aplicación nunca recibe las contraseñas existentes; solo puede añadir nuevas, mostrar metadatos, eliminarlas o revocar el uso automático.</string>
     <string name="gerin_vault_consent_confirm">Entendido, vincular de nuevo</string>
     <string name="gerin_vault_pairing_required">El gestor de contraseñas requiere una nueva vinculación con consentimiento separado.</string>
     <string name="gerin_vault_unlock_title">Desbloquear Vault</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Buscar zonas horarias</string>
     <string name="gerin_profile_usage_remaining">Queda %1$s</string>
     <string name="gerin_account_behavior_incomplete">El servidor no devolvió el perfil completo, así que Behavior no se guardó. Inténtalo de nuevo más tarde.</string>
+    <string name="gerin_account_behavior_balanced">Equilibrado</string>
+    <string name="gerin_account_behavior_balanced_description">Longitud y detalle naturales en las respuestas.</string>
+    <string name="gerin_account_behavior_concise">Conciso</string>
+    <string name="gerin_account_behavior_concise_description">Respuestas más cortas y directas.</string>
+    <string name="gerin_account_behavior_thorough">Detallado</string>
+    <string name="gerin_account_behavior_thorough_description">Más contexto, explicaciones y pasos.</string>
+    <string name="gerin_account_behavior_conflict">El perfil cambió mientras tanto. Se cargó el estado actual; elige de nuevo.</string>
+    <string name="gerin_profile_open_calendar">Calendario</string>
+    <string name="gerin_calendar_conflict">El evento cambió mientras tanto. El calendario se actualizó; inténtalo de nuevo.</string>
+    <string name="gerin_calendar_agenda_subtitle">Eventos y acciones organizados por meses.</string>
+    <string name="gerin_calendar_previous_month">Mes anterior</string>
+    <string name="gerin_calendar_next_month">Mes siguiente</string>
+    <string name="gerin_calendar_today">Hoy</string>
+    <string name="gerin_calendar_add_event">Añadir evento</string>
+    <string name="gerin_calendar_edit_event">Editar evento</string>
+    <string name="gerin_calendar_empty_month">No hay eventos este mes.</string>
+    <string name="gerin_calendar_all_day">todo el día</string>
+    <string name="gerin_calendar_mark_done">Marcar como hecho</string>
+    <string name="gerin_calendar_reopen">Reabrir</string>
+    <string name="gerin_calendar_delete_title">¿Eliminar evento?</string>
+    <string name="gerin_calendar_delete_body">«%1$s» se moverá a la papelera.</string>
+    <string name="gerin_calendar_event_title">Título</string>
+    <string name="gerin_calendar_event_date">Fecha (AAAA-MM-DD)</string>
+    <string name="gerin_calendar_event_end_date">Fecha final (opcional, AAAA-MM-DD)</string>
+    <string name="gerin_calendar_event_time">Hora (HH:MM; vacío = todo el día)</string>
+    <string name="gerin_calendar_event_end_time">Hora final (opcional, HH:MM)</string>
+    <string name="gerin_calendar_event_notes">Notas</string>
+    <string name="gerin_calendar_event_done">Hecho</string>
+    <string name="gerin_calendar_invalid">Revisa el título, la fecha, la hora y la zona. La hora es HH:MM y la fecha AAAA-MM-DD.</string>
 </resources>

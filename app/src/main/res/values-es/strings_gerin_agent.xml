@@ -39,6 +39,9 @@
     <string name="gerin_agent_notice_revoke_server_failed">No se pudo confirmar la desconexión.</string>
     <string name="gerin_agent_notice_too_many">Demasiados archivos.</string>
     <string name="gerin_agent_notification_channel">Gerin</string>
+    <string name="gerin_agent_error_notification">La tarea de Gerin ha fallado. Abre el chat para ver los detalles.</string>
+    <string name="gerin_ntfy_fallback_channel">Gerin – recepción de respaldo</string>
+    <string name="gerin_ntfy_fallback_text">Recepción de mensajes cuando UnifiedPush no está disponible</string>
     <string name="gerin_agent_profile_open">Abrir el perfil de Gerin</string>
     <string name="gerin_agent_soul">ALMA</string>
     <string name="gerin_agent_memory">MEMORIA</string>

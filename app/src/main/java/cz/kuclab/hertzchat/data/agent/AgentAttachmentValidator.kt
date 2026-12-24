@@ -3,6 +3,7 @@ package cz.kuclab.hertzchat.data.agent
 import cz.kuclab.hertzchat.network.agent.AgentContractException
 import cz.kuclab.hertzchat.network.agent.AgentLimits
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.isAgentMimeAllowed
 import cz.kuclab.hertzchat.network.agent.isSupportedAgentDownloadMime
 import cz.kuclab.hertzchat.network.agent.normalizeAgentMimeType
 import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
@@ -17,11 +18,20 @@ object AgentAttachmentValidator {
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     )
     private val textMimes = setOf("text/plain", "text/markdown", "text/csv")
+    private val pdfActiveContentPatterns = listOf(
+        "/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/EmbeddedFile",
+    ).map { token ->
+        // PDF names end at a delimiter; do not reject benign names such as
+        // /JSON merely because they start with the active /JS token.
+        Regex(Regex.escape(token) + "(?![A-Za-z0-9])", RegexOption.IGNORE_CASE)
+    }
 
     /** Upload validation keeps the bootstrap allowlist and chat-upload size cap. */
     fun validate(file: File, declaredMimeType: String, limits: AgentLimits): String {
         val mime = normalizeAgentMimeType(declaredMimeType)
-        if (mime !in limits.allowedMimeTypes) throw AgentContractException("Attachment MIME is not allowed")
+        if (!isAgentMimeAllowed(mime, limits.allowedMimeTypes)) {
+            throw AgentContractException("Attachment MIME is not allowed")
+        }
         validateContent(file, mime, limits.maxFileBytes)
         return mime
     }
@@ -112,8 +122,7 @@ object AgentAttachmentValidator {
             out.toByteArray()
         }
         val text = String(bytes, Charsets.ISO_8859_1)
-        return listOf("/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/EmbeddedFile")
-            .any { text.contains(it, ignoreCase = true) }
+        return pdfActiveContentPatterns.any { it.containsMatchIn(text) }
     }
 
     private fun textHasActiveContent(file: File): Boolean {
@@ -129,8 +138,15 @@ object AgentAttachmentValidator {
             }
             out.toByteArray()
         }
-        if (bytes.any { it == 0.toByte() }) return true
-        val text = String(bytes, Charsets.UTF_8)
+        val unicodeCharset = when {
+            bytes.startsWith(byteArrayOf(0xFF.toByte(), 0xFE.toByte())) -> Charsets.UTF_16LE
+            bytes.startsWith(byteArrayOf(0xFE.toByte(), 0xFF.toByte())) -> Charsets.UTF_16BE
+            else -> null
+        }
+        if (unicodeCharset == null && bytes.any { it == 0.toByte() }) return true
+        if (unicodeCharset != null && (bytes.size - 2) % 2 != 0) return true
+        val text = String(bytes, unicodeCharset ?: Charsets.UTF_8)
+        if (text.any { it.isISOControl() && it != '\t' && it != '\n' && it != '\r' }) return true
         return text.contains("<script", ignoreCase = true) || text.contains("<html", ignoreCase = true)
     }
 

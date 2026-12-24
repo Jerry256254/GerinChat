@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">Gallery is public and does not require sign-in.</string>
     <string name="gerin_vault_subtitle">Saved credentials. The app never reads existing passwords.</string>
     <string name="gerin_vault_consent_title">Allow Password manager?</string>
-    <string name="gerin_vault_consent_body">New pairing with the gerin.agent.vault permission is required. After password unlock, access lasts 10 minutes. The app never receives existing passwords; it can only add new ones, show metadata, delete them or revoke automatic use.</string>
+    <string name="gerin_vault_consent_body">New pairing with the gerin.agent.vault permission is required. Routine operations then use the paired device credential without a password, TOTP or repeated unlocking. The app never receives existing passwords; it can only add new ones, show metadata, delete them or revoke automatic use.</string>
     <string name="gerin_vault_consent_confirm">I understand, pair again</string>
     <string name="gerin_vault_pairing_required">Password manager requires new pairing with separate consent.</string>
     <string name="gerin_vault_unlock_title">Unlock Vault</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Search time zones</string>
     <string name="gerin_profile_usage_remaining">%1$s left</string>
     <string name="gerin_account_behavior_incomplete">The server did not return the full profile, so Behavior was not saved. Please try again later.</string>
+    <string name="gerin_account_behavior_balanced">Balanced</string>
+    <string name="gerin_account_behavior_balanced_description">Natural answer length and detail.</string>
+    <string name="gerin_account_behavior_concise">Concise</string>
+    <string name="gerin_account_behavior_concise_description">Shorter answers straight to the point.</string>
+    <string name="gerin_account_behavior_thorough">Thorough</string>
+    <string name="gerin_account_behavior_thorough_description">More context, explanations and steps.</string>
+    <string name="gerin_account_behavior_conflict">The profile changed meanwhile. The latest state was loaded; please choose again.</string>
+    <string name="gerin_profile_open_calendar">Calendar</string>
+    <string name="gerin_calendar_conflict">The event changed meanwhile. The calendar was refreshed; please try again.</string>
+    <string name="gerin_calendar_agenda_subtitle">Events and actions, organized by month.</string>
+    <string name="gerin_calendar_previous_month">Previous month</string>
+    <string name="gerin_calendar_next_month">Next month</string>
+    <string name="gerin_calendar_today">Today</string>
+    <string name="gerin_calendar_add_event">Add event</string>
+    <string name="gerin_calendar_edit_event">Edit event</string>
+    <string name="gerin_calendar_empty_month">No events this month.</string>
+    <string name="gerin_calendar_all_day">all day</string>
+    <string name="gerin_calendar_mark_done">Mark done</string>
+    <string name="gerin_calendar_reopen">Reopen</string>
+    <string name="gerin_calendar_delete_title">Delete event?</string>
+    <string name="gerin_calendar_delete_body">“%1$s” will be moved to the trash.</string>
+    <string name="gerin_calendar_event_title">Title</string>
+    <string name="gerin_calendar_event_date">Date (YYYY-MM-DD)</string>
+    <string name="gerin_calendar_event_end_date">End date (optional, YYYY-MM-DD)</string>
+    <string name="gerin_calendar_event_time">Time (HH:MM; blank = all day)</string>
+    <string name="gerin_calendar_event_end_time">End time (optional, HH:MM)</string>
+    <string name="gerin_calendar_event_notes">Notes</string>
+    <string name="gerin_calendar_event_done">Done</string>
+    <string name="gerin_calendar_invalid">Check the title, date, time and zone. Time is HH:MM and date is YYYY-MM-DD.</string>
 </resources>

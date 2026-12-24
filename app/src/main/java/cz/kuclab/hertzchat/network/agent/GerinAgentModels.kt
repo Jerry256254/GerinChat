@@ -11,6 +11,7 @@ object GerinAgentContract {
     const val TOKEN_PATH = "/app/api/oauth/token"
     const val REVOKE_PATH = "/app/api/oauth/revoke"
     const val CHANNEL_BASE_PATH = "/app/api/agent/channel/v1"
+    const val DEFAULT_NTFY_SERVER = "https://ntfy.sh"
     val SCOPES = linkedSetOf("gerin.agent.read", "gerin.agent.write", "gerin.agent.notify")
     const val VAULT_SCOPE = "gerin.agent.vault"
 
@@ -45,7 +46,9 @@ object GerinAgentContract {
     // Tools are labels, never free-form model text. Unknown labels are discarded.
     val PROGRESS_TOOLS = setOf("browser", "files", "gallery", "spaces", "search", "code") + ACTIVITY_TOOL_CODES
 
-    // Structured composer tools accepted by POST /messages. Validated fail-closed.
+    // Structured composer tools are validated fail-closed. Miniapps remain only
+    // in the wire decoder so old received messages stay readable; the Android
+    // composer cannot create or send them.
     const val MAX_TOOLS = 8
     const val MAX_TOOL_NAME_CHARS = 80
     const val MAX_TOOL_ID_CHARS = 100
@@ -53,6 +56,7 @@ object GerinAgentContract {
     const val MAX_STRUCTURED_FIELD_BYTES = 64 * 1024
     const val MAX_JOB_STREAM_MS = 45L * 60L * 1000L
     val TOOL_TYPES = setOf("space", "office", "video", "miniapp")
+    val OUTGOING_TOOL_TYPES = setOf("space", "office", "video")
     val OFFICE_TOOL_NAMES = setOf("Word", "Excel", "PowerPoint")
     const val VIDEO_TOOL_NAME = "Video"
 }
@@ -96,6 +100,22 @@ data class AgentProgress(
     val label: String? = null,
 )
 
+data class AgentNotifyBootstrap(
+    val enabled: Boolean = false,
+    val wakePing: Boolean = false,
+    val contentInPing: Boolean = false,
+    val transports: Set<String> = setOf("ntfy"),
+    val preferredTransport: String? = "ntfy",
+    val ntfyServer: String = GerinAgentContract.DEFAULT_NTFY_SERVER,
+    val payloadEvents: Set<String> = emptySet(),
+    val payloadFields: Set<String> = emptySet(),
+)
+
+data class AgentNotifyReceipt(
+    val notifyEnabled: Boolean,
+    val transport: String?,
+)
+
 data class AgentBootstrap(
     val linkId: String,
     val conversationId: String,
@@ -107,6 +127,7 @@ data class AgentBootstrap(
     val limits: AgentLimits,
     val notifyEnabled: Boolean,
     val serverTimeEpochMs: Long?,
+    val notify: AgentNotifyBootstrap = AgentNotifyBootstrap(),
 )
 
 data class AgentAttachment(
@@ -266,10 +287,12 @@ private val AGENT_TOOL_ID_REGEX = Regex("[A-Za-z0-9._:-]{1,100}")
 fun isValidAgentToolId(value: String): Boolean = AGENT_TOOL_ID_REGEX.matches(value)
 
 /**
- * Fail-closed tool validation. space/miniapp names are non-blank, control-free
- * and 1-80 chars; office names are exactly Word/Excel/PowerPoint; video is
- * exactly Video. An optional id matching [A-Za-z0-9._:-] (max 100 chars) is
- * allowed ONLY for space/miniapp; office/video must have id == null.
+ * Fail-closed wire validation for current and legacy payloads. space/miniapp
+ * names are non-blank, control-free and 1-80 chars; office names are exactly
+ * Word/Excel/PowerPoint; video is exactly Video. An optional id matching
+ * [A-Za-z0-9._:-] (max 100 chars) is allowed ONLY for space/miniapp;
+ * office/video must have id == null. New sends use the narrower outgoing
+ * validator below, which excludes web-only miniapps.
  */
 fun isValidAgentTool(tool: AgentTool): Boolean {
     if (tool.type !in GerinAgentContract.TOOL_TYPES) return false
@@ -290,6 +313,12 @@ private fun isValidAgentToolName(name: String): Boolean =
 
 fun isValidAgentToolSelection(tools: List<AgentTool>): Boolean =
     tools.size <= GerinAgentContract.MAX_TOOLS && tools.all(::isValidAgentTool)
+
+fun isValidOutgoingAgentTool(tool: AgentTool): Boolean =
+    tool.type in GerinAgentContract.OUTGOING_TOOL_TYPES && isValidAgentTool(tool)
+
+fun isValidOutgoingAgentToolSelection(tools: List<AgentTool>): Boolean =
+    tools.size <= GerinAgentContract.MAX_TOOLS && tools.all(::isValidOutgoingAgentTool)
 
 /**
  * A nonempty tool echo on a send receipt must match the outgoing selection

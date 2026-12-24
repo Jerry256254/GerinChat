@@ -7,7 +7,6 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
 import cz.kuclab.hertzchat.BuildConfig
 import cz.kuclab.hertzchat.data.db.AgentDao
 import cz.kuclab.hertzchat.data.db.AgentLinkEntity
@@ -35,6 +34,8 @@ import cz.kuclab.hertzchat.network.agent.AgentLimits
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentMessageEvent
 import cz.kuclab.hertzchat.network.agent.AgentOutgoingAttachment
+import cz.kuclab.hertzchat.network.agent.AgentPushContract
+import cz.kuclab.hertzchat.network.agent.AgentPushPayload
 import cz.kuclab.hertzchat.network.agent.AgentProgress
 import cz.kuclab.hertzchat.network.agent.AgentProgressEvent
 import cz.kuclab.hertzchat.network.agent.AgentSendReceipt
@@ -54,7 +55,7 @@ import cz.kuclab.hertzchat.network.agent.agentRetentionFloor
 import cz.kuclab.hertzchat.network.agent.agentSyncRequestAfter
 import cz.kuclab.hertzchat.network.agent.isValidAgentAttachmentId
 import cz.kuclab.hertzchat.network.agent.isValidAgentLinkId
-import cz.kuclab.hertzchat.network.agent.isValidAgentToolSelection
+import cz.kuclab.hertzchat.network.agent.isValidOutgoingAgentToolSelection
 import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import cz.kuclab.hertzchat.network.agent.GerinAgentApi
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
@@ -64,6 +65,7 @@ import cz.kuclab.hertzchat.network.agent.features.GerinHistoryContract
 import cz.kuclab.hertzchat.network.agent.features.agentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.features.AgentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.features.verifyFileChecksum
+import cz.kuclab.hertzchat.network.agent.isAgentMimeAllowed
 import cz.kuclab.hertzchat.network.agent.isSupportedAgentDownloadMime
 import cz.kuclab.hertzchat.network.agent.resolveAgentAttachmentMimeType
 import cz.kuclab.hertzchat.p2p.NtfyPing
@@ -88,6 +90,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.unifiedpush.android.connector.UnifiedPush
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -161,6 +164,22 @@ data class GerinAgentState(
 
 data class GerinAgentNotice(val code: String)
 
+data class AgentPushUiState(
+    val linkId: String,
+    val enabled: Boolean,
+    val unifiedPushRegistered: Boolean,
+    val unifiedPushAttempted: Boolean,
+    val ntfyTopic: String?,
+    val ntfyServer: String,
+)
+
+data class AgentBackgroundSyncResult(
+    val linkId: String? = null,
+    val messages: List<AgentMessage> = emptyList(),
+    val deletedMessages: List<AgentMessage> = emptyList(),
+    val errorEvent: AgentPushPayload? = null,
+)
+
 internal class NotPairedException : Exception()
 
 /**
@@ -175,6 +194,7 @@ class GerinAgentRepository @Inject constructor(
     private val oauthStore: GerinOAuthStore,
     private val dao: AgentDao,
     private val historyApi: GerinHistoryApi,
+    private val notifier: GerinAgentNotifier,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val operationLock = Mutex()
@@ -211,6 +231,7 @@ class GerinAgentRepository @Inject constructor(
     private var streamJob: Job? = null
     private var pollJob: Job? = null
     private var jobReconcileCursor: Int = 0
+    private val terminalJobs = AgentTerminalJobRegistry()
     private var jobStreamJob: Job? = null
     private var jobStreamTickerJob: Job? = null
     @Volatile private var jobStreamJobId: String? = null
@@ -281,6 +302,7 @@ class GerinAgentRepository @Inject constructor(
         currentSession = session
         val link = ensureLink(session)
         currentLink = link
+        terminalJobs.replaceForLink(link.linkId, oauthStore.loadTerminatedJobs(link.linkId))
         loadMessages(link.linkId)
         val activeJobs = oauthStore.loadActiveJobs(link.linkId)
         _state.update {
@@ -296,7 +318,7 @@ class GerinAgentRepository @Inject constructor(
         return true
     }
 
-    suspend fun beginPairing(vaultRequested: Boolean = false): String? = withContext(Dispatchers.IO) {
+    suspend fun beginPairing(vaultRequested: Boolean = true): String? = withContext(Dispatchers.IO) {
         _state.update { it.copy(status = GerinAgentStatus.PAIRING, busy = true, errorCode = null) }
         try {
             val verifier = GerinOAuth.newCodeVerifier()
@@ -426,11 +448,22 @@ class GerinAgentRepository @Inject constructor(
                 baselineSeq = bootstrap.baselineSeq,
                 scopes = grantedScopes,
             )
+            val replacedLinkId = currentLink?.linkId ?: oauthStore.loadSession()?.linkId
+            val preserveOptOut = replacedLinkId == session.linkId &&
+                oauthStore.isPushUserDisabled(session.linkId)
             withContext(NonCancellable) {
                 operationLock.withLock {
+                    if (replacedLinkId != null) {
+                        unregisterDistributor(replacedLinkId)
+                        GerinNtfyFallbackControl.stop(context)
+                        oauthStore.clearPushState(replacedLinkId)
+                        if (preserveOptOut) oauthStore.setPushUserDisabled(session.linkId, true)
+                    }
                     // Persist the credential first. NonCancellable keeps Room and
                     // token storage from being split by navigation-driven cancellation.
                     oauthStore.clearActiveJobs()
+                    oauthStore.clearTerminatedJobs()
+                    terminalJobs.clear()
                     // Re-pairing never deletes or archives local history. Pending rows
                     // from an older link must fail closed instead of being retried under
                     // a new credential and duplicating a message on the shared feed.
@@ -468,6 +501,7 @@ class GerinAgentRepository @Inject constructor(
                     )
                     currentLink = link
                     currentLimits = bootstrap.limits
+                    oauthStore.saveNtfyServer(link.linkId, bootstrap.notify.ntfyServer)
                     GerinAgentSyncWorker.schedule(context)
                     loadMessages(session.linkId)
                     _state.update {
@@ -484,7 +518,7 @@ class GerinAgentRepository @Inject constructor(
                             notifyEnabled = false,
                             oldestSeq = null,
                             latestSeq = null,
-                        ).withProgress(bootstrap.currentProgress, System.currentTimeMillis())
+                        ).withBootstrapProgress(bootstrap, session.linkId)
                     }
                 }
             }
@@ -533,25 +567,174 @@ class GerinAgentRepository @Inject constructor(
     /** Used by the separate identity-gated background worker. */
     suspend fun hasSession(): Boolean = currentSession != null || oauthStore.loadSession() != null
 
+    suspend fun pushUiState(): AgentPushUiState? = withContext(Dispatchers.IO) {
+        val session = currentSession ?: oauthStore.loadSession() ?: return@withContext null
+        val link = currentLink?.takeIf { it.linkId == session.linkId } ?: dao.findLink(session.linkId)
+        AgentPushUiState(
+            linkId = session.linkId,
+            enabled = link?.notifyEnabled == true,
+            unifiedPushRegistered = oauthStore.loadUnifiedPushRegistration(session.linkId) != null,
+            unifiedPushAttempted = oauthStore.isUnifiedPushAttempted(session.linkId),
+            ntfyTopic = link?.notifyTopic,
+            ntfyServer = oauthStore.loadNtfyServer(session.linkId),
+        )
+    }
+
+    suspend fun markUnifiedPushAttempted(linkId: String) = withContext(Dispatchers.IO) {
+        requireLinkSession(linkId)
+        oauthStore.setUnifiedPushAttempted(linkId, true)
+    }
+
+    suspend fun ensureUnifiedPushInstance(linkId: String): String = withContext(Dispatchers.IO) {
+        requireLinkSession(linkId)
+        operationLock.withLock { oauthStore.ensureUnifiedPushInstance(linkId) }
+    }
+
+    suspend fun resetUnifiedPushAttempt(linkId: String) = withContext(Dispatchers.IO) {
+        requireLinkSession(linkId)
+        oauthStore.setUnifiedPushAttempted(linkId, false)
+    }
+
+    suspend fun registerUnifiedPushEndpoint(linkId: String, instance: String, endpoint: String) =
+        withContext(Dispatchers.IO) {
+            val canonical = AgentPushContract.validatedEndpoint(endpoint)
+                ?: throw AgentContractException("Invalid UnifiedPush endpoint")
+            requireLinkSession(linkId)
+            operationLock.withLock {
+                // A late distributor callback must never reverse the user's opt-out.
+                if (oauthStore.isPushUserDisabled(linkId)) return@withLock
+                require(oauthStore.loadUnifiedPushInstance(linkId) == instance) {
+                    "UnifiedPush instance is not registered for this link"
+                }
+                val previous = oauthStore.loadUnifiedPushRegistration(linkId)
+                val changed = previous == null || previous.endpoint != canonical || previous.instance != instance
+                if (changed) {
+                    authorized {
+                        api.notifyUnifiedPush(
+                            it.accessToken,
+                            if (previous == null) "set" else "rotate",
+                            canonical,
+                        )
+                    }
+                }
+                oauthStore.saveUnifiedPushRegistration(
+                    AgentUnifiedPushRegistration(linkId, canonical, instance),
+                )
+                GerinNtfyFallbackControl.stop(context)
+                if (currentSession?.linkId == linkId) {
+                    val current = dao.findLink(linkId) ?: throw AgentContractException("Push link is missing")
+                    val updated = current.copy(notifyEnabled = true, notifyTopic = null)
+                    dao.upsertLink(updated)
+                    currentLink = updated
+                    _state.update { it.copy(notifyEnabled = true) }
+                }
+            }
+        }
+
+    /** Keeps ntfy as a real fallback when no distributor is available or registration is lost. */
+    suspend fun registerNtfyFallback(linkId: String, disableUnified: Boolean = false) =
+        withContext(Dispatchers.IO) {
+            requireLinkSession(linkId)
+            if (oauthStore.isPushUserDisabled(linkId)) {
+                GerinNtfyFallbackControl.stop(context)
+                return@withContext
+            }
+            var kickFallback = false
+            operationLock.withLock {
+                // Re-check under the same lock that serializes endpoint registration.
+                if (oauthStore.isPushUserDisabled(linkId)) return@withLock
+                val registration = oauthStore.loadUnifiedPushRegistration(linkId)
+                val existing = currentLink?.takeIf { it.linkId == linkId } ?: dao.findLink(linkId)
+                val activeTopic = existing?.notifyTopic?.takeIf { existing.notifyEnabled }
+                if (registration == null && activeTopic != null) {
+                    // The fallback is already active. Never rotate its topic just
+                    // because a late distributor callback arrived.
+                    kickFallback = true
+                    return@withLock
+                }
+                if (!disableUnified && existing?.notifyEnabled == true && registration != null) {
+                    return@withLock
+                }
+                if (registration != null) {
+                    authorized { api.notifyUnifiedPush(it.accessToken, "disable") }
+                }
+                val topic = activeTopic ?: NtfyPing.newTopic()
+                authorized { api.notifyTopic(it.accessToken, "set", topic) }
+                oauthStore.clearUnifiedPushRegistration(linkId)
+                oauthStore.setUnifiedPushAttempted(linkId, true)
+                if (currentSession?.linkId == linkId) {
+                    val current = dao.findLink(linkId) ?: throw AgentContractException("Push link is missing")
+                    val updated = current.copy(notifyEnabled = true, notifyTopic = topic)
+                    dao.upsertLink(updated)
+                    currentLink = updated
+                    _state.update { it.copy(notifyEnabled = true) }
+                }
+                if (registration != null) unregisterDistributor(linkId)
+                kickFallback = true
+            }
+            if (kickFallback) GerinNtfyFallbackControl.kick(context)
+        }
+
+    private suspend fun requireLinkSession(linkId: String): AgentSession {
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
+            ?: throw NotPairedException()
+        if (session.linkId != linkId) throw NotPairedException()
+        return session
+    }
+
+    private fun unregisterDistributor(linkId: String) {
+        val instance = runCatching { oauthStore.loadUnifiedPushInstance(linkId) }.getOrNull()
+            ?: AgentPushContract.instanceForLink(linkId)
+        runCatching { UnifiedPush.unregister(context, instance) }
+    }
+
     /**
      * Polls only the agent topic, performs the normal cursor-checked sync and
      * returns final incoming messages not yet marked as notified. No message
      * content is read from ntfy; only its latest opaque id is used.
      */
-    suspend fun backgroundSync(): List<AgentMessage> {
-        if (foreground) return emptyList()
-        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: return emptyList()
+    suspend fun backgroundSync(): AgentBackgroundSyncResult = backgroundSyncResult(null, null)
+
+    suspend fun backgroundSyncForPush(linkId: String, payload: AgentPushPayload): AgentBackgroundSyncResult =
+        backgroundSyncResult(linkId, payload)
+
+    suspend fun backgroundSyncForWake(linkId: String): AgentBackgroundSyncResult =
+        backgroundSyncResult(linkId, null)
+
+    suspend fun markPushEventHandled(linkId: String, eventId: String) = withContext(Dispatchers.IO) {
+        requireLinkSession(linkId)
+        oauthStore.markPushEventHandled(linkId, eventId)
+    }
+
+    private suspend fun backgroundSyncResult(
+        expectedLinkId: String?,
+        pushPayload: AgentPushPayload?,
+    ): AgentBackgroundSyncResult {
+        if (foreground) return AgentBackgroundSyncResult(linkId = expectedLinkId)
+        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
+            ?: return AgentBackgroundSyncResult()
+        if (expectedLinkId != null && session.linkId != expectedLinkId) {
+            return AgentBackgroundSyncResult()
+        }
+        if (pushPayload != null && oauthStore.isPushEventHandled(session.linkId, pushPayload.eventId)) {
+            return AgentBackgroundSyncResult(linkId = session.linkId)
+        }
         val link = ensureLink(session)
         val hasOutbox = dao.retryableOutbox(link.linkId).isNotEmpty()
         if (!link.notifyEnabled) {
             // Wake-off means no periodic content download. Pending user sends
             // still need their idempotent retry, but incoming history waits for foreground.
             if (hasOutbox) retryOutboxInternal()
-            return emptyList()
+            return AgentBackgroundSyncResult(linkId = link.linkId)
         }
         val before = dao.findSyncState(link.linkId)
-        if (link.notifyTopic != null) {
-            val latest = NtfyPing.pollLatestId(NtfyPing.DEFAULT_SERVER, link.notifyTopic, before?.notifyLastId)
+        val unifiedPush = oauthStore.loadUnifiedPushRegistration(link.linkId)
+        if (unifiedPush == null && link.notifyTopic != null) {
+            val latest = NtfyPing.pollLatestId(
+                oauthStore.loadNtfyServer(link.linkId),
+                link.notifyTopic,
+                before?.notifyLastId,
+            )
             if (latest != null && latest != before?.notifyLastId) {
                 operationLock.withLock {
                     val current = dao.findSyncState(link.linkId) ?: return@withLock
@@ -559,11 +742,60 @@ class GerinAgentRepository @Inject constructor(
                 }
             }
         }
-        syncNowInternal()
+        try {
+            syncNowInternal(checkBootstrap = false, refreshJobs = false)
+        } catch (error: AgentApiException) {
+            if (error.httpStatus != 410 && error.code !in setOf("CURSOR_EXPIRED", "E_CURSOR_EXPIRED")) {
+                throw error
+            }
+            // A push is only a wake-up. On an expired cursor, perform the
+            // authenticated resync once, then fetch from the new baseline.
+            resyncBackground(link.linkId)
+            syncNowInternal(checkBootstrap = false, refreshJobs = false)
+        }
         retryOutboxInternal()
         return operationLock.withLock {
-            val sync = dao.findSyncState(link.linkId) ?: return@withLock emptyList()
-            dao.incomingAgentMessagesAfter(link.linkId, sync.lastNotifiedSeq).map { it.toModel() }
+            val sync = dao.findSyncState(link.linkId)
+                ?: return@withLock AgentBackgroundSyncResult(linkId = link.linkId)
+            val messages = dao.incomingAgentMessagesAfter(link.linkId, sync.lastNotifiedSeq).map { it.toModel() }
+            // Cancellation is idempotent and derived from persisted tombstones.
+            // It therefore survives replaced work, periodic syncs and lost push payloads.
+            // Each copy keeps its own linkId so shared-conversation tags cancel correctly.
+            val deleted = dao.deletedConversationMessages(link.conversationId).map { it.toModel() }
+            AgentBackgroundSyncResult(
+                linkId = link.linkId,
+                messages = messages,
+                deletedMessages = deleted,
+                errorEvent = pushPayload?.takeIf {
+                    it.type == "agent.error" && !_state.value.errorCode.isNullOrBlank()
+                },
+            )
+        }
+    }
+
+    private suspend fun resyncBackground(linkId: String) {
+        val session = requireLinkSession(linkId)
+        authorized { api.resync(it.accessToken) }
+        operationLock.withLock {
+            val bootstrap = bootstrapInternal(session, allowBaselineAdvance = true)
+            val link = currentLink ?: ensureLink(session)
+            val previous = dao.findSyncState(link.linkId)
+            val after = bootstrap.baselineSeq
+            dao.upsertSyncState(
+                AgentSyncStateEntity(
+                    linkId = link.linkId,
+                    afterSeq = after,
+                    oldestSeq = after,
+                    latestSeq = after,
+                    lastSyncAtEpochMs = System.currentTimeMillis(),
+                    lastErrorCode = null,
+                    notifyLastId = previous?.notifyLastId,
+                    lastNotifiedSeq = maxOf(previous?.lastNotifiedSeq ?: after, after),
+                ),
+            )
+        }
+        _state.update {
+            it.copy(status = GerinAgentStatus.CONNECTED, busy = false, errorCode = null)
         }
     }
 
@@ -785,7 +1017,7 @@ class GerinAgentRepository @Inject constructor(
                             throw AgentContractException("Stop response job identity mismatch")
                         }
                         removeActiveJobLocked(link.linkId, active.jobId)
-                        onMainJobTerminalLocked(active.jobId)
+                        onMainJobTerminalLocked(link.linkId, active.jobId)
                         _state.update {
                             it.copy(
                                 status = GerinAgentStatus.CONNECTED,
@@ -826,7 +1058,7 @@ class GerinAgentRepository @Inject constructor(
                             }
                             AgentStopErrorAction.JOB_NOT_FOUND -> {
                                 removeActiveJobLocked(link.linkId, active.jobId)
-                                onMainJobTerminalLocked(active.jobId)
+                                onMainJobTerminalLocked(link.linkId, active.jobId)
                                 _state.update {
                                     it.copy(
                                         status = GerinAgentStatus.CONNECTED,
@@ -865,7 +1097,7 @@ class GerinAgentRepository @Inject constructor(
                 // server stores its own placeholder for that case.
                 if (cleanText.isEmpty() && attachments.isEmpty() && tools.isEmpty()) return@launch
                 if (cleanText.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
-                if (!isValidAgentToolSelection(tools)) throw AgentContractException("Invalid tool selection")
+                if (!isValidOutgoingAgentToolSelection(tools)) throw AgentContractException("Invalid tool selection")
                 validateOutgoing(attachments)
                 val clientMessageId = UUID.randomUUID().toString()
                 val now = System.currentTimeMillis()
@@ -924,14 +1156,18 @@ class GerinAgentRepository @Inject constructor(
 
     suspend fun stageAttachment(uri: Uri): AgentOutgoingAttachment = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val mime = resolver.getType(uri)
-            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(uri.toString().substringAfterLast('.', ""))
-            ?: "application/octet-stream"
-        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
+        val displayName = AgentAttachmentValidator.safeDisplayName(
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            },
+        )
+        // Document providers frequently expose a content:// URI without an
+        // extension and with application/octet-stream. Resolve the real display
+        // name before enforcing the allowlist; explicit conflicting MIME still
+        // wins and is rejected by the content validator rather than overridden.
+        val mime = resolveAgentAttachmentMimeType(displayName, resolver.getType(uri))
         val limits = currentLimits
-        if (mime.substringBefore(';').lowercase() !in limits.allowedMimeTypes) {
+        if (!isAgentMimeAllowed(mime, limits.allowedMimeTypes)) {
             throw AgentContractException("Attachment MIME is not allowed")
         }
         val directory = File(context.filesDir, "agent_uploads").apply { mkdirs() }
@@ -954,7 +1190,7 @@ class GerinAgentRepository @Inject constructor(
             AgentOutgoingAttachment(
                 clientUploadId = UUID.randomUUID().toString(),
                 path = file.absolutePath,
-                fileName = AgentAttachmentValidator.safeDisplayName(displayName),
+                fileName = displayName,
                 mimeType = validatedMime,
                 sizeBytes = file.length(),
             )
@@ -1144,8 +1380,16 @@ class GerinAgentRepository @Inject constructor(
     }
 
     private suspend fun finishLocalRevocationLocked(linkId: String?, errorCode: String? = null) {
+        val pushLinkId = linkId ?: currentLink?.linkId ?: currentSession?.linkId
+        if (pushLinkId != null) {
+            unregisterDistributor(pushLinkId)
+            notifier.cancelAllForLink(pushLinkId)
+            GerinNtfyFallbackControl.stop(context)
+            runCatching { oauthStore.clearPushState(pushLinkId) }
+        }
         runCatching { oauthStore.clearSession() }
         runCatching { oauthStore.clearPending() }
+        terminalJobs.clear()
         GerinAgentSyncWorker.cancel(context)
         currentSession = null
         val link = currentLink?.takeIf { linkId == null || it.linkId == linkId } ?: currentLink
@@ -1189,19 +1433,43 @@ class GerinAgentRepository @Inject constructor(
             try {
                 val session = currentSession ?: throw NotPairedException()
                 val link = ensureLink(session)
-                val topic = if (enabled) NtfyPing.newTopic() else null
-                authorized {
-                    api.notifyTopic(it.accessToken, if (enabled) "rotate" else "disable", topic)
+                if (enabled) {
+                    operationLock.withLock {
+                        oauthStore.setPushUserDisabled(link.linkId, false)
+                    }
+                    registerNtfyFallback(link.linkId)
+                    // Leave ntfy active as a fallback while the next foreground
+                    // resume attempts the event-driven UnifiedPush transport.
+                    oauthStore.setUnifiedPushAttempted(link.linkId, false)
+                } else {
+                    var registration: AgentUnifiedPushRegistration? = null
+                    operationLock.withLock {
+                        // Persist opt-out before any network call. Late callbacks and
+                        // retries then fail closed even if the server is unreachable.
+                        oauthStore.setPushUserDisabled(link.linkId, true)
+                        registration = oauthStore.loadUnifiedPushRegistration(link.linkId)
+                        if (currentSession?.linkId == link.linkId) {
+                            val current = dao.findLink(link.linkId)
+                            if (current != null) {
+                                val updated = current.copy(notifyEnabled = false, notifyTopic = null)
+                                dao.upsertLink(updated)
+                                currentLink = updated
+                                _state.update { it.copy(notifyEnabled = false) }
+                            }
+                        }
+                        oauthStore.clearUnifiedPushRegistration(link.linkId)
+                        oauthStore.setUnifiedPushAttempted(link.linkId, false)
+                    }
+                    GerinNtfyFallbackControl.stop(context)
+                    notifier.cancelAllForLink(link.linkId)
+                    if (registration != null) unregisterDistributor(link.linkId)
+                    if (registration != null) {
+                        authorized { api.notifyUnifiedPush(it.accessToken, "disable") }
+                    } else {
+                        authorized { api.notifyTopic(it.accessToken, "disable") }
+                    }
+                    if (currentLink?.linkId == link.linkId) markCurrentMessagesNotified()
                 }
-                operationLock.withLock {
-                    if (currentSession?.linkId != link.linkId) return@withLock
-                    val current = dao.findLink(link.linkId) ?: return@withLock
-                    val updated = current.copy(notifyEnabled = enabled, notifyTopic = topic)
-                    dao.upsertLink(updated)
-                    currentLink = updated
-                    _state.update { it.copy(notifyEnabled = enabled) }
-                }
-                if (!enabled && currentLink?.linkId == link.linkId) markCurrentMessagesNotified()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 handleFailure(error, notify = true)
@@ -1212,17 +1480,9 @@ class GerinAgentRepository @Inject constructor(
     private suspend fun registerNotifyTopic() {
         val session = currentSession ?: return
         val link = currentLink ?: ensureLink(session)
-        val topic = NtfyPing.newTopic()
         try {
-            authorized { api.notifyTopic(it.accessToken, "set", topic) }
-            operationLock.withLock {
-                if (currentSession?.linkId != link.linkId) return@withLock
-                val current = dao.findLink(link.linkId) ?: return@withLock
-                val updated = current.copy(notifyEnabled = true, notifyTopic = topic)
-                dao.upsertLink(updated)
-                currentLink = updated
-                _state.update { it.copy(notifyEnabled = true) }
-            }
+            registerNtfyFallback(link.linkId)
+            oauthStore.setUnifiedPushAttempted(link.linkId, false)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             _notices.tryEmit(GerinAgentNotice("NOTIFY_SETUP_FAILED"))
@@ -1290,13 +1550,25 @@ class GerinAgentRepository @Inject constructor(
                 val file = File(draft.path)
                 val mime = AgentAttachmentValidator.validate(file, draft.mimeType, currentLimits)
                 val receipt = authorized {
-                    api.upload(it.accessToken, draft.clientUploadId, file, mime)
+                    api.upload(it.accessToken, draft.clientUploadId, file, mime, draft.fileName)
+                }
+                val receiptName = receipt.fileName.takeIf { it.isNotBlank() && it != "attachment" }
+                    ?: draft.fileName
+                val resolvedReceiptMime = resolveAgentAttachmentMimeType(receiptName, receipt.mimeType)
+                val canonicalMime = if (resolvedReceiptMime == "application/octet-stream") {
+                    mime
+                } else {
+                    resolvedReceiptMime
+                }
+                val canonicalSize = receipt.sizeBytes.takeIf { it > 0L } ?: file.length()
+                if (receipt.sizeBytes < 0L || canonicalMime != mime || canonicalSize != file.length()) {
+                    throw AgentContractException("Upload receipt does not match the validated file")
                 }
                 draft.copy(
                     attachmentId = receipt.attachmentId,
-                    fileName = receipt.fileName,
-                    mimeType = receipt.mimeType,
-                    sizeBytes = receipt.sizeBytes,
+                    fileName = receiptName,
+                    mimeType = canonicalMime,
+                    sizeBytes = canonicalSize,
                 )
             }
             val currentRow = dao.findOutbox(clientMessageId) ?: return
@@ -1345,7 +1617,8 @@ class GerinAgentRepository @Inject constructor(
         // Validate the complete canonical receipt before changing Room or deleting retry state.
         val canonicalAttachments = mergeReceiptAttachments(receipt.attachments, localAttachments)
         canonicalAttachments.forEach { remote ->
-            if (remote.mimeType !in currentLimits.allowedMimeTypes ||
+            val resolvedMime = resolveAgentAttachmentMimeType(remote.fileName, remote.mimeType)
+            if (!isAgentMimeAllowed(resolvedMime, currentLimits.allowedMimeTypes) ||
                 remote.sizeBytes < 0L || remote.sizeBytes > currentLimits.maxFileBytes
             ) {
                 throw AgentContractException("Receipt attachment metadata is not allowed")
@@ -1457,7 +1730,7 @@ class GerinAgentRepository @Inject constructor(
         // An idempotent replay can arrive for an already-terminal job; its live
         // stream must not keep running.
         if (receipt.state in GerinAgentContract.TERMINAL_JOB_STATES) {
-            onMainJobTerminalLocked(receipt.jobId)
+            onMainJobTerminalLocked(row.linkId, receipt.jobId)
         }
         // A complete receipt is terminal for the outbox. Malformed receipts never reach this line.
         dao.deleteOutbox(row.clientMessageId)
@@ -1465,7 +1738,7 @@ class GerinAgentRepository @Inject constructor(
     }
 
     private fun setActiveJobsLocked(linkId: String, jobs: List<ActiveAgentJob>) {
-        val ordered = jobs.filter { it.linkId == linkId }
+        val ordered = filterTerminatedAgentJobs(jobs, linkId, terminalJobs)
             .sortedWith(compareBy<ActiveAgentJob> { it.messageSeq }.thenBy { it.jobId })
         oauthStore.saveActiveJobs(linkId, ordered)
         if (currentSession?.linkId == linkId) {
@@ -1532,6 +1805,10 @@ class GerinAgentRepository @Inject constructor(
             }
             return
         }
+        if (terminalJobs.isTerminated(linkId, targetJobId)) {
+            cancelJobStreamLocked(clearEphemeral = true)
+            return
+        }
         if (targetJobId == jobStreamJobId && jobStreamJob?.isActive == true) return
         // A new current job replaces the previous stream and its ephemeral state.
         cancelJobStreamLocked(clearEphemeral = true)
@@ -1559,13 +1836,29 @@ class GerinAgentRepository @Inject constructor(
     }
 
     /**
-     * Final message/stop/error on the main channel terminates the matching live
-     * stream and clears its ephemeral state. Other jobs' streams are untouched.
+     * Final message/stop/error terminates the matching job durably. A stale
+     * GET /jobs may still list it for a few hundred ms; the tombstone prevents
+     * that snapshot from relaunching typing/drafts over the final message.
      */
-    private fun onMainJobTerminalLocked(eventJobId: String?) {
-        val streamedId = jobStreamJobId ?: return
-        if (eventJobId != null && eventJobId != streamedId) return
-        cancelJobStreamLocked(clearEphemeral = true)
+    private fun onMainJobTerminalLocked(linkId: String, eventJobId: String?) {
+        val jobs = oauthStore.loadActiveJobs(linkId)
+        val targetJobId = eventJobId ?: jobStreamJobId ?: jobs.currentStopJob()?.jobId
+        if (targetJobId != null) {
+            terminalJobs.mark(linkId, targetJobId)
+            // The in-memory tombstone remains authoritative for this process if
+            // encrypted prefs are temporarily unavailable; never lose the final
+            // message just because auxiliary metadata could not be written.
+            runCatching {
+                oauthStore.saveTerminatedJobs(linkId, terminalJobs.idsForLink(linkId))
+            }
+        }
+        val streamedId = jobStreamJobId
+        if (eventJobId == null || eventJobId == streamedId) {
+            cancelJobStreamLocked(clearEphemeral = true)
+        }
+        // Filter the terminated id from both persistent and rendered queues.
+        // A different, newer job stream is deliberately left alone.
+        setActiveJobsLocked(linkId, jobs)
     }
 
     private suspend fun jobStreamLoop(linkId: String, jobId: String) {
@@ -1609,7 +1902,7 @@ class GerinAgentRepository @Inject constructor(
                 if (event.terminal) {
                     // The server closes the stream on hotovo/chyba; the final
                     // message and seq still arrive on the main channel.
-                    cancelJobStreamLocked(clearEphemeral = true)
+                    onMainJobTerminalLocked(linkId, event.jobId ?: jobId)
                 }
             }
             is AgentJobTypingEvent -> _state.update {
@@ -1758,7 +2051,10 @@ class GerinAgentRepository @Inject constructor(
         _notices.tryEmit(GerinAgentNotice(code))
     }
 
-    private suspend fun syncNowInternal(checkBootstrap: Boolean = true) = operationLock.withLock {
+    private suspend fun syncNowInternal(
+        checkBootstrap: Boolean = true,
+        refreshJobs: Boolean = true,
+    ) = operationLock.withLock {
         try {
         val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
         val link = ensureLink(session)
@@ -1807,10 +2103,14 @@ class GerinAgentRepository @Inject constructor(
         }
         dao.updateLinkStatus(activeLink.linkId, "CONNECTED", System.currentTimeMillis())
         currentLink = dao.findLink(activeLink.linkId)
-        // Message visibility must not wait for the supplementary jobs request.
-        loadMessages(activeLink.linkId)
-        if (foreground) markCurrentMessagesNotifiedLocked(activeLink.linkId)
-        refreshActiveJobsLocked(activeLink.linkId)
+        if (refreshJobs) {
+            // Foreground message visibility must not wait for the supplementary jobs request.
+            loadMessages(activeLink.linkId)
+            if (foreground) markCurrentMessagesNotifiedLocked(activeLink.linkId)
+            refreshActiveJobsLocked(activeLink.linkId)
+        }
+        // Background push uses only cursor catch-up + Room. Bootstrap, jobs and
+        // UI remapping are deliberately absent from the notification critical path.
         _state.update {
             it.copy(
                 status = GerinAgentStatus.CONNECTED,
@@ -1852,6 +2152,19 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
+    private fun GerinAgentState.withBootstrapProgress(
+        bootstrap: AgentBootstrap,
+        linkId: String,
+    ): GerinAgentState {
+        val currentJob = oauthStore.loadActiveJobs(linkId).currentStopJob()
+        val rearmWork = currentJob != null && !terminalJobs.isTerminated(linkId, currentJob.jobId)
+        return if (shouldApplyAgentProgress(this, bootstrap.currentProgress?.phase, rearmWork)) {
+            withProgress(bootstrap.currentProgress, System.currentTimeMillis())
+        } else {
+            this
+        }
+    }
+
     private suspend fun bootstrapInternal(
         session: AgentSession,
         allowBaselineAdvance: Boolean = false,
@@ -1877,6 +2190,7 @@ class GerinAgentRepository @Inject constructor(
         dao.upsertLink(link)
         currentLink = link
         currentLimits = bootstrap.limits
+        oauthStore.saveNtfyServer(link.linkId, bootstrap.notify.ntfyServer)
         if (allowBaselineAdvance) {
             val updatedSession = session.copy(baselineSeq = bootstrap.baselineSeq)
             currentSession = updatedSession
@@ -1888,7 +2202,7 @@ class GerinAgentRepository @Inject constructor(
                 deviceName = bootstrap.deviceName,
                 limits = bootstrap.limits,
                 notifyEnabled = link.notifyEnabled,
-            ).withProgress(bootstrap.currentProgress, System.currentTimeMillis())
+            ).withBootstrapProgress(bootstrap, session.linkId)
         }
         return bootstrap
     }
@@ -1906,7 +2220,9 @@ class GerinAgentRepository @Inject constructor(
                 val jobMatches = event.jobId == null || event.jobId == current?.jobId ||
                     (current == null && isAwaitingFinalAgentMessage(event.progress.phase))
                 _state.update { state ->
-                    if (jobMatches && shouldApplyAgentProgress(state, event.progress.phase)) {
+                    val rearmWork = event.jobId != null && event.jobId == current?.jobId &&
+                        !terminalJobs.isTerminated(linkId, event.jobId)
+                    if (jobMatches && shouldApplyAgentProgress(state, event.progress.phase, rearmWork)) {
                         state.withProgress(event.progress, System.currentTimeMillis()).copy(errorCode = null)
                     } else {
                         state
@@ -1917,7 +2233,7 @@ class GerinAgentRepository @Inject constructor(
                 if (event.conversationId != currentLink?.conversationId) {
                     throw AgentContractException("Stopped event belongs to a different conversation")
                 }
-                onMainJobTerminalLocked(event.jobId)
+                onMainJobTerminalLocked(linkId, event.jobId)
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = jobs.firstOrNull { it.jobId == event.jobId }
                 when {
@@ -1984,7 +2300,7 @@ class GerinAgentRepository @Inject constructor(
                 if (event.conversationId != null && event.conversationId != currentLink?.conversationId) {
                     throw AgentContractException("Error belongs to a different conversation")
                 }
-                onMainJobTerminalLocked(event.jobId)
+                onMainJobTerminalLocked(linkId, event.jobId)
                 val jobs = oauthStore.loadActiveJobs(linkId)
                 val active = event.jobId?.let { id -> jobs.firstOrNull { it.jobId == id } }
                 when {
@@ -2110,7 +2426,7 @@ class GerinAgentRepository @Inject constructor(
         }
         // Duplicate, stale and tombstoned deliveries must not clear a newer job's typing.
         if (!message.fromMe && event.final) {
-            onMainJobTerminalLocked(event.jobId)
+            onMainJobTerminalLocked(linkId, event.jobId)
             val jobs = oauthStore.loadActiveJobs(linkId)
             if (event.jobId == null) {
                 // Real channel payloads omit jobId here. Clear once; the following

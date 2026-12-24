@@ -17,7 +17,7 @@ import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.agentAttachmentKind
 import cz.kuclab.hertzchat.network.agent.features.AgentFilePreviewMeta
-import cz.kuclab.hertzchat.network.agent.isValidAgentTool
+import cz.kuclab.hertzchat.network.agent.isValidOutgoingAgentTool
 import cz.kuclab.hertzchat.media.MediaStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -155,7 +155,7 @@ class GerinAgentViewModel @Inject constructor(
             when {
                 current.contains(tool) -> current.filterNot { it == tool }
                 current.size >= GerinAgentContract.MAX_TOOLS -> current
-                !isValidAgentTool(tool) -> current
+                !isValidOutgoingAgentTool(tool) -> current
                 else -> current + tool
             }
         }

@@ -197,6 +197,102 @@ object GerinAccountJson {
         }
     }
 
+    // ---------- GET/POST/PATCH/DELETE /account/calendar ----------
+
+    fun parseCalendarEvents(body: String): AccountCalendarEventPage {
+        val root = objectBody(body)
+        val array = root.array("events") ?: throw AgentContractException("events is missing")
+        if (array.size > GerinAccountContract.MAX_CALENDAR_EVENTS) {
+            throw AgentContractException("Too many calendar events")
+        }
+        val events = array.map { element -> parseCalendarEvent(element.asObject("calendar event")) }
+        if (events.map { it.id }.distinct().size != events.size) {
+            throw AgentContractException("Duplicate calendar event id")
+        }
+        val total = root.requiredNonNegativeLong("total")
+        val limit = root.requiredNonNegativeLong("limit")
+        val offset = root.requiredNonNegativeLong("offset")
+        if (limit <= 0L || limit > GerinAccountContract.MAX_CALENDAR_EVENTS || offset > Int.MAX_VALUE) {
+            throw AgentContractException("Invalid calendar pagination")
+        }
+        return AccountCalendarEventPage(
+            events = events,
+            total = total,
+            limit = limit.toInt(),
+            offset = offset.toInt(),
+            hasMore = root.requiredBool("hasMore"),
+        )
+    }
+
+    fun parseCalendarEventMutation(body: String, expectedId: String? = null): AccountCalendarEvent {
+        val root = objectBody(body)
+        val event = parseCalendarEvent(root.obj("event") ?: root)
+        if (expectedId != null && event.id != expectedId) {
+            throw AgentContractException("Calendar event id mismatch")
+        }
+        return event
+    }
+
+    /** Delete may return no body, a simple ack, or the deleted event envelope. */
+    fun parseCalendarDeleteAck(body: String, expectedId: String) {
+        val root = objectBody(body)
+        listOf("deleted", "ok", "success").forEach { key ->
+            if (root.containsKey(key) && root.optionalBool(key) != true) {
+                throw AgentContractException("Calendar delete was not acknowledged")
+            }
+        }
+        if (root.obj("event") != null || root["id"] != null) {
+            parseCalendarEventMutation(body, expectedId)
+        }
+    }
+
+    private fun parseCalendarEvent(root: JsonObject): AccountCalendarEvent {
+        val id = root.requiredString("id", 128)
+        if (!isValidCalendarEventId(id)) throw AgentContractException("Invalid calendar event id")
+        val revision = root.requiredNonNegativeLong("revision")
+        if (revision <= 0L) throw AgentContractException("Invalid calendar event revision")
+        val date = root.requiredString("date", 10)
+        if (!isValidCalendarDate(date)) throw AgentContractException("Invalid calendar event date")
+        val endDate = root.optionalString("endDate", 10)
+        if (endDate != null && (!isValidCalendarDate(endDate) || endDate < date)) {
+            throw AgentContractException("Invalid calendar event endDate")
+        }
+        val time = root.optionalString("time", 5)
+        val endTime = root.optionalString("endTime", 5)
+        if (time != null && !isValidCalendarTime(time)) throw AgentContractException("Invalid calendar event time")
+        if (endTime != null && (time == null || !isValidCalendarTime(endTime))) {
+            throw AgentContractException("Invalid calendar event endTime")
+        }
+        val allDay = root.optionalBool("allDay") ?: (time == null)
+        if (allDay != (time == null)) throw AgentContractException("Inconsistent calendar allDay/time")
+        val timeZone = root.requiredString("timeZone", GerinAccountContract.MAX_TIMEZONE_CHARS)
+        if (!isValidIanaTimeZone(timeZone)) throw AgentContractException("Invalid calendar event timeZone")
+        val status = root.requiredString("status", 32)
+        if (status !in setOf("scheduled", "done", "deleted")) {
+            throw AgentContractException("Invalid calendar event status")
+        }
+        return AccountCalendarEvent(
+            id = id,
+            revision = revision,
+            title = root.requiredString("title", GerinAccountContract.MAX_CALENDAR_TITLE_CHARS),
+            date = date,
+            endDate = endDate,
+            time = time,
+            endTime = endTime,
+            allDay = allDay,
+            timeZone = timeZone,
+            kind = root.optionalString("kind", 64),
+            calendar = root.optionalString("calendar", 64),
+            notes = root.optionalString("notes", GerinAccountContract.MAX_CALENDAR_NOTES_CHARS),
+            description = root.optionalString("description", GerinAccountContract.MAX_CALENDAR_NOTES_CHARS),
+            done = root.optionalBool("done") ?: (status == "done"),
+            status = status,
+            createdAtEpochMs = root.optionalTimestamp("createdAt"),
+            updatedAtEpochMs = root.optionalTimestamp("updatedAt"),
+            deletedAtEpochMs = root.optionalTimestamp("deletedAt"),
+        )
+    }
+
     // ---------- GET /account/schedules ----------
 
     fun parseSchedules(body: String): List<AccountScheduleTask> {
@@ -221,6 +317,8 @@ object GerinAccountJson {
                 lastError = obj.optionalString("lastError", MAX_LABEL_CHARS),
                 runCount = obj.optionalNonNegativeLong("runCount") ?: 0L,
                 pending = obj.parseSchedulePending(),
+                createdAtEpochMs = obj.optionalTimestamp("createdAt"),
+                updatedAtEpochMs = obj.optionalTimestamp("updatedAt"),
             )
         }
         if (tasks.map { it.id }.distinct().size != tasks.size) {
@@ -282,15 +380,16 @@ object GerinAccountJson {
 
     private fun JsonObject.parseSchedulePending(): AccountSchedulePending? {
         val pending = optionalObject("pending") ?: return null
-        val phase = pending.optionalString("phase", 32)
-        if (phase != null && phase !in setOf("waiting", "running")) {
-            throw AgentContractException("Invalid schedule pending phase")
-        }
+        // Pending is an opaque server claim. New phases and fields must not
+        // make an otherwise valid schedule disappear from the client.
         return AccountSchedulePending(
-            phase = phase,
+            phase = pending.optionalString("phase", 64),
             runId = pending.optionalString("runId", 128),
             jobId = pending.optionalString("jobId", 128),
             messageId = pending.optionalString("messageId", 128),
+            claimedAtEpochMs = pending.optionalTimestamp("claimedAt"),
+            dueAtEpochMs = pending.optionalTimestamp("dueAt"),
+            rawJson = pending.toString().take(MAX_TEXT_CHARS),
         )
     }
 
@@ -452,13 +551,16 @@ object GerinAccountJson {
     /** GET /account/brain?node=<id>. The echoed id must match the request. */
     fun parseBrainNode(body: String, expectedId: String): AccountBrainNodeDetail {
         val root = objectBody(body)
-        val id = root.requiredString("id", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
+        // Live responses wrap the node in {"node": ...}; retain the old
+        // root shape for older servers without guessing a missing id.
+        val node = root.obj("node") ?: root
+        val id = node.requiredString("id", GerinAccountContract.MAX_BRAIN_NODE_PATH_CHARS)
         if (id != expectedId) throw AgentContractException("Brain node id mismatch")
         if (!isValidBrainNodePath(id)) throw AgentContractException("Invalid brain node id")
         return AccountBrainNodeDetail(
             id = id,
-            content = root.optionalString("content", MAX_TEXT_CHARS)
-                ?: root.optionalString("obsah", MAX_TEXT_CHARS)
+            content = node.optionalString("content", MAX_TEXT_CHARS)
+                ?: node.optionalString("obsah", MAX_TEXT_CHARS)
                 ?: throw AgentContractException("Brain node content is missing"),
         )
     }
@@ -550,6 +652,34 @@ object GerinAccountJson {
         )
     }
 
+    /** GET/PATCH /account/behavior. */
+    fun parseBehavior(body: String): AccountBehavior {
+        val root = objectBody(body)
+        val behavior = root.requiredString("behavior", 32)
+        val version = root.requiredString("version", 64)
+        if (!isValidBehaviorOption(behavior)) throw AgentContractException("Invalid behavior")
+        if (!isValidBehaviorVersion(version)) throw AgentContractException("Invalid behavior version")
+        val array = root.array("options") ?: throw AgentContractException("options is missing")
+        if (array.size != GerinAccountContract.BEHAVIOR_OPTIONS.size) {
+            throw AgentContractException("Invalid behavior options")
+        }
+        val options = array.map { element ->
+            val primitive = element as? JsonPrimitive
+                ?: throw AgentContractException("Invalid behavior option")
+            if (!primitive.isString) throw AgentContractException("Invalid behavior option")
+            primitive.content.also {
+                if (!isValidBehaviorOption(it)) throw AgentContractException("Invalid behavior option")
+            }
+        }
+        if (options.distinct().size != options.size ||
+            options.toSet() != GerinAccountContract.BEHAVIOR_OPTIONS.toSet() ||
+            behavior !in options
+        ) {
+            throw AgentContractException("Invalid behavior options")
+        }
+        return AccountBehavior(behavior, version, options)
+    }
+
     /** PUT /account/agent-profile ack: a JSON object, nothing else required. */
     fun parseMutationAck(body: String) {
         objectBody(body)
@@ -559,8 +689,18 @@ object GerinAccountJson {
 
     fun parseDreamsList(body: String): AccountDreamsList {
         val root = objectBody(body)
-        val array = root.array("files")
-            ?: throw AgentContractException("files is missing")
+        return AccountDreamsList(
+            available = root.requiredBool("available"),
+            files = root.dreamFiles(required = true),
+        )
+    }
+
+    private fun JsonObject.dreamFiles(required: Boolean): List<AccountDreamFile> {
+        val array = array("files") ?: if (required) {
+            throw AgentContractException("files is missing")
+        } else {
+            return emptyList()
+        }
         if (array.size > MAX_DREAM_FILES) throw AgentContractException("Too many dream files")
         val files = array.map { element ->
             val obj = element.asObject("dream file")
@@ -574,10 +714,7 @@ object GerinAccountJson {
         if (files.map { it.name }.distinct().size != files.size) {
             throw AgentContractException("Duplicate dream file name")
         }
-        return AccountDreamsList(
-            available = root.requiredBool("available"),
-            files = files,
-        )
+        return files
     }
 
     /**
@@ -601,7 +738,11 @@ object GerinAccountJson {
             ?: root.optionalString("obsah", MAX_TEXT_CHARS)
             ?: root.optionalString("text", MAX_TEXT_CHARS)
             ?: throw AgentContractException("Dream file content is missing")
-        return AccountDreamFileContent(name = expectedName, content = content)
+        return AccountDreamFileContent(
+            name = expectedName,
+            content = content,
+            files = root.dreamFiles(required = false),
+        )
     }
 
     // ---------- GET /account/timezone ----------
@@ -687,6 +828,35 @@ object GerinAccountJson {
                 "instructions" to JsonPrimitive(update.instructions),
                 "behavior" to JsonPrimitive(update.behavior),
                 "heartbeat" to JsonObject(heartbeat),
+            ),
+        ).toString()
+    }
+
+    fun calendarEventBody(input: AccountCalendarEventInput, revision: Long? = null): String {
+        require(isValidCalendarEventInput(input)) { "Invalid calendar event" }
+        require(revision == null || revision > 0L) { "Invalid calendar event revision" }
+        val fields = mutableMapOf<String, JsonElement>(
+            "title" to JsonPrimitive(input.title.trim()),
+            "date" to JsonPrimitive(input.date),
+            "endDate" to JsonPrimitive(input.endDate ?: input.date),
+            "time" to (input.time?.let { JsonPrimitive(it) } ?: JsonNull),
+            "endTime" to (input.endTime?.let { JsonPrimitive(it) } ?: JsonNull),
+            "allDay" to JsonPrimitive(input.time == null),
+            "timeZone" to JsonPrimitive(input.timeZone),
+            "notes" to (input.notes?.let { JsonPrimitive(it) } ?: JsonNull),
+            "done" to JsonPrimitive(input.done),
+        )
+        if (revision != null) fields["revision"] = JsonPrimitive(revision)
+        return JsonObject(fields).toString()
+    }
+
+    fun behaviorBody(behavior: String, version: String): String {
+        require(isValidBehaviorOption(behavior)) { "Invalid behavior" }
+        require(isValidBehaviorVersion(version)) { "Invalid behavior version" }
+        return JsonObject(
+            mapOf(
+                "behavior" to JsonPrimitive(behavior),
+                "version" to JsonPrimitive(version),
             ),
         ).toString()
     }

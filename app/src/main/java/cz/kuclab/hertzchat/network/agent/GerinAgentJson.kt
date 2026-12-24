@@ -69,6 +69,38 @@ object GerinAgentJson {
             )?.takeIf { it.isNotEmpty() } ?: GerinAgentContract.DEFAULT_MIME_TYPES,
         )
         val notify = root.obj("notify")
+        val notifyEnabled = notify?.bool("enabled")
+            ?: notify?.bool("wakePing")
+            ?: root.bool("notifyEnabled", "notify_enabled")
+            ?: false
+        val transports = notify?.stringSet("transports")
+            ?.filterTo(linkedSetOf()) { it in setOf("unifiedpush", "ntfy") }
+            ?.takeIf { it.isNotEmpty() }
+            ?: linkedSetOf("ntfy")
+        val rawNtfyServer = notify?.string("ntfyServer", "ntfy_server")
+        val ntfyServer = if (rawNtfyServer == null) {
+            GerinAgentContract.DEFAULT_NTFY_SERVER
+        } else {
+            AgentPushContract.validatedNtfyServer(rawNtfyServer)
+                ?: throw AgentContractException("Invalid notify ntfyServer")
+        }
+        val notifyConfig = AgentNotifyBootstrap(
+            enabled = notifyEnabled,
+            wakePing = notify?.bool("wakePing") ?: notifyEnabled,
+            contentInPing = notify?.bool("contentInPing", "content_in_ping") ?: false,
+            transports = transports,
+            preferredTransport = notify?.string("preferredTransport", "preferred_transport")
+                ?.takeIf { it in transports },
+            ntfyServer = ntfyServer,
+            payloadEvents = notify?.stringSet("payloadEvents", "payload_events")
+                ?.filterTo(linkedSetOf()) {
+                    it in setOf("agent.message", "agent.stopped", "agent.error", "message.deleted")
+                } ?: linkedSetOf(),
+            payloadFields = notify?.stringSet("payloadFields", "payload_fields")
+                ?.filterTo(linkedSetOf()) {
+                    it in setOf("eventId", "seq", "type", "messageId", "commitAtEpochMs")
+                } ?: linkedSetOf(),
+        )
         return AgentBootstrap(
             linkId = linkId,
             conversationId = conversationId,
@@ -78,9 +110,10 @@ object GerinAgentJson {
             scopes = root.scopes("scopes", "scope"),
             currentProgress = root.obj("currentProgress", "current_progress")?.let(::parseProgress),
             limits = limits,
-            notifyEnabled = notify?.bool("enabled") ?: root.bool("notifyEnabled", "notify_enabled") ?: false,
+            notifyEnabled = notifyEnabled,
             serverTimeEpochMs = root.string("serverTime", "server_time")?.let(::parseTimestamp)
                 ?: root.long("serverTimeEpochMs", "server_time_epoch_ms"),
+            notify = notifyConfig,
         )
     }
 
@@ -290,6 +323,15 @@ object GerinAgentJson {
             fileName = root.string("filename", "fileName", "name") ?: "attachment",
             mimeType = root.string("mime", "mimeType", "contentType") ?: "application/octet-stream",
             sizeBytes = root.long("size", "sizeBytes", "size_bytes") ?: 0L,
+        )
+    }
+
+    fun parseNotifyReceipt(body: String): AgentNotifyReceipt {
+        val root = objectBody(body).let { it.obj("data") ?: it }
+        return AgentNotifyReceipt(
+            notifyEnabled = root.bool("notifyEnabled", "notify_enabled")
+                ?: throw AgentContractException("notifyEnabled is missing"),
+            transport = root.string("transport"),
         )
     }
 

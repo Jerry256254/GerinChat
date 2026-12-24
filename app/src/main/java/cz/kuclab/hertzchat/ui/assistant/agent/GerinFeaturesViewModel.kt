@@ -18,9 +18,12 @@ import cz.kuclab.hertzchat.data.agent.features.GerinSpacesPagination
 import cz.kuclab.hertzchat.data.agent.features.GerinSpacesRepository
 import cz.kuclab.hertzchat.data.agent.features.GerinVaultRepository
 import cz.kuclab.hertzchat.media.MediaStorage
-import cz.kuclab.hertzchat.network.agent.account.AccountAgentDocuments
+import cz.kuclab.hertzchat.network.agent.account.AccountBehavior
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainList
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainNodeDetail
+import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEvent
+import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput
+import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventPage
 import cz.kuclab.hertzchat.network.agent.account.AccountConnections
 import cz.kuclab.hertzchat.network.agent.account.AccountConnectorProvider
 import cz.kuclab.hertzchat.network.agent.account.AccountDreamFileContent
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.YearMonth
 
 /** Native, API-only sections reachable from the Gerin profile. No WebView is involved. */
 enum class GerinFeature {
@@ -57,6 +61,7 @@ enum class GerinFeature {
     USAGE,
     CONNECTORS,
     CALENDAR,
+    AGENDA,
     GMAIL,
     SCHEDULES,
     BRAIN,
@@ -65,11 +70,6 @@ enum class GerinFeature {
     DREAMS,
     TIMEZONE,
 }
-
-/** Sections whose write actions need the in-memory vault token. */
-private fun GerinFeature.usesVaultToken(): Boolean =
-    this == GerinFeature.VAULT || this == GerinFeature.CONNECTORS ||
-        this == GerinFeature.CALENDAR || this == GerinFeature.GMAIL
 
 @HiltViewModel
 class GerinFeaturesViewModel @Inject constructor(
@@ -112,7 +112,6 @@ class GerinFeaturesViewModel @Inject constructor(
     val devicesState: StateFlow<GerinDevicesState> = devicesRepository.state
 
     val vaultCredentials: StateFlow<List<VaultCredentialMetadata>> = vaultRepository.credentials
-    val vaultLocked: StateFlow<Boolean> = vaultRepository.locked
     val vaultScopeRequired: StateFlow<Boolean> = vaultRepository.scopeRequired
     val vaultBusy: StateFlow<Boolean> = vaultRepository.busy
     val vaultError: StateFlow<String?> = vaultRepository.errorCode
@@ -120,13 +119,15 @@ class GerinFeaturesViewModel @Inject constructor(
     val accountUsage: StateFlow<GerinAccountSectionState<AccountUsage>> = accountRepository.usage
     val accountConnectors: StateFlow<GerinAccountSectionState<List<AccountConnectorProvider>>> = accountRepository.connectors
     val accountConnections: StateFlow<GerinAccountSectionState<AccountConnections>> = accountRepository.connections
+    val accountCalendarEvents: StateFlow<GerinAccountSectionState<AccountCalendarEventPage>> = accountRepository.calendarEvents
+    private val _agendaMonth = MutableStateFlow(YearMonth.now())
+    val agendaMonth: StateFlow<YearMonth> = _agendaMonth.asStateFlow()
     val accountSchedules: StateFlow<GerinAccountSectionState<List<AccountScheduleTask>>> = accountRepository.schedules
     val accountBrain: StateFlow<GerinAccountSectionState<AccountBrainList>> = accountRepository.brain
     val accountBrainNode: StateFlow<GerinAccountSectionState<AccountBrainNodeDetail>> = accountRepository.brainNode
     val accountSkills: StateFlow<GerinAccountSectionState<AccountSkillsList>> = accountRepository.skills
     val accountSkillDetail: StateFlow<GerinAccountSectionState<AccountSkillDetail>> = accountRepository.skillDetail
-    /** Behavior uses the existing agent-profile contract, without an Agent documents screen. */
-    val accountBehavior: StateFlow<GerinAccountSectionState<AccountAgentDocuments>> = accountRepository.agentDocuments
+    val accountBehavior: StateFlow<GerinAccountSectionState<AccountBehavior>> = accountRepository.behavior
     val accountDreams: StateFlow<GerinAccountSectionState<AccountDreamsList>> = accountRepository.dreams
     val accountDreamFile: StateFlow<GerinAccountSectionState<AccountDreamFileContent>> = accountRepository.dreamFile
     val accountTimeZone: StateFlow<GerinAccountSectionState<AccountTimeZone>> = accountRepository.timeZone
@@ -156,9 +157,6 @@ class GerinFeaturesViewModel @Inject constructor(
     fun open(feature: GerinFeature) {
         val generation = ++lifecycleGeneration
         val current = _activeFeature.value
-        if (current != null && current.usesVaultToken() && !feature.usesVaultToken()) {
-            vaultRepository.lock()
-        }
         _noticeCode.value = null
         viewModelScope.launch {
             resetJob?.join()
@@ -186,7 +184,6 @@ class GerinFeaturesViewModel @Inject constructor(
         galleryReturnToSpaces = false
         _activeFeature.value = null
         _noticeCode.value = null
-        if (current != null && current.usesVaultToken()) vaultRepository.lock()
         if (current == GerinFeature.BRAIN) accountRepository.clearBrainNode()
         if (current == GerinFeature.SKILLS) accountRepository.clearSkillDetail()
         if (current == GerinFeature.DREAMS) accountRepository.clearDreamFile()
@@ -232,14 +229,76 @@ class GerinFeaturesViewModel @Inject constructor(
             GerinFeature.DEVICES -> devicesRepository.load()
             GerinFeature.VAULT -> vaultRepository.list()
             GerinFeature.USAGE -> accountRepository.loadUsage()
-            GerinFeature.CONNECTORS -> accountRepository.loadConnectors()
-            GerinFeature.CALENDAR, GerinFeature.GMAIL -> accountRepository.loadConnections()
+            GerinFeature.CONNECTORS -> {
+                vaultRepository.checkScope()
+                accountRepository.loadConnectors()
+            }
+            GerinFeature.CALENDAR, GerinFeature.GMAIL -> {
+                vaultRepository.checkScope()
+                accountRepository.loadConnections()
+            }
+            GerinFeature.AGENDA -> loadAgendaMonth(_agendaMonth.value)
             GerinFeature.SCHEDULES -> accountRepository.loadSchedules()
             GerinFeature.BRAIN -> accountRepository.loadBrain()
             GerinFeature.SKILLS -> accountRepository.loadSkills()
-            GerinFeature.BEHAVIOR -> accountRepository.loadAgentDocuments()
+            GerinFeature.BEHAVIOR -> accountRepository.loadBehavior()
             GerinFeature.DREAMS -> accountRepository.loadDreams()
             GerinFeature.TIMEZONE -> accountRepository.loadTimeZone()
+        }
+    }
+
+    fun changeAgendaMonth(month: YearMonth) {
+        _agendaMonth.value = month
+        if (_activeFeature.value == GerinFeature.AGENDA) {
+            viewModelScope.launch { loadAgendaMonth(month) }
+        }
+    }
+
+    private suspend fun loadAgendaMonth(month: YearMonth) {
+        accountRepository.loadCalendarEvents(
+            month.atDay(1).toString(),
+            month.atEndOfMonth().toString(),
+        )
+    }
+
+    fun createCalendarEvent(input: AccountCalendarEventInput, onResult: (Boolean) -> Unit = {}) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val saved = accountRepository.createCalendarEvent(input)
+            if (saved) _noticeCode.value = "SAVED"
+            onResult(saved)
+        }
+    }
+
+    fun updateCalendarEvent(
+        event: AccountCalendarEvent,
+        input: AccountCalendarEventInput,
+        onResult: (Boolean) -> Unit = {},
+    ) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val saved = accountRepository.updateCalendarEvent(event.id, event.revision, input)
+            if (saved) {
+                _noticeCode.value = "SAVED"
+            } else if (accountRepository.calendarEvents.value.errorCode == "E_VERSION_CONFLICT") {
+                _noticeCode.value = "CALENDAR_CONFLICT"
+                loadAgendaMonth(_agendaMonth.value)
+            }
+            onResult(saved)
+        }
+    }
+
+    fun deleteCalendarEvent(event: AccountCalendarEvent, onResult: (Boolean) -> Unit = {}) {
+        _noticeCode.value = null
+        viewModelScope.launch {
+            val deleted = accountRepository.deleteCalendarEvent(event.id, event.revision)
+            if (deleted) {
+                _noticeCode.value = "DELETED"
+            } else if (accountRepository.calendarEvents.value.errorCode == "E_VERSION_CONFLICT") {
+                _noticeCode.value = "CALENDAR_CONFLICT"
+                loadAgendaMonth(_agendaMonth.value)
+            }
+            onResult(deleted)
         }
     }
 
@@ -361,18 +420,6 @@ class GerinFeaturesViewModel @Inject constructor(
     fun pairVault() {
         _noticeCode.value = null
         viewModelScope.launch { agentRepository.beginPairing(vaultRequested = true) }
-    }
-
-    fun unlockVault(password: String, totp: String?, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val unlocked = vaultRepository.unlock(password, totp?.trim()?.ifBlank { null })
-            onResult(unlocked)
-        }
-    }
-
-    fun lockVault() {
-        vaultRepository.lock()
-        _noticeCode.value = null
     }
 
     fun saveVaultCredential(
@@ -514,26 +561,18 @@ class GerinFeaturesViewModel @Inject constructor(
     fun updateBehavior(behavior: String, onResult: (Boolean) -> Unit) {
         _noticeCode.value = null
         viewModelScope.launch {
-            // The existing PUT replaces the whole agent profile. Refresh first so
-            // a Behavior-only edit preserves the latest web-side name, instructions
-            // and heartbeat instead of writing them from an old cached snapshot.
-            accountRepository.loadAgentDocuments()
-            val latest = accountRepository.agentDocuments.value
-            val documents = latest.data
-            if (documents == null || latest.errorCode != null) {
+            val version = accountRepository.behavior.value.data?.version
+            if (version == null) {
                 onResult(false)
                 return@launch
             }
-            val update = behaviorProfileUpdate(documents, behavior)
-            if (update == null) {
-                // The whole-profile PUT cannot preserve a field the server omitted.
-                // Never substitute empty strings and erase the web-side value.
-                _noticeCode.value = "BEHAVIOR_PROFILE_INCOMPLETE"
-                onResult(false)
-                return@launch
+            val saved = accountRepository.updateBehavior(behavior, version)
+            if (saved) {
+                _noticeCode.value = "SAVED"
+            } else if (accountRepository.behavior.value.errorCode == "E_VERSION_CONFLICT") {
+                _noticeCode.value = "BEHAVIOR_CONFLICT"
+                accountRepository.loadBehavior()
             }
-            val saved = accountRepository.updateAgentProfile(update)
-            if (saved) _noticeCode.value = "SAVED"
             onResult(saved)
         }
     }

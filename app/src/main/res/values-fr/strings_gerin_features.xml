@@ -62,7 +62,7 @@
     <string name="gerin_gallery_public_note">La Galerie est publique et ne nécessite pas de connexion.</string>
     <string name="gerin_vault_subtitle">Identifiants enregistrés. L\'application ne lit jamais les mots de passe existants.</string>
     <string name="gerin_vault_consent_title">Autoriser le gestionnaire de mots de passe ?</string>
-    <string name="gerin_vault_consent_body">Un nouvel appairage avec l\'autorisation gerin.agent.vault est requis. Après le déverrouillage par mot de passe, l\'accès dure 10 minutes. L\'application ne reçoit jamais les mots de passe existants ; elle peut seulement en ajouter de nouveaux, afficher les métadonnées, les supprimer ou révoquer l\'utilisation automatique.</string>
+    <string name="gerin_vault_consent_body">Un nouvel appairage avec l\'autorisation gerin.agent.vault est requis. Les opérations courantes utilisent ensuite l\'identifiant de l\'appareil appairé sans mot de passe, TOTP ni déverrouillage répété. L\'application ne reçoit jamais les mots de passe existants ; elle peut seulement en ajouter de nouveaux, afficher les métadonnées, les supprimer ou révoquer l\'utilisation automatique.</string>
     <string name="gerin_vault_consent_confirm">Je comprends, appairer à nouveau</string>
     <string name="gerin_vault_pairing_required">Le gestionnaire de mots de passe nécessite un nouvel appairage avec un consentement séparé.</string>
     <string name="gerin_vault_unlock_title">Déverrouiller Vault</string>
@@ -234,4 +234,33 @@
     <string name="gerin_account_timezone_search">Rechercher un fuseau horaire</string>
     <string name="gerin_profile_usage_remaining">%1$s restants</string>
     <string name="gerin_account_behavior_incomplete">Le serveur n’a pas renvoyé le profil complet. Behavior n’a pas été enregistré. Réessaie plus tard.</string>
+    <string name="gerin_account_behavior_balanced">Équilibré</string>
+    <string name="gerin_account_behavior_balanced_description">Longueur et niveau de détail naturels des réponses.</string>
+    <string name="gerin_account_behavior_concise">Concis</string>
+    <string name="gerin_account_behavior_concise_description">Des réponses plus courtes, directement au but.</string>
+    <string name="gerin_account_behavior_thorough">Détaillé</string>
+    <string name="gerin_account_behavior_thorough_description">Plus de contexte, d’explications et d’étapes.</string>
+    <string name="gerin_account_behavior_conflict">Le profil a changé entre-temps. L’état actuel a été chargé ; choisissez à nouveau.</string>
+    <string name="gerin_profile_open_calendar">Calendrier</string>
+    <string name="gerin_calendar_conflict">L’événement a changé entre-temps. Le calendrier a été actualisé ; réessayez.</string>
+    <string name="gerin_calendar_agenda_subtitle">Événements et actions organisés par mois.</string>
+    <string name="gerin_calendar_previous_month">Mois précédent</string>
+    <string name="gerin_calendar_next_month">Mois suivant</string>
+    <string name="gerin_calendar_today">Aujourd’hui</string>
+    <string name="gerin_calendar_add_event">Ajouter un événement</string>
+    <string name="gerin_calendar_edit_event">Modifier l’événement</string>
+    <string name="gerin_calendar_empty_month">Aucun événement ce mois-ci.</string>
+    <string name="gerin_calendar_all_day">toute la journée</string>
+    <string name="gerin_calendar_mark_done">Marquer comme terminé</string>
+    <string name="gerin_calendar_reopen">Rouvrir</string>
+    <string name="gerin_calendar_delete_title">Supprimer l’événement ?</string>
+    <string name="gerin_calendar_delete_body">« %1$s » sera déplacé vers la corbeille.</string>
+    <string name="gerin_calendar_event_title">Titre</string>
+    <string name="gerin_calendar_event_date">Date (AAAA-MM-JJ)</string>
+    <string name="gerin_calendar_event_end_date">Date de fin (facultatif, AAAA-MM-JJ)</string>
+    <string name="gerin_calendar_event_time">Heure (HH:MM ; vide = toute la journée)</string>
+    <string name="gerin_calendar_event_end_time">Heure de fin (facultatif, HH:MM)</string>
+    <string name="gerin_calendar_event_notes">Notes</string>
+    <string name="gerin_calendar_event_done">Terminé</string>
+    <string name="gerin_calendar_invalid">Vérifiez le titre, la date, l’heure et le fuseau. Heure : HH:MM, date : AAAA-MM-JJ.</string>
 </resources>

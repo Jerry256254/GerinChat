@@ -3,7 +3,6 @@
     <string name="gerin_tools_count">%1$d из %2$d</string>
     <string name="gerin_tools_limit_reached">Не более 8 инструментов</string>
     <string name="gerin_tools_space">Space</string>
-    <string name="gerin_tools_miniapp">Мини-приложение</string>
     <string name="gerin_tools_office">Office</string>
     <string name="gerin_tools_video">Видео</string>
     <string name="gerin_tools_name_hint">Название</string>
@@ -18,19 +17,14 @@
     <string name="gerin_tools_files_desc">Прикрепить любой файл</string>
     <string name="gerin_tools_spaces">Пространства</string>
     <string name="gerin_tools_spaces_desc">Использовать ваше пространство</string>
-    <string name="gerin_tools_miniapps">Мини-приложения</string>
-    <string name="gerin_tools_miniapps_desc">Использовать мини-приложение</string>
     <string name="gerin_tools_office_desc">Word, Excel или PowerPoint</string>
     <string name="gerin_tools_video_desc">Создать motion-графику</string>
     <string name="gerin_tools_choose_space">Выберите пространство</string>
-    <string name="gerin_tools_choose_miniapp">Выберите мини-приложение</string>
     <string name="gerin_tools_create_space">Создать пространство</string>
     <string name="gerin_tools_create_space_desc">Пусть Gerin создаст его</string>
-    <string name="gerin_tools_create_miniapp">Создать мини-приложение</string>
     <string name="gerin_tools_loading">Загрузка…</string>
     <string name="gerin_tools_no_spaces">Пока нет пространств.</string>
     <string name="gerin_tools_spaces_error">Не удалось загрузить пространства.</string>
-    <string name="gerin_tools_miniapps_unavailable">Существующие мини-приложения появятся здесь, когда будет доступен native API.</string>
     <string name="gerin_tools_word_desc">Документ Word</string>
     <string name="gerin_tools_excel_desc">Таблица Excel</string>
     <string name="gerin_tools_powerpoint_desc">Презентация PowerPoint</string>

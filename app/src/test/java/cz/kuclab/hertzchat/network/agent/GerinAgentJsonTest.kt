@@ -26,6 +26,20 @@ class GerinAgentJsonTest {
     }
 
     @Test
+    fun `bootstrap reads Durry notify transports and configurable ntfy server`() {
+        val bootstrap = GerinAgentJson.parseBootstrap(
+            """{"linkId":"link","conversationId":"conversation","baselineSeq":41,"scopes":["gerin.agent.read"],"notify":{"wakePing":true,"contentInPing":false,"transports":["unifiedpush","ntfy"],"preferredTransport":"unifiedpush","ntfyServer":"https://ntfy.example/base/","payloadEvents":["agent.message","message.deleted"],"payloadFields":["eventId","seq","type","messageId","commitAtEpochMs"]}}""",
+        )
+        assertTrue(bootstrap.notifyEnabled)
+        assertTrue(bootstrap.notify.wakePing)
+        assertFalse(bootstrap.notify.contentInPing)
+        assertEquals(setOf("unifiedpush", "ntfy"), bootstrap.notify.transports)
+        assertEquals("unifiedpush", bootstrap.notify.preferredTransport)
+        assertEquals("https://ntfy.example/base", bootstrap.notify.ntfyServer)
+        assertEquals(setOf("agent.message", "message.deleted"), bootstrap.notify.payloadEvents)
+    }
+
+    @Test
     fun `message events preserve origin finality and reply metadata`() {
         val agent = GerinAgentJson.parseEventJson(
             """{"seq":8,"type":"agent.message","origin":"agent","messageId":"m1","text":"answer","final":true,"replyToOrigin":"web","createdAt":"2026-12-22T18:00:00Z","attachments":[]}""",

@@ -53,8 +53,8 @@ import java.util.Locale
 /**
  * Native account-management screens for the live Durry account contract.
  * Usage, brain, skills and dreams are presentation-only; Behavior has its
- * own editor. Connector/calendar/gmail secret changes are gated by the shared Vault
- * unlock / re-pair flow. All screens reuse the shared glass components.
+ * own editor. Connector/calendar/gmail secret changes require the paired vault
+ * scope; only a missing scope shows re-pair UI. All screens reuse shared glass components.
  */
 
 @Composable
@@ -83,82 +83,32 @@ private fun AccountErrorLine(error: String?) {
     )
 }
 
-/**
- * Shared Vault gate for connector/calendar/gmail secret mutations. Offers the
- * existing re-pair-with-vault consent when the scope is missing and the
- * password/TOTP unlock when the vault is locked.
- */
+/** Only a missing vault scope needs action: re-pair the device with consent. */
 @Composable
 private fun AccountVaultGate(viewModel: GerinFeaturesViewModel) {
     val scopeRequired by viewModel.vaultScopeRequired.collectAsState()
-    val locked by viewModel.vaultLocked.collectAsState()
     val busy by viewModel.vaultBusy.collectAsState()
     var consentOpen by remember { mutableStateOf(false) }
-    var password by remember { mutableStateOf("") }
-    var totp by remember { mutableStateOf("") }
-    if (!scopeRequired && !locked) return
+    if (!scopeRequired) return
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
             Text(
-                text = stringResource(R.string.gerin_account_vault_gate_note),
+                text = stringResource(R.string.gerin_vault_pairing_required),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = HertzGlass.accentText(),
             )
-            if (scopeRequired) {
-                Text(
-                    text = stringResource(R.string.gerin_vault_pairing_required),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HertzGlass.accentText(),
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                Text(
-                    text = stringResource(R.string.gerin_vault_scope_missing_body),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-                GlassPillButton(
-                    text = stringResource(R.string.gerin_vault_consent_title),
-                    onClick = { consentOpen = true },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.gerin_vault_unlock_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                HertzTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(stringResource(R.string.gerin_vault_password_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                HertzTextField(
-                    value = totp,
-                    onValueChange = { totp = it },
-                    label = { Text(stringResource(R.string.gerin_vault_totp_label)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    modifier = Modifier.padding(top = HertzDimensions.GridMedium),
-                )
-                GlassPillButton(
-                    text = stringResource(R.string.gerin_vault_unlock),
-                    onClick = {
-                        viewModel.unlockVault(password, totp) {
-                            password = ""
-                            totp = ""
-                        }
-                    },
-                    enabled = !busy && password.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
-                )
-            }
+            Text(
+                text = stringResource(R.string.gerin_vault_scope_missing_body),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = HertzDimensions.Grid),
+            )
+            GlassPillButton(
+                text = stringResource(R.string.gerin_vault_consent_title),
+                onClick = { consentOpen = true },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
+            )
         }
     }
     if (consentOpen) {
@@ -391,7 +341,7 @@ internal fun AccountConnectorsFeature(
                                 connectTarget = provider
                             }
                         },
-                        enabled = !state.busy,
+                        enabled = !state.busy && (provider.connected || provider.fields.isNotEmpty()),
                         destructive = provider.connected,
                         modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                     )
@@ -445,7 +395,7 @@ private fun ConnectorConnectDialog(
     var values by remember(provider.id) {
         mutableStateOf(provider.fields.associate { it.key to "" })
     }
-    val allFilled = provider.fields.all { field ->
+    val allFilled = provider.fields.isNotEmpty() && provider.fields.all { field ->
         val value = values[field.key].orEmpty()
         value.isNotEmpty() &&
             value.length <= GerinAccountContract.MAX_CONNECTOR_CREDENTIAL_VALUE_CHARS
@@ -1263,10 +1213,7 @@ internal fun AccountBehaviorFeature(
     onBack: () -> Unit,
 ) {
     val state by viewModel.accountBehavior.collectAsState()
-    val documents = state.data
-    var value by remember(documents?.behavior) { mutableStateOf(documents?.behavior.orEmpty()) }
-    val valid = value.trim().length <= GerinAccountContract.MAX_AGENT_BEHAVIOR_CHARS
-    val changed = value.trim() != documents?.behavior.orEmpty().trim()
+    val behavior = state.data
     FeaturePage(
         title = stringResource(R.string.gerin_account_agent_behavior_label),
         subtitle = stringResource(R.string.gerin_account_behavior_subtitle),
@@ -1275,52 +1222,71 @@ internal fun AccountBehaviorFeature(
         errorCode = state.errorCode,
         noticeCode = noticeCode,
     ) {
-        if (documents == null && !state.busy) {
+        if (behavior == null && !state.busy) {
             item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_feature_empty)) }
         }
-        if (documents != null) {
-            item(key = "behavior-editor") {
-                AppCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
-                        Text(
-                            text = stringResource(R.string.gerin_account_agent_behavior_label),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        HertzTextField(
-                            value = value,
-                            onValueChange = { value = it },
-                            singleLine = false,
-                            minLines = 6,
-                            maxLines = 12,
-                            enabled = !state.busy,
-                            isError = !valid,
-                            supportingText = if (!valid) {
-                                { Text(stringResource(R.string.gerin_account_behavior_invalid)) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-                        )
-                        Text(
-                            text = "${value.length}/${GerinAccountContract.MAX_AGENT_BEHAVIOR_CHARS}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.Grid),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                        )
-                        GlassPillButton(
-                            text = stringResource(R.string.common_save),
-                            onClick = { viewModel.updateBehavior(value) {} },
-                            enabled = !state.busy && valid && changed,
-                            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-                        )
+        if (behavior != null) {
+            items(behavior.options, key = { option -> option }) { option ->
+                val selected = option == behavior.behavior
+                AppCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (!selected && !state.busy) viewModel.updateBehavior(option) {}
+                    },
+                    enabled = !state.busy,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(HertzDimensions.CardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = behaviorOptionLabel(option),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) HertzGlass.accentText() else HertzGlass.contentOnGlass(),
+                            )
+                            Text(
+                                text = behaviorOptionDescription(option),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = HertzDimensions.Grid),
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = HertzIcons.Check,
+                                contentDescription = null,
+                                tint = HertzGlass.accentText(),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun behaviorOptionLabel(option: String): String = stringResource(
+    when (option) {
+        "concise" -> R.string.gerin_account_behavior_concise
+        "thorough" -> R.string.gerin_account_behavior_thorough
+        else -> R.string.gerin_account_behavior_balanced
+    },
+)
+
+@Composable
+private fun behaviorOptionDescription(option: String): String = stringResource(
+    when (option) {
+        "concise" -> R.string.gerin_account_behavior_concise_description
+        "thorough" -> R.string.gerin_account_behavior_thorough_description
+        else -> R.string.gerin_account_behavior_balanced_description
+    },
+)
 
 // ---------- dreams ----------
 
@@ -1423,16 +1389,10 @@ internal fun AccountTimeZoneFeature(
     val state by viewModel.accountTimeZone.collectAsState()
     val timeZone = state.data
     var expanded by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
     val zones = remember {
-        java.time.ZoneId.getAvailableZoneIds()
-            .filter(::isValidIanaTimeZone)
-            .distinct()
-            .sorted()
-    }
-    val filteredZones = remember(zones, query) {
-        val needle = query.trim()
-        if (needle.isEmpty()) zones else zones.filter { it.contains(needle, ignoreCase = true) }
+        // getAvailableZoneIds already returns the IANA set; do not rebuild and
+        // revalidate that same set once per zone during composition.
+        java.time.ZoneId.getAvailableZoneIds().distinct().sorted()
     }
     val selected = timeZone?.timeZone
     FeaturePage(
@@ -1447,10 +1407,7 @@ internal fun AccountTimeZoneFeature(
         item(key = "current") {
             AppCard(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    expanded = !expanded
-                    if (!expanded) query = ""
-                },
+                onClick = { expanded = !expanded },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
@@ -1479,16 +1436,6 @@ internal fun AccountTimeZoneFeature(
             }
         }
         if (expanded) {
-            item(key = "zone-search") {
-                HertzTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.gerin_account_timezone_search)) },
-                    singleLine = true,
-                    enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             item(key = "zone-default") {
                 TimeZoneRow(
                     text = stringResource(R.string.gerin_account_timezone_default),
@@ -1496,25 +1443,19 @@ internal fun AccountTimeZoneFeature(
                     enabled = !state.busy,
                     onClick = {
                         viewModel.updateTimeZone(null) { success ->
-                            if (success) {
-                                expanded = false
-                                query = ""
-                            }
+                            if (success) expanded = false
                         }
                     },
                 )
             }
-            items(filteredZones, key = { zone -> zone }) { zone ->
+            items(zones, key = { zone -> zone }) { zone ->
                 TimeZoneRow(
                     text = zone,
                     selected = selected == zone,
                     enabled = !state.busy,
                     onClick = {
                         viewModel.updateTimeZone(zone) { success ->
-                            if (success) {
-                                expanded = false
-                                query = ""
-                            }
+                            if (success) expanded = false
                         }
                     },
                 )

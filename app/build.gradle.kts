@@ -9,6 +9,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// UnifiedPush and AndroidX Security Crypto must share the Android Tink artifact.
+// Without this substitution D8 sees duplicate classes from tink and tink-android.
+configurations.configureEach {
+    val tinkAndroid = "com.google.crypto.tink:tink-android:1.23.0"
+    resolutionStrategy {
+        force(tinkAndroid)
+        dependencySubstitution {
+            substitute(module("com.google.crypto.tink:tink")).using(module(tinkAndroid))
+        }
+    }
+}
+
 android {
     namespace = "cz.kuclab.hertzchat"
     compileSdk = 34
@@ -20,8 +32,8 @@ android {
         applicationId = "cz.kuclab.gerinchat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 77
-        versionName = "0.46.24"
+        versionCode = 78
+        versionName = "0.46.25"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -170,6 +182,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Native Gerin channel: bounded REST, multipart uploads and cancellable SSE.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Event-driven Google-free push. The distributor owns the long-lived connection.
+    implementation("org.unifiedpush.android:connector:3.3.5")
 
     // P2P transport: an embedded I2P router. No server of ours is involved at
     // any point - two devices find and reach each other directly over the

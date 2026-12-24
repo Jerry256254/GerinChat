@@ -14,6 +14,16 @@ data class LogicalMessageGroup(
 )
 
 /** Groups batch items without changing the order of ordinary messages. Pure and JVM-testable. */
+fun hasPendingOutgoingMessages(groups: List<LogicalMessageGroup>): Boolean =
+    groups.any { group ->
+        group.items.any { item ->
+            item.fromMe && (
+                item.deliveryState == DeliveryState.PENDING ||
+                    item.deliveryState == DeliveryState.SENDING
+                )
+        }
+    }
+
 fun groupLogicalMessages(messages: List<MessageEntity>): List<LogicalMessageGroup> =
     messages.groupBy { it.batchId ?: it.messageId }.values.map { items ->
         val sorted = items.sortedWith(

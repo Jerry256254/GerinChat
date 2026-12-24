@@ -70,7 +70,7 @@ class GerinAccountApiTest {
     fun `brain node and skill detail and dream file use validated query params`() = runBlocking {
         val captured = mutableListOf<Captured>()
         val client = api(
-            body = """{"id":"hermes/SOUL.md","content":"x"}""",
+            body = """{"node":{"id":"hermes/SOUL.md","content":"x"}}""",
         ) { captured += it }
         client.getBrainNode("access-token", "hermes/SOUL.md")
         assertEquals("/app/api/agent/channel/v1/account/brain", captured[0].path)
@@ -196,6 +196,55 @@ class GerinAccountApiTest {
     }
 
     @Test
+    fun `behavior uses dedicated GET and PATCH with profile version`() = runBlocking {
+        val version = "a".repeat(64)
+        val body = """{"behavior":"concise","version":"$version","options":["balanced","concise","thorough"]}"""
+        val captured = mutableListOf<Captured>()
+        val client = api(body = body) { captured += it }
+        client.getBehavior("access-token")
+        client.patchBehavior("access-token", "thorough", version)
+        assertEquals("GET", captured[0].method)
+        assertEquals("/app/api/agent/channel/v1/account/behavior", captured[0].path)
+        assertEquals("PATCH", captured[1].method)
+        assertTrue(captured[1].body.contains("\"behavior\":\"thorough\""))
+        assertTrue(captured[1].body.contains("\"version\":\"$version\""))
+    }
+
+    @Test
+    fun `calendar CRUD uses range pagination and revision`() = runBlocking {
+        val id = "b42fb664-4404-42eb-a7fe-9fc2737b763e"
+        val event = """{"id":"$id","revision":1,"title":"Event","date":"2026-12-24","endDate":"2026-12-24","time":"09:30","endTime":"10:30","allDay":false,"timeZone":"Europe/Prague","kind":"event","calendar":"default","notes":"test","description":"test","done":false,"status":"scheduled","createdAt":"2026-12-23T21:31:01.116Z","updatedAt":"2026-12-23T21:31:01.116Z","deletedAt":null}"""
+        val captured = mutableListOf<Captured>()
+        val listClient = api(body = """{"events":[],"total":0,"limit":500,"offset":0,"hasMore":false}""") { captured += it }
+        listClient.getCalendarEvents("access-token", "2026-12-01", "2026-12-31")
+        assertTrue(captured[0].query!!.contains("from=2026-12-01"))
+        assertTrue(captured[0].query!!.contains("to=2026-12-31"))
+
+        val createClient = api(status = 201, body = """{"event":$event}""") { captured += it }
+        val input = AccountCalendarEventInput(
+            title = "Event",
+            date = "2026-12-24",
+            time = "09:30",
+            endTime = "10:30",
+            timeZone = "Europe/Prague",
+            notes = "test",
+        )
+        createClient.createCalendarEvent("access-token", input)
+        assertEquals("POST", captured[1].method)
+        assertEquals("/app/api/agent/channel/v1/account/calendar", captured[1].path)
+
+        val patchClient = api(body = """{"event":$event}""") { captured += it }
+        patchClient.updateCalendarEvent("access-token", id, 1L, input)
+        assertEquals("PATCH", captured[2].method)
+        assertTrue(captured[2].body.contains("\"revision\":1"))
+
+        val deleteClient = api(body = """{"deleted":true}""") { captured += it }
+        deleteClient.deleteCalendarEvent("access-token", id, 1L)
+        assertEquals("DELETE", captured[3].method)
+        assertEquals("revision=1", captured[3].query)
+    }
+
+    @Test
     fun `unsafe ids and paths never reach the transport`() = runBlocking {
         var calls = 0
         val client = api { calls += 1 }
@@ -204,8 +253,8 @@ class GerinAccountApiTest {
             { runBlocking { client.scheduleAction("t", "pause", "UPPERCASE-ID") } },
             { runBlocking { client.scheduleAction("t", "pause", "short") } },
             { runBlocking { client.scheduleAction("t", "run", taskId) } },
-            { runBlocking { client.getBrainNode("t", "../secret.md") } },
-            { runBlocking { client.getBrainNode("t", "/abs.md") } },
+            { runBlocking { client.getBrainNode("t", "bad\u0000id") } },
+            { runBlocking { client.getBrainNode("t", "") } },
             { runBlocking { client.getSkillDetail("t", "../SKILL.md") } },
             { runBlocking { client.getDreamFile("t", "../x.md") } },
             { runBlocking { client.setWatchActive("t", "../w1", true) } },
@@ -220,6 +269,17 @@ class GerinAccountApiTest {
             { runBlocking { client.createWatch("t", "https://example.com", null, "bogus", null, 60) } },
             { runBlocking { client.createWatch("t", "https://example.com", null, "zmena", null, 5) } },
             { runBlocking { client.putTimeZone("t", "Not/AZone") } },
+            { runBlocking { client.patchBehavior("t", "balanced", "stale") } },
+            { runBlocking { client.getCalendarEvents("t", "2026-12-31", "2026-12-01") } },
+            { runBlocking { client.deleteCalendarEvent("t", "bad-id", 1L) } },
+            {
+                runBlocking {
+                    client.createCalendarEvent(
+                        "t",
+                        AccountCalendarEventInput(title = "bad", date = "2026-02-30", timeZone = "UTC"),
+                    )
+                }
+            },
         )
         checks.forEach { check ->
             try {

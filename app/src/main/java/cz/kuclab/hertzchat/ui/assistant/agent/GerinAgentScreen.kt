@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -73,6 +74,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.agent.GerinAgentState
 import cz.kuclab.hertzchat.data.agent.GerinAgentStatus
+import cz.kuclab.hertzchat.data.db.hasPendingOutgoingMessages
 import cz.kuclab.hertzchat.data.agent.currentStopJob
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
@@ -144,7 +146,7 @@ fun GerinAgentScreen(
     val spaces by featureViewModel.spaces.collectAsState()
     val spacesBusy by featureViewModel.spacesBusy.collectAsState()
     val spacesError by featureViewModel.spacesError.collectAsState()
-    val rows = remember(messages, spaces) { gerinAgentMessageRows(messages, spaces) }
+    val rows = rememberGerinAgentMessageRows(messages, spaces)
     val currentProgress = state.progress
     val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
     val channelActive = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
@@ -161,6 +163,21 @@ fun GerinAgentScreen(
     val showTyping = (activityPhase != null && isGerinTypingPhase(effectiveActivityPhase)) ||
         (jobTyping && channelActive)
     val visibleAgentDrafts = if (channelActive) agentDrafts else emptyList()
+    val typingSessionVisible = showTyping || visibleAgentDrafts.isNotEmpty()
+    val typingJobId = state.jobStreamJobId ?: state.activeJobs.currentStopJob()?.jobId
+    var retainedTypingSessionKey by remember { mutableStateOf<String?>(null) }
+    val typingSessionKey = stableAgentTypingSessionKey(
+        visible = typingSessionVisible,
+        jobId = typingJobId,
+        retainedKey = retainedTypingSessionKey,
+    )
+    LaunchedEffect(typingSessionVisible, typingJobId) {
+        retainedTypingSessionKey = stableAgentTypingSessionKey(
+            visible = typingSessionVisible,
+            jobId = typingJobId,
+            retainedKey = retainedTypingSessionKey,
+        )
+    }
     var doneMascotVisible by remember { mutableStateOf(false) }
     val mascotState = gerinMascotState(
         connected = state.networkOnline && state.status == GerinAgentStatus.CONNECTED,
@@ -180,10 +197,10 @@ fun GerinAgentScreen(
     val showScrollDown by remember {
         derivedStateOf { agentScrollDownVisible(listState.firstVisibleItemIndex) }
     }
-    val sharedPendingAngle = rememberSharedAtomAngle(
-        enabled = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
-            (showTyping || currentProgress?.phase == "waiting_for_user"),
-    )
+    val hasPending = remember(rows) {
+        hasPendingOutgoingMessages(rows.mapNotNull { it.group })
+    }
+    val sharedPendingAngle = rememberSharedAtomAngle(hasPending)
     val widgetLabels = gerinWidgetLabels()
     val previewLabels = gerinPreviewLabels()
     var chromeHeightPx by remember { mutableIntStateOf(0) }
@@ -284,7 +301,7 @@ fun GerinAgentScreen(
     }
     // Stick to the newest row only when already there. A fresh insert shifts
     // the previous bottom to index 1; reading history farther up stays put.
-    LaunchedEffect(latestMessageId, showTyping, visibleAgentDrafts.size) {
+    LaunchedEffect(latestMessageId, typingSessionKey) {
         if (agentShouldFollowLatest(listState.firstVisibleItemIndex)) {
             listState.animateScrollToItem(0)
         }
@@ -341,7 +358,7 @@ fun GerinAgentScreen(
                     // ChatScreen and GroupChatScreen. Headers follow messages
                     // in this DSL so reverseLayout places them at the top.
                     if (showTyping && visibleAgentDrafts.isEmpty()) {
-                        item(key = "agent-typing") {
+                        item(key = "agent-typing-${typingSessionKey ?: "channel"}") {
                             AgentTypingBubble()
                         }
                     }
@@ -912,7 +929,7 @@ private fun AgentComposer(
 @Composable
 private fun AgentMessageRow(
     row: GerinAgentMessageRow,
-    sharedPendingAngle: Float,
+    sharedPendingAngle: State<Float>,
     widgetLabels: GerinWidgetLabels,
     deleteInProgressId: String?,
     onAttachment: (AgentMessage, AgentAttachment, Boolean) -> Unit,
@@ -977,10 +994,6 @@ private fun AgentMessageRow(
                             content = structuredContent,
                             rawText = entity.text.orEmpty(),
                             labels = widgetLabels,
-                            modifier = Modifier.padding(
-                                horizontal = HertzDimensions.GridXLarge,
-                                vertical = HertzDimensions.GridMedium,
-                            ),
                         )
                     }
                 } else {

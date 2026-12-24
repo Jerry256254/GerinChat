@@ -98,6 +98,19 @@ class AgentProgressPolicyTest {
     }
 
     @Test
+    fun `late work is suppressed after final unless a different current job rearms it`() {
+        val terminal = GerinAgentState()
+            .withProgress(AgentProgress("thinking"), 100L)
+            .markAgentTerminalEventReceived()
+
+        assertFalse(shouldApplyAgentProgress(terminal, "thinking"))
+        assertFalse(shouldApplyAgentProgress(terminal, "using_tools"))
+        assertFalse(shouldApplyAgentProgress(terminal, "done"))
+        assertTrue(shouldApplyAgentProgress(terminal, "thinking", rearmWork = true))
+        assertTrue(shouldApplyAgentProgress(terminal, null))
+    }
+
+    @Test
     fun `new send or real work rearms done after a terminal event`() {
         val terminal = GerinAgentState()
             .withProgress(AgentProgress("thinking"), 100L)

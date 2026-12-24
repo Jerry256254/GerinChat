@@ -131,7 +131,7 @@ class GerinAccountJsonTest {
     @Test
     fun `schedules parse tasks with uuid ids`() {
         val tasks = GerinAccountJson.parseSchedules(
-            """{"tasks":[{"id":"$taskId","title":"Daily","prompt":"Summarize","conversationId":"conv-1","status":"active","schedule":{"type":"daily","time":"09:00","timezone":"Europe/Prague","days":[1,2,3,4,5]},"nextRunAt":"2026-12-23T09:00:00Z","lastRunAt":"2026-12-22T09:00:00Z","lastOutcome":"ok","lastError":null,"runCount":7,"pending":{"phase":"waiting","runId":"run-1","jobId":"job-1","messageId":"message-1"}}]}""",
+            """{"tasks":[{"id":"$taskId","title":"Daily","prompt":"Summarize","conversationId":"conv-1","status":"active","schedule":{"type":"daily","time":"09:00","timezone":"Europe/Prague","days":[1,2,3,4,5]},"nextRunAt":"2026-12-23T09:00:00Z","lastRunAt":"2026-12-22T09:00:00Z","lastOutcome":"ok","lastError":null,"runCount":7,"pending":{"phase":"claimed","runId":"run-1","jobId":"job-1","messageId":"message-1","claimedAt":"2026-12-23T08:59:00Z","dueAt":"2026-12-23T09:00:00Z","futureField":true},"createdAt":"2026-12-20T09:00:00Z","updatedAt":"2026-12-23T08:59:00Z"}]}""",
         )
         val task = tasks.single()
         assertEquals(taskId, task.id)
@@ -139,8 +139,13 @@ class GerinAccountJsonTest {
         assertEquals("daily", task.schedule?.type)
         assertEquals("09:00", task.schedule?.time)
         assertEquals(listOf(1, 2, 3, 4, 5), task.schedule?.days)
-        assertEquals("waiting", task.pending?.phase)
+        assertEquals("claimed", task.pending?.phase)
         assertEquals("job-1", task.pending?.jobId)
+        assertTrue(task.pending?.claimedAtEpochMs!! > 0L)
+        assertTrue(task.pending?.dueAtEpochMs!! > 0L)
+        assertTrue(task.pending?.rawJson!!.contains("futureField"))
+        assertTrue(task.createdAtEpochMs!! > 0L)
+        assertTrue(task.updatedAtEpochMs!! > 0L)
         assertTrue(task.nextRunAtEpochMs!! > 0L)
     }
 
@@ -221,19 +226,20 @@ class GerinAccountJsonTest {
     }
 
     @Test
-    fun `brain list rejects traversal node ids`() {
+    fun `brain list treats ids as opaque and rejects controls`() {
+        val brain = GerinAccountJson.parseBrainList(
+            """{"nodes":[{"id":"../opaque-server-id"}],"edges":[{"from":"a.md","to":"/opaque/id"}],"brokenLinks":["DREAM"]}""",
+        )
+        assertEquals("../opaque-server-id", brain.nodes.single().id)
         expectContractFailure(
-            """{"nodes":[{"id":"../secret.md"}],"edges":[],"brokenLinks":[]}""",
-        ) { GerinAccountJson.parseBrainList(it) }
-        expectContractFailure(
-            """{"nodes":[],"edges":[{"from":"a.md","to":"/abs.md"}],"brokenLinks":[]}""",
+            """{"nodes":[{"id":"bad\u0000id"}],"edges":[],"brokenLinks":[]}""",
         ) { GerinAccountJson.parseBrainList(it) }
     }
 
     @Test
     fun `brain node detail verifies the requested path echo`() {
         val detail = GerinAccountJson.parseBrainNode(
-            """{"id":"hermes/SOUL.md","content":"# SOUL"}""",
+            """{"node":{"id":"hermes/SOUL.md","content":"# SOUL"}}""",
             "hermes/SOUL.md",
         )
         assertEquals("# SOUL", detail.content)
@@ -306,10 +312,12 @@ class GerinAccountJsonTest {
     @Test
     fun `dream file accepts json content and raw text`() {
         val json = GerinAccountJson.parseDreamFile(
-            """{"name":"2026-12-22.md","content":"# Dream"}""",
+            """{"files":[{"name":"2026-12-22.md","size":1253},{"name":"INDEX.md","size":227}],"name":"2026-12-22.md","content":"# Dream"}""",
             "2026-12-22.md",
         )
         assertEquals("# Dream", json.content)
+        assertEquals(2, json.files.size)
+        assertEquals(1253L, json.files[0].sizeBytes)
         val raw = GerinAccountJson.parseDreamFile("# Raw dream\ntext", "2026-12-22.md")
         assertEquals("# Raw dream\ntext", raw.content)
         expectContractFailure("""{"name":"other.md","content":"x"}""") {

@@ -33,6 +33,16 @@ class GerinAgentToolsTest {
     }
 
     @Test
+    fun `legacy miniapps remain decodable but are rejected for every new outgoing selection`() {
+        val legacy = AgentTool("miniapp", "Calendar", id = "calendar-1")
+        assertTrue(isValidAgentTool(legacy))
+        assertTrue(isValidAgentToolSelection(listOf(legacy)))
+        assertFalse(isValidOutgoingAgentTool(legacy))
+        assertFalse(isValidOutgoingAgentToolSelection(listOf(legacy)))
+        assertTrue(isValidOutgoingAgentTool(AgentTool("space", "Docs", id = "space-1")))
+    }
+
+    @Test
     fun `tool id pattern is enforced and only space and miniapp may carry one`() {
         assertTrue(isValidAgentToolId("aB9._:-"))
         assertFalse(isValidAgentToolId("")) 
@@ -265,6 +275,12 @@ class GerinAgentToolsTest {
         try {
             api.sendMessage("token", "c1", "x", emptyList(), (1..9).map { AgentTool("space", "s$it") })
             throw AssertionError("accepted nine tools")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            api.sendMessage("token", "c1", "x", emptyList(), listOf(AgentTool("miniapp", "Calendar")))
+            throw AssertionError("accepted web-only miniapp")
         } catch (expected: IllegalArgumentException) {
             // expected
         }
