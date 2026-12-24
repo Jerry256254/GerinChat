@@ -50,6 +50,7 @@
     <string name="file_default_name">Fichier</string>
     <string name="file_missing">Le fichier n’est plus disponible sur l’appareil.</string>
     <string name="file_unsupported_reason">Le visualiseur intégré ne sait pas ouvrir ce type de fichier - tu peux le télécharger ou l’ouvrir dans une autre app.</string>
+    <string name="file_office_fallback">Ce document n’a pas pu être lu dans l’app. Tu peux le télécharger ou l’ouvrir dans une autre app.</string>
     <string name="file_download">Télécharger</string>
     <string name="file_open_external">Ouvrir dans une autre app</string>
     <string name="file_preview_truncated">Aperçu tronqué (premiers %1$d ko)</string>

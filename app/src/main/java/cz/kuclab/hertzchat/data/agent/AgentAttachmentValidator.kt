@@ -70,6 +70,16 @@ object AgentAttachmentValidator {
             "video/webm" -> header.startsWith(
                 byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()),
             )
+            "audio/mpeg" -> header.startsWith("ID3".toByteArray()) ||
+                (header.size >= 2 && header[0] == 0xFF.toByte() && (header[1].toInt() and 0xE0) == 0xE0)
+            "audio/mp4", "audio/x-m4a" -> header.size >= 12 &&
+                header.copyOfRange(4, 8).contentEquals("ftyp".toByteArray())
+            "audio/aac" -> header.size >= 2 && header[0] == 0xFF.toByte() && (header[1].toInt() and 0xF0) == 0xF0
+            "audio/ogg", "audio/opus" -> header.startsWith("OggS".toByteArray())
+            "audio/wav", "audio/x-wav" -> header.size >= 12 &&
+                header.copyOfRange(0, 4).contentEquals("RIFF".toByteArray()) &&
+                header.copyOfRange(8, 12).contentEquals("WAVE".toByteArray())
+            "audio/flac" -> header.startsWith("fLaC".toByteArray())
             "application/pdf" -> header.startsWith("%PDF-".toByteArray()) && !pdfHasActiveContent(file)
             in officeMimes -> validOfficeFile(file, mime)
             in textMimes -> !textHasActiveContent(file)

@@ -53,7 +53,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.common.AtomSpinner
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
@@ -69,6 +73,7 @@ import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import coil.compose.AsyncImage
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -117,15 +122,14 @@ private fun rememberFileProbe(path: String?): FileProbe? {
 }
 
 /**
- * The built-in, offline file viewer: text-like files render as monospace, PDFs page by
- * page via the platform renderer, everything else offers download or "open in another
- * app". Nothing ever leaves the device to preview - the file stays in private storage.
+ * The built-in, offline file viewer: images, video, audio, text, PDFs and a
+ * local Office text extract render in-app. Other types offer download or
+ * "open in another app". Nothing leaves the device to preview.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltViewModel()) {
     val message by viewModel.message.collectAsState()
-    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -137,46 +141,71 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
     val file = probe?.file
     val name = message?.mediaFileName ?: path?.let { File(it).name } ?: stringResource(R.string.file_default_name)
     val mime = message?.mediaMimeType
+    val missing = message != null && probe != null && file == null
 
+    LocalFileViewerScaffold(
+        name = name,
+        file = file,
+        mime = mime,
+        waiting = message == null || probe == null,
+        missing = missing,
+        snackbar = snackbar,
+        onBack = onBack,
+        onDownload = if (file != null) viewModel::download else null,
+    )
+}
+
+@Composable
+fun LocalFileViewerOverlay(
+    file: File,
+    mime: String?,
+    name: String,
+    onBack: () -> Unit,
+    onDownload: (() -> Unit)?,
+) {
+    LocalFileViewerScaffold(
+        name = name,
+        file = file,
+        mime = mime,
+        waiting = false,
+        missing = false,
+        snackbar = remember { SnackbarHostState() },
+        onBack = onBack,
+        onDownload = onDownload,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocalFileViewerScaffold(
+    name: String,
+    file: File?,
+    mime: String?,
+    waiting: Boolean,
+    missing: Boolean,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onDownload: (() -> Unit)?,
+) {
     val hazeState = remember { HazeState() }
     Scaffold { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (file != null && isPdf(mime, name)) {
-                // PDF owns one haze source; its page controls and the top bar are
-                // siblings above that source, never descendants of the blurred area.
+            if (file != null && filePreviewKind(mime, name) == FilePreviewKind.PDF) {
                 PdfPreview(file = file, hazeState = hazeState)
             } else {
                 Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
                     GlassAmbientBackground()
                     when {
-                        message == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        waiting -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
                         }
-                        probe == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
-                        }
-                        file == null -> UnsupportedContent(
+                        missing || file == null -> UnsupportedContent(
                             name = name,
                             reason = stringResource(R.string.file_missing),
                             onOpenExternal = null,
                             onDownload = null,
                         )
-                        isPreviewableText(mime, name) -> TextPreview(file = file)
-                        else -> UnsupportedContent(
-                            name = name,
-                            reason = stringResource(R.string.file_unsupported_reason),
-                            onOpenExternal = {
-                                runCatching {
-                                    val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(uri, mime ?: "*/*")
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, name))
-                                }
-                            },
-                            onDownload = viewModel::download,
-                        )
+                        else -> LocalFilePreview(file = file, mime = mime, name = name, onDownload = onDownload)
                     }
                 }
             }
@@ -185,11 +214,11 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
                 hazeState = hazeState,
                 onBack = onBack,
                 actions = {
-                    if (file != null) {
+                    if (file != null && onDownload != null) {
                         GlassCircleButton(
                             icon = HertzIcons.Download,
                             contentDescription = stringResource(R.string.file_download),
-                            onClick = viewModel::download,
+                            onClick = onDownload,
                             hazeState = hazeState,
                         )
                     }
@@ -208,10 +237,98 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
 }
 
 @Composable
-private fun TextPreview(file: File) {
-    var text by remember(file) { mutableStateOf<String?>(null) }
-    var truncated by remember(file) { mutableStateOf(false) }
-    LaunchedEffect(file) {
+internal fun LocalFilePreview(
+    file: File,
+    mime: String?,
+    name: String,
+    onDownload: (() -> Unit)?,
+) {
+    val context = LocalContext.current
+    when (filePreviewKind(mime, name)) {
+        FilePreviewKind.IMAGE -> {
+            val request = remember(file) {
+                coil.request.ImageRequest.Builder(context)
+                    .data(file)
+                    .size(coil.size.Size(1280, 1280))
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(top = HertzDimensions.BarContentTop),
+            )
+        }
+        FilePreviewKind.VIDEO, FilePreviewKind.AUDIO -> LocalMediaPreview(file)
+        FilePreviewKind.PDF -> PdfPreview(file = file, hazeState = remember { HazeState() })
+        FilePreviewKind.TEXT -> TextPreview(file = file)
+        FilePreviewKind.OFFICE -> {
+            val extracted by produceState<Pair<Boolean, String?>>(false to null, file, name) {
+                value = true to withContext(Dispatchers.IO) { extractOfficePreviewText(file, name) }
+            }
+            val (ready, text) = extracted
+            when {
+                !ready -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
+                }
+                text.isNullOrBlank() -> UnsupportedContent(
+                    name = name,
+                    reason = stringResource(R.string.file_office_fallback),
+                    onOpenExternal = { openFileExternally(context, file, mime, name) },
+                    onDownload = onDownload,
+                )
+                else -> TextPreview(file = file, overrideText = text)
+            }
+        }
+        FilePreviewKind.OTHER -> UnsupportedContent(
+            name = name,
+            reason = stringResource(R.string.file_unsupported_reason),
+            onOpenExternal = { openFileExternally(context, file, mime, name) },
+            onDownload = onDownload,
+        )
+    }
+}
+
+@Composable
+private fun LocalMediaPreview(file: File) {
+    val context = LocalContext.current
+    val player = remember(file) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(file.toURI().toString()))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+    AndroidView(
+        factory = { PlayerView(it).apply { this.player = player } },
+        modifier = Modifier.fillMaxSize().padding(top = HertzDimensions.BarContentTop),
+    )
+}
+
+private fun openFileExternally(context: android.content.Context, file: File, mime: String?, name: String) {
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime ?: "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, name))
+    }
+}
+
+@Composable
+private fun TextPreview(file: File, overrideText: String? = null) {
+    var text by remember(file, overrideText) { mutableStateOf(overrideText) }
+    var truncated by remember(file, overrideText) { mutableStateOf(false) }
+    LaunchedEffect(file, overrideText) {
+        if (overrideText != null) {
+            text = overrideText
+            truncated = false
+            return@LaunchedEffect
+        }
         withContext(Dispatchers.IO) {
             // Capped read: opening a huge log must not load the whole file into RAM.
             val buf = ByteArray(MAX_TEXT_PREVIEW_BYTES + 1)

@@ -50,6 +50,7 @@
     <string name="file_default_name">Файл</string>
     <string name="file_missing">Файл больше недоступен на устройстве.</string>
     <string name="file_unsupported_reason">Встроенный просмотрщик не умеет открывать этот тип файла - ты можешь скачать его или открыть в другом приложении.</string>
+    <string name="file_office_fallback">Этот документ не удалось прочитать в приложении. Можно скачать его или открыть в другом приложении.</string>
     <string name="file_download">Скачать</string>
     <string name="file_open_external">Открыть в другом приложении</string>
     <string name="file_preview_truncated">Предпросмотр сокращён (первые %1$d КБ)</string>

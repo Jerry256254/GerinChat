@@ -50,6 +50,7 @@
     <string name="file_default_name">Файл</string>
     <string name="file_missing">Файл більше недоступний на пристрої.</string>
     <string name="file_unsupported_reason">Вбудований переглядач не вміє відкривати цей тип файлу - ти можеш завантажити його або відкрити в іншому застосунку.</string>
+    <string name="file_office_fallback">Цей документ не вдалося прочитати в застосунку. Його можна завантажити або відкрити в іншому застосунку.</string>
     <string name="file_download">Завантажити</string>
     <string name="file_open_external">Відкрити в іншому застосунку</string>
     <string name="file_preview_truncated">Попередній перегляд скорочено (перші %1$d КБ)</string>

@@ -28,6 +28,14 @@ class GerinAgentScrollPolicyTest {
             stableAgentTypingSessionKey(visible = true, jobId = null, retainedKey = started),
         )
         assertNull(stableAgentTypingSessionKey(visible = false, jobId = null, retainedKey = started))
+    }
+
+    @Test
+    fun `live answer keeps one list key from draft through the final bubble`() {
+        val live = gerinLiveAnswerKey("job-9")
+        assertEquals("agent-live-job-9", live)
+        assertEquals(live, gerinBoundMessageKey("final-1", mapOf("final-1" to live)))
+        assertEquals("final-2", gerinBoundMessageKey("final-2", mapOf("final-1" to live)))
         assertEquals(
             "channel",
             stableAgentTypingSessionKey(visible = true, jobId = null, retainedKey = null),

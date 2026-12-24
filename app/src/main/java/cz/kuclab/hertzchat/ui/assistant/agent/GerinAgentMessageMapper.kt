@@ -1,7 +1,11 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import cz.kuclab.hertzchat.data.db.DeliveryState
 import cz.kuclab.hertzchat.data.db.LogicalMessageGroup
 import cz.kuclab.hertzchat.data.db.MessageEntity
@@ -20,6 +24,8 @@ import cz.kuclab.hertzchat.network.agent.features.GerinStructuredContentJson
 import cz.kuclab.hertzchat.network.agent.features.gerinContentFromMarkdown
 import cz.kuclab.hertzchat.network.agent.features.gerinSpaceCardsForMessage
 import cz.kuclab.hertzchat.ui.chatlist.GERIN_CONTACT_ID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** UI-only mapping; these rows are never inserted into the P2P messages table. */
 data class GerinAgentMessageRow(
@@ -35,19 +41,84 @@ fun rememberGerinAgentMessageRows(
     messages: List<AgentMessage>,
     spaces: List<AgentSpace> = emptyList(),
 ): List<GerinAgentMessageRow> {
-    // Map on the same frame as the message list so a just-sent bubble is visible
-    // immediately. JSON widget parsing is bounded by the channel contract.
-    return remember(messages, spaces) {
-        gerinAgentMessageRows(messages, spaces)
+    // Widget JSON and history grouping stay off the composition thread. The
+    // previous rows remain on screen until the new mapping is ready, and a
+    // just-sent outgoing row is appended immediately because user text is cheap.
+    var rows by remember { mutableStateOf<List<GerinAgentMessageRow>>(emptyList()) }
+    LaunchedEffect(messages, spaces) {
+        rows = withContext(Dispatchers.Default) {
+            gerinAgentMessageRows(messages, spaces)
+        }
     }
+    val newest = messages.lastOrNull()
+    if (newest != null && newest.fromMe && rows.none { row ->
+            row.message.messageId == newest.messageId ||
+                (newest.clientMessageId != null && row.message.clientMessageId == newest.clientMessageId)
+        }
+    ) {
+        return rows + gerinAgentMessageRows(listOf(newest), spaces)
+    }
+    return rows
 }
+
+private data class CachedAgentRow(
+    val stamp: Int,
+    val spacesStamp: Int,
+    val row: GerinAgentMessageRow,
+)
+
+private val agentRowCache = object : LinkedHashMap<String, CachedAgentRow>(128, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAgentRow>?): Boolean =
+        size > 400
+}
+
+private fun agentRowCacheKey(message: AgentMessage): String =
+    "${message.linkId}:${message.messageId}"
+
+private fun agentMessageStamp(message: AgentMessage): Int = listOf(
+    message.linkId,
+    message.messageId,
+    message.clientMessageId,
+    message.fromMe,
+    message.revision,
+    message.seq,
+    message.text,
+    message.deleted,
+    message.isFinal,
+    message.deliveryState,
+    message.contentJson,
+    message.spacesJson,
+    message.attachments.map { it.attachmentId to it.localPath },
+    message.retryAvailable,
+).hashCode()
 
 fun gerinAgentMessageRows(
     messages: List<AgentMessage>,
     spaces: List<AgentSpace> = emptyList(),
-): List<GerinAgentMessageRow> =
-    messages.map { message ->
-        if (message.deleted) return@map GerinAgentMessageRow(message, null)
+): List<GerinAgentMessageRow> {
+    val spacesStamp = spaces.map { it.id to it.name to it.isPublic }.hashCode()
+    return messages.map { message ->
+        val stamp = agentMessageStamp(message)
+        val cacheKey = agentRowCacheKey(message)
+        synchronized(agentRowCache) {
+            val cached = agentRowCache[cacheKey]
+            if (cached != null && cached.stamp == stamp && cached.spacesStamp == spacesStamp) {
+                return@map cached.row
+            }
+        }
+        val row = mapGerinAgentMessageRow(message, spaces)
+        synchronized(agentRowCache) {
+            agentRowCache[cacheKey] = CachedAgentRow(stamp, spacesStamp, row)
+        }
+        row
+    }
+}
+
+private fun mapGerinAgentMessageRow(
+    message: AgentMessage,
+    spaces: List<AgentSpace>,
+): GerinAgentMessageRow {
+        if (message.deleted) return GerinAgentMessageRow(message, null)
         val legacySpaceCards = if (!message.fromMe && message.isFinal) {
             gerinSpaceCardsForMessage(message.text, spaces)
         } else {
@@ -101,14 +172,14 @@ fun gerinAgentMessageRows(
             )
         }
         val group = groupLogicalMessages(entities).firstOrNull()
-        GerinAgentMessageRow(
+        return GerinAgentMessageRow(
             message = message,
             group = group,
             spaceCards = spaceCards,
             structuredContent = structuredContent,
             structuredSpaces = structuredSpaces,
         )
-    }
+}
 
 internal fun agentAttachmentUiType(attachment: AgentAttachment): MessageType {
     if (attachment.localPath == null) return MessageType.FILE

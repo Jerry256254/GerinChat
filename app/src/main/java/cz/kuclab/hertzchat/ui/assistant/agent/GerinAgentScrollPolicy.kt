@@ -15,6 +15,14 @@ private const val AGENT_CHANNEL_TYPING_SESSION = "channel"
  * Job-id and draft updates must not recreate the indicator; hiding it ends the
  * session and a later genuine session receives a fresh identity.
  */
+internal fun gerinLiveAnswerKey(jobId: String?): String =
+    "agent-live-${jobId ?: AGENT_CHANNEL_TYPING_SESSION}"
+
+internal fun gerinBoundMessageKey(
+    messageId: String,
+    boundLiveKeys: Map<String, String>,
+): String = boundLiveKeys[messageId] ?: messageId
+
 internal fun stableAgentTypingSessionKey(
     visible: Boolean,
     jobId: String?,

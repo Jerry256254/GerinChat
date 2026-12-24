@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.data.agent.GerinAgentNotice
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.data.agent.GerinAgentState
+import cz.kuclab.hertzchat.network.agent.AgentProgress
 import cz.kuclab.hertzchat.data.agent.OAuthCallback
 import cz.kuclab.hertzchat.data.agent.parseGerinOAuthCallback
 import cz.kuclab.hertzchat.data.agent.features.GerinPreviewRepository
@@ -49,7 +51,38 @@ class GerinAgentViewModel @Inject constructor(
     private val mediaStorage: MediaStorage,
     private val previewRepository: GerinPreviewRepository,
 ) : ViewModel() {
-    val state = repository.state
+    /**
+     * Screen chrome state with high-frequency job-stream fields stripped, so a
+     * draft token or typing tick does not recompose the whole Gerin transcript.
+     */
+    val state: StateFlow<GerinAgentState> = repository.state
+        .map { current ->
+            current.copy(
+                progress = null,
+                jobTyping = false,
+                jobTypingUntilEpochMs = 0L,
+                agentDrafts = emptyList(),
+                activityLabel = null,
+                activityStep = null,
+                activityTools = emptyMap(),
+            )
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            repository.state.value.copy(
+                progress = null,
+                jobTyping = false,
+                jobTypingUntilEpochMs = 0L,
+                agentDrafts = emptyList(),
+                activityLabel = null,
+                activityStep = null,
+                activityTools = emptyMap(),
+            ),
+        )
+    val progress: StateFlow<AgentProgress?> = repository.state
+        .map { it.progress }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repository.state.value.progress)
     val messages = repository.messages
     val authorizationUrl = repository.authorizationUrl
 
@@ -258,6 +291,13 @@ class GerinAgentViewModel @Inject constructor(
             } catch (error: Throwable) {
                 _noticeCodes.emit("DOWNLOAD_FAILED")
             }
+        }
+    }
+
+    fun saveDownload(download: GerinAgentDownload) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = mediaStorage.saveToPublic(download.file, download.mimeType, download.fileName)
+            _noticeCodes.emit(if (saved.isSuccess) "DOWNLOAD_SAVED" else "DOWNLOAD_FAILED")
         }
     }
 

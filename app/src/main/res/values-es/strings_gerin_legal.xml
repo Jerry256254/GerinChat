@@ -50,6 +50,7 @@
     <string name="file_default_name">Archivo</string>
     <string name="file_missing">El archivo ya no está disponible en el dispositivo.</string>
     <string name="file_unsupported_reason">El visor integrado no puede abrir este tipo de archivo; puedes descargarlo o abrirlo en otra app.</string>
+    <string name="file_office_fallback">Este documento no se pudo leer en la app. Puedes descargarlo o abrirlo en otra app.</string>
     <string name="file_download">Descargar</string>
     <string name="file_open_external">Abrir en otra app</string>
     <string name="file_preview_truncated">Vista previa truncada (primeros %1$d kB)</string>

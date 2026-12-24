@@ -48,5 +48,7 @@ class AgentAttachmentTypesTest {
         assertEquals(AgentAttachmentKind.FILE, agentAttachmentKind("a.pdf", "application/pdf"))
         assertTrue(isSupportedAgentDownloadMime("video/quicktime"))
         assertTrue(isSupportedAgentDownloadMime("video/x-m4v"))
+        assertTrue(isSupportedAgentDownloadMime("audio/mpeg"))
+        assertEquals("audio/mpeg", resolveAgentAttachmentMimeType("note.mp3", "application/octet-stream"))
     }
 }

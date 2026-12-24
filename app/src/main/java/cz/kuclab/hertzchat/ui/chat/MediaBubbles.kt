@@ -18,6 +18,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +59,8 @@ import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.db.MessageEntity
 import cz.kuclab.hertzchat.data.db.MessageType
+import cz.kuclab.hertzchat.ui.file.FilePreviewKind
+import cz.kuclab.hertzchat.ui.file.filePreviewKind
 import cz.kuclab.hertzchat.ui.common.ClearDialogWindowEffects
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
@@ -615,22 +622,39 @@ fun FileBubble(
     // while held and an instant focus ring; the viewer still opens on release.
     val interactionSource = remember { MutableInteractionSource() }
     val press = glassPressAlpha(interactionSource)
+    val kind = filePreviewKind(message.mediaMimeType, name)
+    val typeIcon = when (kind) {
+        FilePreviewKind.IMAGE -> Icons.Filled.Image
+        FilePreviewKind.VIDEO -> Icons.Filled.PlayArrow
+        FilePreviewKind.AUDIO -> Icons.Filled.AudioFile
+        FilePreviewKind.PDF -> Icons.Filled.PictureAsPdf
+        FilePreviewKind.TEXT, FilePreviewKind.OFFICE -> Icons.Filled.Description
+        FilePreviewKind.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
+    }
     Row(
         modifier = Modifier
             .background(onSurface.copy(alpha = 0.08f * press), HertzShapes.Small)
             .glassClickable(interactionSource = interactionSource, onClick = { onOpenFile(message) })
             .glassEdge(HertzShapes.Small, interactionSource)
-            .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
+            .padding(start = HertzDimensions.GridMedium, end = HertzDimensions.Grid, top = HertzDimensions.Grid, bottom = HertzDimensions.Grid),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.AutoMirrored.Filled.InsertDriveFile,
-            contentDescription = null,
-            tint = onSurface,
-            modifier = Modifier.size(HertzDimensions.IconSizeMedium),
-        )
+        Box(
+            modifier = Modifier
+                .size(HertzDimensions.MediaActionIconSize)
+                .background(onSurface.copy(alpha = 0.12f), HertzShapes.Small),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(typeIcon, contentDescription = null, tint = onSurface, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
+        }
         Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
-            Text(name, color = onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                name,
+                color = onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
             fileSize?.let { bytes ->
                 Text(
                     formatFileSize(bytes),
@@ -639,7 +663,6 @@ fun FileBubble(
                 )
             }
         }
-        // 48dp touch target around the 20dp glyph, same as the voice bubble.
         val downloadInteraction = remember { MutableInteractionSource() }
         val downloadPress = glassPressAlpha(downloadInteraction)
         Box(
@@ -649,7 +672,7 @@ fun FileBubble(
                 .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
                 .glassEdge(HertzShapes.Pill, downloadInteraction),
         ) {
-            Icon(HertzIcons.Download, contentDescription = stringResource(R.string.media_download_file), tint = onSurface, modifier = Modifier.size(HertzDimensions.IconSize))
+            Icon(HertzIcons.Download, contentDescription = stringResource(R.string.media_download_file), tint = onSurface, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
             if (downloadPress > 0f) {
                 Box(Modifier.matchParentSize().background(onSurface.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill))
             }

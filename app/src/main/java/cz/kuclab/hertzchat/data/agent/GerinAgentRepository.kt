@@ -107,8 +107,9 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
 
 private const val MAX_AGENT_TEXT_CHARS = 100_000
 private const val PAIRING_TTL_MS = 5L * 60L * 1000L
-internal const val AGENT_FOREGROUND_POLL_INTERVAL_MS = 4_000L
-private const val FOREGROUND_POLL_MAX_BACKOFF_MS = 12_000L
+internal const val AGENT_FOREGROUND_POLL_INTERVAL_MS = 8_000L
+private const val FOREGROUND_POLL_MAX_BACKOFF_MS = 20_000L
+private const val STREAM_HEALTHY_SKIP_POLL_MS = 15_000L
 private const val STREAM_MAX_BACKOFF_MS = 15_000L
 private const val JOB_STREAM_TICKER_MS = 5_000L
 private val REVOKED_CODES = setOf(
@@ -233,6 +234,7 @@ class GerinAgentRepository @Inject constructor(
     @Volatile private var currentLink: AgentLinkEntity? = null
     @Volatile private var currentLimits: AgentLimits = AgentLimits()
     @Volatile private var foreground: Boolean = false
+    @Volatile private var lastChannelActivityAt: Long = 0L
     private var streamJob: Job? = null
     private var pollJob: Job? = null
     private var jobReconcileCursor: Int = 0
@@ -1905,7 +1907,10 @@ class GerinAgentRepository @Inject constructor(
         jobStreamTickerJob = scope.launch {
             while (true) {
                 delay(JOB_STREAM_TICKER_MS)
-                _state.update { it.enforceJobTypingLease(System.currentTimeMillis()) }
+                _state.update { current ->
+                    val next = current.enforceJobTypingLease(System.currentTimeMillis())
+                    if (next == current) current else next
+                }
             }
         }
     }
@@ -2150,7 +2155,9 @@ class GerinAgentRepository @Inject constructor(
         try {
         val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
         val link = ensureLink(session)
-        _state.update { it.copy(busy = true, errorCode = null) }
+        // Routine foreground polls must not flip busy: that recomposes the whole
+        // Gerin screen every few seconds even when the transcript is unchanged.
+        if (checkBootstrap) _state.update { it.copy(busy = true, errorCode = null) }
         if (checkBootstrap) bootstrapInternal(session)
         val activeLink = currentLink ?: link
         val initialSync = dao.findSyncState(activeLink.linkId)
@@ -2198,9 +2205,11 @@ class GerinAgentRepository @Inject constructor(
         if (refreshJobs) {
             // Foreground message visibility must not wait for the supplementary jobs request.
             loadMessages(activeLink.linkId)
+            clearPublishedDraftsIfFinalAnswerVisible()
             if (foreground) markCurrentMessagesNotifiedLocked(activeLink.linkId)
             refreshActiveJobsLocked(activeLink.linkId)
         }
+        lastChannelActivityAt = System.currentTimeMillis()
         // Background push uses only cursor catch-up + Room. Bootstrap, jobs and
         // UI remapping are deliberately absent from the notification critical path.
         _state.update {
@@ -2518,7 +2527,9 @@ class GerinAgentRepository @Inject constructor(
         }
         // Duplicate, stale and tombstoned deliveries must not clear a newer job's typing.
         if (!message.fromMe && event.final) {
-            _state.update { it.copy(agentDrafts = emptyList(), jobTyping = false) }
+            // Keep the live draft until the final row is published. Clearing it
+            // here unmounts the bubble for a frame and looks like a reload.
+            _state.update { it.copy(jobTyping = false) }
             onMainJobTerminalLocked(linkId, event.jobId)
             val jobs = oauthStore.loadActiveJobs(linkId)
             if (event.jobId == null) {
@@ -2694,7 +2705,24 @@ class GerinAgentRepository @Inject constructor(
                 local.fromMe &&
                 (local.clientMessageId ?: local.messageId) !in persistedIds
         }
-        _messages.value = mapped + pendingLocal
+        val next = mapped + pendingLocal
+        if (next != _messages.value) _messages.value = next
+    }
+
+    private fun agentEventChangesConversation(event: AgentChannelEvent): Boolean = when (event) {
+        is AgentDeletedEvent -> true
+        is AgentMessageEvent -> event.final || event.message.isFinal || event.message.fromMe
+        else -> false
+    }
+
+    private fun clearPublishedDraftsIfFinalAnswerVisible() {
+        val current = _messages.value
+        val lastUser = current.indexOfLast { it.fromMe }
+        val hasFinal = lastUser >= 0 &&
+            current.drop(lastUser + 1).any { !it.fromMe && it.isFinal && !it.deleted }
+        if (hasFinal && _state.value.agentDrafts.isNotEmpty()) {
+            _state.update { it.copy(agentDrafts = emptyList()) }
+        }
     }
 
     private suspend fun validSession(): AgentSession = sessionLock.withLock {
@@ -2831,8 +2859,12 @@ class GerinAgentRepository @Inject constructor(
             delay(delayMs)
             if (!foreground || currentSession == null) break
             try {
-                syncNowInternal(checkBootstrap = false)
-                retryOutboxInternal(echoedOnly = true)
+                val streamFresh = streamJob?.isActive == true &&
+                    System.currentTimeMillis() - lastChannelActivityAt < STREAM_HEALTHY_SKIP_POLL_MS
+                if (!streamFresh) {
+                    syncNowInternal(checkBootstrap = false)
+                    retryOutboxInternal(echoedOnly = true)
+                }
                 delayMs = AGENT_FOREGROUND_POLL_INTERVAL_MS
             } catch (error: CancellationException) {
                 break
@@ -2888,7 +2920,15 @@ class GerinAgentRepository @Inject constructor(
                                 event.seq,
                                 null,
                             )
-                            loadMessages(link.linkId)
+                            // Draft, typing and progress frames must not reload
+                            // the whole SQLCipher conversation on every token.
+                            if (agentEventChangesConversation(event)) {
+                                loadMessages(link.linkId)
+                            }
+                            lastChannelActivityAt = System.currentTimeMillis()
+                            if (event is AgentMessageEvent && event.final && !event.message.fromMe) {
+                                clearPublishedDraftsIfFinalAnswerVisible()
+                            }
                             // Only a genuinely visible thread suppresses alerts.
                             // Pausing no longer marks unseen background answers.
                             if (foreground) markCurrentMessagesNotifiedLocked(link.linkId)

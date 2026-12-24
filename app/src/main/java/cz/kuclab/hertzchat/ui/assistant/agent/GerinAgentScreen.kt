@@ -67,7 +67,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -139,6 +138,7 @@ fun GerinAgentScreen(
     val pendingTools by viewModel.pendingTools.collectAsState()
     val jobTyping by viewModel.jobTyping.collectAsState()
     val agentDrafts by viewModel.agentDrafts.collectAsState()
+    val currentProgress by viewModel.progress.collectAsState()
     val serverActivityLabel by viewModel.activityLabel.collectAsState()
     val serverActivityStep by viewModel.activityStep.collectAsState()
     val activityTools by viewModel.activityTools.collectAsState()
@@ -148,7 +148,6 @@ fun GerinAgentScreen(
     val spacesBusy by featureViewModel.spacesBusy.collectAsState()
     val spacesError by featureViewModel.spacesError.collectAsState()
     val rows = rememberGerinAgentMessageRows(messages, spaces)
-    val currentProgress = state.progress
     val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
     val channelActive = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
         state.hasLink && !stopUnconfirmed && state.errorCode.isNullOrBlank()
@@ -166,7 +165,29 @@ fun GerinAgentScreen(
     val lastUserIndex = messages.indexOfLast { it.fromMe }
     val hasFinalAnswerAfterSend = lastUserIndex >= 0 &&
         messages.drop(lastUserIndex + 1).any { !it.fromMe && it.isFinal && !it.deleted }
-    val visibleAgentDrafts = if (channelActive && !hasFinalAnswerAfterSend) agentDrafts else emptyList()
+    var retainedDrafts by remember { mutableStateOf(agentDrafts) }
+    if (agentDrafts.isNotEmpty()) retainedDrafts = agentDrafts
+    if (hasFinalAnswerAfterSend) retainedDrafts = emptyList()
+    val visibleAgentDrafts = if (channelActive && !hasFinalAnswerAfterSend) {
+        agentDrafts.ifEmpty { retainedDrafts }
+    } else {
+        emptyList()
+    }
+    val liveJobId = state.jobStreamJobId ?: state.activeJobs.currentStopJob()?.jobId
+    var retainedLiveKey by remember { mutableStateOf(gerinLiveAnswerKey(liveJobId)) }
+    if (liveJobId != null) retainedLiveKey = gerinLiveAnswerKey(liveJobId)
+    val liveAnswerKey = retainedLiveKey
+    val latestFinalAfterSend = if (hasFinalAnswerAfterSend) {
+        messages.drop(lastUserIndex + 1).lastOrNull { !it.fromMe && it.isFinal && !it.deleted }
+    } else {
+        null
+    }
+    val showLiveAnswer = visibleAgentDrafts.isNotEmpty() || latestFinalAfterSend != null
+    val listRows = if (latestFinalAfterSend != null) {
+        rows.filter { it.message.messageId != latestFinalAfterSend.messageId }
+    } else {
+        rows
+    }
     val typingSessionVisible = showTyping || visibleAgentDrafts.isNotEmpty()
     val typingJobId = state.jobStreamJobId ?: state.activeJobs.currentStopJob()?.jobId
     var retainedTypingSessionKey by remember { mutableStateOf<String?>(null) }
@@ -214,6 +235,7 @@ fun GerinAgentScreen(
     var confirmRevoke by remember { mutableStateOf(false) }
     var confirmResync by remember { mutableStateOf(false) }
     var previewTarget by remember { mutableStateOf<AgentPreviewTarget?>(null) }
+    var localViewer by remember { mutableStateOf<GerinAgentDownload?>(null) }
     var deleteTarget by remember { mutableStateOf<AgentMessage?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -222,6 +244,7 @@ fun GerinAgentScreen(
 
     BackHandler {
         when {
+            localViewer != null -> localViewer = null
             previewTarget != null -> previewTarget = null
             attachMenuOpen -> attachMenuOpen = false
             deleteTarget != null -> deleteTarget = null
@@ -266,20 +289,7 @@ fun GerinAgentScreen(
     LaunchedEffect(viewModel) {
         viewModel.downloads.collect { download ->
             if (!download.openWhenReady) return@collect
-            try {
-                val uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    download.file,
-                )
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    setDataAndType(uri, download.mimeType)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, download.fileName))
-            } catch (error: Throwable) {
-                snackbar.showSnackbar(context.getString(R.string.gerin_agent_download_failed))
-            }
+            localViewer = download
         }
     }
     LaunchedEffect(latestMessageId) {
@@ -366,22 +376,54 @@ fun GerinAgentScreen(
                             AgentTypingBubble()
                         }
                     }
-                    visibleAgentDrafts.asReversed().forEach { draft ->
-                        item(key = "agent-draft-${draft.id}") {
-                            AgentDraftBubble(text = draft.text)
+                    if (showLiveAnswer) {
+                        item(key = liveAnswerKey) {
+                            LiveAnswerSlot(
+                                draft = visibleAgentDrafts.lastOrNull(),
+                                finalMessage = latestFinalAfterSend,
+                                rows = rows,
+                                sharedPendingAngle = sharedPendingAngle,
+                                widgetLabels = widgetLabels,
+                                deleteInProgressId = state.deleteInProgressId,
+                                onAttachment = { message, attachment, open ->
+                                    when {
+                                        !open -> viewModel.download(message, attachment, false)
+                                        attachment.localPath != null -> viewModel.download(message, attachment, true)
+                                        isPreviewableAttachment(attachment.fileName, attachment.mimeType) -> {
+                                            previewTarget = AgentPreviewTarget(message, attachment)
+                                        }
+                                        else -> viewModel.download(message, attachment, true)
+                                    }
+                                },
+                                onRetryOutbox = viewModel::retryOutbox,
+                                onOpenSpace = { space ->
+                                    if (!openPublicSpaceLink(context, space.url)) {
+                                        viewModel.notifyAttachmentOpenFailed()
+                                    }
+                                },
+                                onOpenStructuredSpace = { space ->
+                                    if (!openPublicSpaceLink(context, space.url)) {
+                                        viewModel.notifyAttachmentOpenFailed()
+                                    }
+                                },
+                                onDeleteRequest = { message -> deleteTarget = message },
+                            )
                         }
                     }
-                    items(rows.asReversed(), key = { row -> row.message.messageId }) { row ->
+                    items(listRows.asReversed(), key = { row -> row.message.messageId }) { row ->
                         AgentMessageRow(
                             row = row,
                             sharedPendingAngle = sharedPendingAngle,
                             widgetLabels = widgetLabels,
                             deleteInProgressId = state.deleteInProgressId,
                             onAttachment = { message, attachment, open ->
-                                if (open && isPreviewableAttachment(attachment.fileName, attachment.mimeType)) {
-                                    previewTarget = AgentPreviewTarget(message, attachment)
-                                } else {
-                                    viewModel.download(message, attachment, open)
+                                when {
+                                    !open -> viewModel.download(message, attachment, false)
+                                    attachment.localPath != null -> viewModel.download(message, attachment, true)
+                                    isPreviewableAttachment(attachment.fileName, attachment.mimeType) -> {
+                                        previewTarget = AgentPreviewTarget(message, attachment)
+                                    }
+                                    else -> viewModel.download(message, attachment, true)
                                 }
                             },
                             onRetryOutbox = viewModel::retryOutbox,
@@ -398,7 +440,7 @@ fun GerinAgentScreen(
                             onDeleteRequest = { message -> deleteTarget = message },
                         )
                     }
-                    if (state.hasLink && rows.isEmpty() && state.status == GerinAgentStatus.CONNECTED) {
+                    if (state.hasLink && messages.isEmpty() && rows.isEmpty() && state.status == GerinAgentStatus.CONNECTED) {
                         item(key = "agent-empty") {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridXXLarge),
@@ -615,6 +657,16 @@ fun GerinAgentScreen(
         CalendarAgendaFeature(
             viewModel = featureViewModel,
             onBack = featureViewModel::close,
+        )
+    }
+
+    localViewer?.let { viewer ->
+        cz.kuclab.hertzchat.ui.file.LocalFileViewerOverlay(
+            file = viewer.file,
+            mime = viewer.mimeType,
+            name = viewer.fileName,
+            onBack = { localViewer = null },
+            onDownload = { viewModel.saveDownload(viewer) },
         )
     }
 
@@ -936,6 +988,58 @@ private fun AgentComposer(
             onScrollDown = onScrollDown,
         )
     }
+}
+
+@Composable
+private fun LiveAnswerSlot(
+    draft: AgentJobDraft?,
+    finalMessage: AgentMessage?,
+    rows: List<GerinAgentMessageRow>,
+    sharedPendingAngle: State<Float>,
+    widgetLabels: GerinWidgetLabels,
+    deleteInProgressId: String?,
+    onAttachment: (AgentMessage, AgentAttachment, Boolean) -> Unit,
+    onRetryOutbox: () -> Unit,
+    onOpenSpace: (GerinSpaceCard) -> Unit,
+    onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
+    onDeleteRequest: (AgentMessage) -> Unit,
+) {
+    val draftRow = remember(draft) {
+        draft?.let {
+            gerinAgentMessageRows(
+                listOf(
+                    AgentMessage(
+                        linkId = "",
+                        messageId = it.id,
+                        seq = Long.MAX_VALUE,
+                        fromMe = false,
+                        text = it.text,
+                        createdAtEpochMs = 0L,
+                        isFinal = true,
+                    ),
+                ),
+            ).single()
+        }
+    }
+    val mappedFinal = finalMessage?.let { message ->
+        rows.firstOrNull { it.message.messageId == message.messageId }
+    }
+    val fallbackFinal = remember(finalMessage) {
+        finalMessage?.let { gerinAgentMessageRows(listOf(it)).single() }
+    }
+    val liveRow = mappedFinal ?: fallbackFinal ?: draftRow ?: return
+    val showingFinal = mappedFinal != null || fallbackFinal != null
+    AgentMessageRow(
+        row = liveRow,
+        sharedPendingAngle = sharedPendingAngle,
+        widgetLabels = widgetLabels,
+        deleteInProgressId = if (showingFinal) deleteInProgressId else null,
+        onAttachment = if (showingFinal) onAttachment else { _, _, _ -> },
+        onRetryOutbox = if (showingFinal) onRetryOutbox else ({}),
+        onOpenSpace = if (showingFinal) onOpenSpace else ({}),
+        onOpenStructuredSpace = if (showingFinal) onOpenStructuredSpace else ({}),
+        onDeleteRequest = if (showingFinal) onDeleteRequest else ({}),
+    )
 }
 
 @Composable
@@ -1268,41 +1372,6 @@ private fun previewErrorText(context: Context, code: String): String = context.g
         else -> R.string.gerin_preview_error_generic
     },
 )
-
-/**
- * Ephemeral partial assistant answer bubble rendered while the job stream
- * delivers drafts. Never persisted; visually distinct from final messages
- * through the reduced text alpha.
- */
-@Composable
-private fun AgentDraftBubble(text: String) {
-    val description = stringResource(R.string.gerin_agent_draft_writing)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        GlassSurface(
-            shape = HertzShapes.BubbleTheirs,
-            fill = HertzGlass.bubbleTheirs(),
-            shadowElevation = HertzDimensions.NoElevation,
-            modifier = Modifier.widthIn(
-                min = HertzDimensions.MessageBubbleMinWidth,
-                max = HertzDimensions.MessageBubbleMaxWidth,
-            ),
-        ) {
-            MarkdownText(
-                text = text,
-                color = HertzGlass.contentOnGlass(),
-                modifier = Modifier.padding(
-                    horizontal = HertzDimensions.GridXLarge,
-                    vertical = HertzDimensions.GridMedium,
-                ),
-            )
-        }
-    }
-}
 
 /** Small load-older-messages / retry row shown above the message list. */
 @Composable

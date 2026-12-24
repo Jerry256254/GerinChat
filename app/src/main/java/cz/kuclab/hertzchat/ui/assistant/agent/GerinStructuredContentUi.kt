@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,8 +140,8 @@ fun GerinStructuredContentView(
     modifier: Modifier = Modifier,
     textColor: Color = HertzGlass.contentOnGlass(),
 ) {
-    val resolved = content ?: gerinContentFromMarkdown(rawText)
-    val displayText = sanitizeGerinDisplayText(rawText)
+    val resolved = remember(content, rawText) { content ?: gerinContentFromMarkdown(rawText) }
+    val displayText = remember(rawText) { sanitizeGerinDisplayText(rawText) }
     if (resolved == null) {
         if (displayText.isNotEmpty()) {
             MarkdownText(text = displayText, color = textColor, modifier = modifier)
@@ -151,7 +152,7 @@ fun GerinStructuredContentView(
         resolved.blocks.forEach { block ->
             when (block) {
                 is AgentContentBlock.Markdown -> {
-                    val nested = gerinContentFromMarkdown(block.text)
+                    val nested = remember(block.text) { gerinContentFromMarkdown(block.text) }
                     if (nested != null) {
                         GerinStructuredContentView(
                             content = nested,

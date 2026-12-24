@@ -21,14 +21,25 @@ private val ExtensionMimes = mapOf(
     "md" to "text/markdown",
     "markdown" to "text/markdown",
     "csv" to "text/csv",
+    "mp3" to "audio/mpeg",
+    "m4a" to "audio/mp4",
+    "aac" to "audio/aac",
+    "ogg" to "audio/ogg",
+    "wav" to "audio/wav",
+    "flac" to "audio/flac",
+    "opus" to "audio/opus",
 )
 
 private val VideoMimes = setOf("video/mp4", "video/webm", "video/quicktime", "video/x-m4v")
 private val ImageMimes = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
+private val AudioMimes = setOf(
+    "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav", "audio/flac", "audio/opus",
+    "audio/x-wav", "audio/x-m4a",
+)
 
 /** Agent send_file downloads may be 50 MiB; this is separate from the 20 MiB chat-upload cap. */
 val SUPPORTED_AGENT_DOWNLOAD_MIMES: Set<String> =
-    GerinAgentContract.DEFAULT_MIME_TYPES + VideoMimes
+    GerinAgentContract.DEFAULT_MIME_TYPES + VideoMimes + AudioMimes
 
 fun normalizeAgentMimeType(value: String?): String =
     value.orEmpty().substringBefore(';').trim().lowercase().ifBlank { "application/octet-stream" }

@@ -50,6 +50,7 @@
     <string name="file_default_name">Soubor</string>
     <string name="file_missing">Soubor už není na zařízení k dispozici.</string>
     <string name="file_unsupported_reason">Tenhle typ souboru vestavěný prohlížeč neumí - můžeš si ho stáhnout nebo otevřít v jiné appce.</string>
+    <string name="file_office_fallback">Tenhle dokument se nepodařilo přečíst v aplikaci. Můžeš ho stáhnout nebo otevřít v jiné appce.</string>
     <string name="file_download">Stáhnout</string>
     <string name="file_open_external">Otevřít v jiné appce</string>
     <string name="file_preview_truncated">Náhled je zkrácený (prvních %1$d kB)</string>
