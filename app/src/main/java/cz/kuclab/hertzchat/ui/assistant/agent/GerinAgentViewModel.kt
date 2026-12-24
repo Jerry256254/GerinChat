@@ -55,6 +55,7 @@ class GerinAgentViewModel @Inject constructor(
 
     private val _draft = MutableStateFlow("")
     private val draftVersion = AtomicLong(0L)
+    private val sendClickGate = AgentSendClickGate()
     val draft: StateFlow<String> = _draft.asStateFlow()
     private val _pending = MutableStateFlow<List<AgentOutgoingAttachment>>(emptyList())
     val pending: StateFlow<List<AgentOutgoingAttachment>> = _pending.asStateFlow()
@@ -176,11 +177,29 @@ class GerinAgentViewModel @Inject constructor(
         val tools = _pendingTools.value
         // Empty text is accepted when tools (or attachments) are selected.
         if (text.isBlank() && attachments.isEmpty() && tools.isEmpty()) return
+        // This CAS runs synchronously on the UI thread. Repeated taps cannot
+        // queue duplicate coroutines while the first send waits for Room/network.
+        if (!sendClickGate.tryBegin()) return
         val sentPaths = attachments.mapTo(hashSetOf()) { it.path }
-        repository.sendMessage(text, attachments, tools) {
-            if (draftVersion.get() == version) _draft.value = ""
-            _pending.update { current -> current.filterNot { it.path in sentPaths } }
-            _pendingTools.value = emptyList()
+        try {
+            repository.sendMessage(
+                text = text,
+                attachments = attachments,
+                tools = tools,
+                onAccepted = {
+                    try {
+                        if (draftVersion.get() == version) _draft.value = ""
+                        _pending.update { current -> current.filterNot { it.path in sentPaths } }
+                        _pendingTools.value = emptyList()
+                    } finally {
+                        sendClickGate.finish()
+                    }
+                },
+                onRejected = { sendClickGate.finish() },
+            )
+        } catch (error: Throwable) {
+            sendClickGate.finish()
+            throw error
         }
     }
 

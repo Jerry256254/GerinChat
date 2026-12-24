@@ -107,6 +107,7 @@ import cz.kuclab.hertzchat.data.agent.AgentLocalCodec.toModel
 
 private const val MAX_AGENT_TEXT_CHARS = 100_000
 private const val PAIRING_TTL_MS = 5L * 60L * 1000L
+internal const val AGENT_FOREGROUND_POLL_INTERVAL_MS = 500L
 private const val FOREGROUND_POLL_MAX_BACKOFF_MS = 5_000L
 private const val STREAM_MAX_BACKOFF_MS = 15_000L
 private const val JOB_STREAM_TICKER_MS = 5_000L
@@ -198,6 +199,10 @@ class GerinAgentRepository @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val operationLock = Mutex()
+    /** Short outbox enqueue/publication critical section; never held across network I/O. */
+    private val outboxWriteLock = Mutex()
+    /** Prevents an older history mapping from publishing after a newer one. */
+    private val messageLoadLock = Mutex()
     private val sessionLock = Mutex()
     private val restored = AtomicBoolean(false)
     private val localRestored = AtomicBoolean(false)
@@ -1086,16 +1091,21 @@ class GerinAgentRepository @Inject constructor(
         text: String,
         attachments: List<AgentOutgoingAttachment>,
         tools: List<AgentTool> = emptyList(),
+        onRejected: () -> Unit = {},
         onAccepted: () -> Unit = {},
     ) {
         scope.launch {
+            var accepted = false
             try {
                 val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it } ?: throw NotPairedException()
                 val link = ensureLink(session)
                 val cleanText = text.trim()
                 // Empty text is accepted when structured tools are selected; the
                 // server stores its own placeholder for that case.
-                if (cleanText.isEmpty() && attachments.isEmpty() && tools.isEmpty()) return@launch
+                if (cleanText.isEmpty() && attachments.isEmpty() && tools.isEmpty()) {
+                    onRejected()
+                    return@launch
+                }
                 if (cleanText.length > MAX_AGENT_TEXT_CHARS) throw AgentContractException("Message text is too long")
                 if (!isValidOutgoingAgentToolSelection(tools)) throw AgentContractException("Invalid tool selection")
                 validateOutgoing(attachments)
@@ -1122,7 +1132,10 @@ class GerinAgentRepository @Inject constructor(
                     },
                     tools = tools,
                 )
-                operationLock.withLock {
+                // Publish the durable outbox row without waiting for sync or another
+                // sender's network request. operationLock still serializes the actual
+                // upload/send/receipt path below, but must not delay visible acceptance.
+                outboxWriteLock.withLock {
                     dao.upsertMessage(optimistic.toEntity())
                     dao.upsertOutbox(
                         AgentOutboxEntity(
@@ -1141,13 +1154,17 @@ class GerinAgentRepository @Inject constructor(
                         it.withProgress(AgentProgress("thinking"), now).copy(errorCode = null)
                     }
                     loadMessages(link.linkId)
-                    onAccepted()
+                }
+                accepted = true
+                onAccepted()
+                operationLock.withLock {
                     sendOutboxRowLocked(clientMessageId)
                 }
                 // Pull the answer immediately; SSE remains only a fast supplement.
                 syncNowInternal()
                 ensureStreamStarted()
             } catch (error: Throwable) {
+                if (!accepted) onRejected()
                 if (error is CancellationException) throw error
                 handleFailure(error, notify = true)
             }
@@ -2575,7 +2592,7 @@ class GerinAgentRepository @Inject constructor(
         return link
     }
 
-    private suspend fun loadMessages(linkId: String) {
+    private suspend fun loadMessages(linkId: String) = messageLoadLock.withLock {
         // Room suspends its query, but JSON decoding and full-history mapping
         // must also stay off the main thread when called by UI-facing code.
         val mapped = withContext(Dispatchers.IO) {
@@ -2727,14 +2744,14 @@ class GerinAgentRepository @Inject constructor(
     }
 
     private suspend fun foregroundPollLoop() {
-        var delayMs = 2_000L
+        var delayMs = AGENT_FOREGROUND_POLL_INTERVAL_MS
         while (foreground && currentSession != null) {
             delay(delayMs)
             if (!foreground || currentSession == null) break
             try {
                 syncNowInternal(checkBootstrap = false)
                 retryOutboxInternal(echoedOnly = true)
-                delayMs = 2_000L
+                delayMs = AGENT_FOREGROUND_POLL_INTERVAL_MS
             } catch (error: CancellationException) {
                 break
             } catch (error: AgentApiException) {

@@ -56,7 +56,22 @@ class GerinPushRegistrar @Inject constructor(
             } ?: return@launch
             ntfyFallback.sync(state)
             if (!state.enabled) return@launch
-            if (state.unifiedPushAttempted && !state.unifiedPushRegistered) return@launch
+            if (state.unifiedPushAttempted && !state.unifiedPushRegistered) {
+                // An attempted distributor callback is not a transport. Never leave
+                // the link without a delivery path during the attempt-expiry window.
+                if (needsNtfyFallbackDuringPushAttempt(
+                        enabled = state.enabled,
+                        unifiedPushAttempted = state.unifiedPushAttempted,
+                        unifiedPushRegistered = state.unifiedPushRegistered,
+                        hasNtfyTopic = state.ntfyTopic != null,
+                    )
+                ) {
+                    scope.launch {
+                        runCatching { repository.registerNtfyFallback(state.linkId) }
+                    }
+                }
+                return@launch
+            }
 
             val linkId = state.linkId
             if (!tryBeginRegistration(linkId)) return@launch

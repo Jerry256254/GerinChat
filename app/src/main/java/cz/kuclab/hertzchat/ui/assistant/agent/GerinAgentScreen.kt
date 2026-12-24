@@ -584,7 +584,7 @@ fun GerinAgentScreen(
             },
         ) {
             val feature = activeFeature
-            if (feature == null) {
+            if (feature == null || feature == GerinFeature.AGENDA) {
                 GerinProfileContent(
                     state = state,
                     mascotState = mascotState,
@@ -604,6 +604,15 @@ fun GerinAgentScreen(
                 )
             }
         }
+    }
+
+    // AGENDA is a floating window over the still-composed profile, not a
+    // replacement for the profile sheet. Other features keep the existing flow.
+    if (profileOpen && activeFeature == GerinFeature.AGENDA) {
+        CalendarAgendaFeature(
+            viewModel = featureViewModel,
+            onBack = featureViewModel::close,
+        )
     }
 
     if (previewTarget != null) {

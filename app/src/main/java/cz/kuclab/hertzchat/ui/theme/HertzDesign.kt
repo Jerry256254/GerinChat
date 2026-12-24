@@ -69,6 +69,15 @@ object HertzDimensions {
     val DialogPadding = 24.dp
     val DialogMaxWidth = 420.dp
     val DialogContentMaxHeight = 360.dp
+    /** Floating month window: bounded content, fixed six-week grid and small markers. */
+    val CalendarDialogContentMaxHeight = 520.dp
+    const val CalendarDialogMaxScreenFraction = 0.56f
+    val CalendarEditorMaxHeight = CalendarDialogContentMaxHeight
+    val CalendarWeekdayMinHeight = 32.dp
+    val CalendarEventDotSize = 6.dp
+    val CalendarEventDotGap = 3.dp
+    val CalendarEventDotAreaHeight = 8.dp
+    const val CalendarMaxEventDots = 3
     val CrashReportMaxHeight = 420.dp
     val SheetHandleWidth = 40.dp
     val SheetHandleHeight = 4.dp
@@ -77,6 +86,7 @@ object HertzDimensions {
     val RowSpacing = 12.dp
 
     val TouchTarget = 48.dp
+    val CalendarDayCellMinHeight = TouchTarget
     val ControlHeight = 48.dp
     val ControlVisualSize = 40.dp
     val ControlIconSize = 20.dp
