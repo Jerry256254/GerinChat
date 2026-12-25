@@ -36,6 +36,7 @@ private fun pushAttemptedAtKey(linkId: String) = "unifiedpush_attempted_at_$link
 private fun pushUserDisabledKey(linkId: String) = "notify_user_disabled_$linkId"
 private fun pushNtfyServerKey(linkId: String) = "notify_ntfy_server_$linkId"
 private fun pushEventsKey(linkId: String) = "notify_handled_events_$linkId"
+private fun historyBackfilledKey(linkId: String) = "history_backfilled_$linkId"
 private fun pushStateKeys(linkId: String) = listOf(
     pushEndpointKey(linkId),
     pushInstanceKey(linkId),
@@ -134,7 +135,10 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
             .remove(KEY_ACTIVE_JOBS_JSON)
             .remove(KEY_TERMINATED_JOBS_LINK)
             .remove(KEY_TERMINATED_JOBS_JSON)
-        if (revokedLink != null) pushStateKeys(revokedLink).forEach(editor::remove)
+        if (revokedLink != null) {
+            pushStateKeys(revokedLink).forEach(editor::remove)
+            editor.remove(historyBackfilledKey(revokedLink))
+        }
         val written = editor.commit()
         check(written) { "Could not clear Gerin agent session" }
     }
@@ -336,6 +340,23 @@ class GerinOAuthStore @Inject constructor(@ApplicationContext context: Context) 
     @Synchronized
     fun isPushUserDisabled(linkId: String): Boolean =
         prefs.getBoolean(pushUserDisabledKey(linkId), false)
+
+    /**
+     * True once a full history backfill completed for this link. Guards the
+     * automatic backfill on app open: the Room cache is shown stale immediately
+     * and cursor sync keeps it current, so the full server download only runs
+     * when this link never finished one (first open after pairing or an
+     * interrupted backfill).
+     */
+    @Synchronized
+    fun isHistoryBackfilled(linkId: String): Boolean =
+        prefs.getBoolean(historyBackfilledKey(linkId), false)
+
+    @Synchronized
+    fun markHistoryBackfilled(linkId: String) {
+        val written = prefs.edit().putBoolean(historyBackfilledKey(linkId), true).commit()
+        check(written) { "Could not persist history backfill marker" }
+    }
 
     @Synchronized
     fun saveNtfyServer(linkId: String, server: String) {

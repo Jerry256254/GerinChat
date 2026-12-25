@@ -296,7 +296,14 @@ class GerinAgentRepository @Inject constructor(
                 syncNowInternal()
                 retryOutboxInternal()
                 ensureStreamStarted()
-                backfillHistory()
+                // Stale-while-revalidate: restoreLocalSession already published
+                // the Room cache and cursor sync keeps it current, so a full
+                // server backfill only runs when this link never completed one
+                // (first open after pairing or an interrupted backfill).
+                val restoredLinkId = currentLink?.linkId
+                if (restoredLinkId == null || !oauthStore.isHistoryBackfilled(restoredLinkId)) {
+                    backfillHistory(silentIfCached = true)
+                }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 restored.set(false) // A transient process-start failure must be retryable.
@@ -873,16 +880,25 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
-    /** Downloads the visible channel history without advancing any event cursor. */
-    fun backfillHistory() {
+    /**
+     * Downloads the visible channel history without advancing any event cursor.
+     * [silentIfCached] suppresses the error row and notice when the transcript
+     * already shows cached messages (automatic backfill on app open); an
+     * explicit user retry keeps the visible error feedback.
+     */
+    fun backfillHistory(silentIfCached: Boolean = false) {
         if (historyJob?.isActive == true) return
         historyJob = scope.launch {
             try {
-                backfillHistoryInternal()
+                backfillHistoryInternal(silentIfCached)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(historyBusy = false, historyErrorCode = "HISTORY_FAILED") }
-                _notices.tryEmit(GerinAgentNotice("HISTORY_FAILED"))
+                if (silentIfCached && _messages.value.isNotEmpty()) {
+                    _state.update { it.copy(historyBusy = false) }
+                } else {
+                    _state.update { it.copy(historyBusy = false, historyErrorCode = "HISTORY_FAILED") }
+                    _notices.tryEmit(GerinAgentNotice("HISTORY_FAILED"))
+                }
             }
         }
     }
@@ -901,7 +917,7 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
-    private suspend fun backfillHistoryInternal() {
+    private suspend fun backfillHistoryInternal(silentIfCached: Boolean = false) {
         val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
             ?: throw NotPairedException()
         val link = ensureLink(session)
@@ -953,11 +969,18 @@ class GerinAgentRepository @Inject constructor(
                     before = page.nextBefore
                 }
             }
+            // Full pagination finished: this link's history is now cached in
+            // Room, so future app opens can skip the automatic backfill and
+            // show the stale cache immediately. A marker-write failure must
+            // not flag the successful backfill as failed.
+            runCatching { oauthStore.markHistoryBackfilled(link.linkId) }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            val code = if (error is AgentApiException) error.code else "HISTORY_FAILED"
-            _state.update { it.copy(historyErrorCode = code) }
-            _notices.tryEmit(GerinAgentNotice("HISTORY_FAILED"))
+            if (!silentIfCached || _messages.value.isEmpty()) {
+                val code = if (error is AgentApiException) error.code else "HISTORY_FAILED"
+                _state.update { it.copy(historyErrorCode = code) }
+                _notices.tryEmit(GerinAgentNotice("HISTORY_FAILED"))
+            }
         } finally {
             _state.update { it.copy(historyBusy = false) }
         }
