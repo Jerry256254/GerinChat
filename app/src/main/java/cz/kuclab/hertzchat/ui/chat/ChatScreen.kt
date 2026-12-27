@@ -76,7 +76,6 @@ import cz.kuclab.hertzchat.ui.common.GlassBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
-import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
@@ -86,7 +85,6 @@ import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
 import cz.kuclab.hertzchat.ui.common.ThreadInputBar
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
-import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import java.io.File
@@ -570,7 +568,7 @@ private fun ContactDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HertzDimensions.ScreenPadding, vertical = HertzDimensions.GridLarge)
+                .padding(HertzDimensions.ScreenPadding)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {
@@ -601,59 +599,44 @@ private fun ContactDetailsSheet(
                 )
             }
 
-            GlassSurface(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = HertzShapes.Card,
-                shadowElevation = HertzDimensions.NoElevation,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(HertzDimensions.CardPadding),
-                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        hertzId,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                Text(
+                    hertzId,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassCircleButton(
+                    icon = HertzIcons.Copy,
+                    contentDescription = stringResource(R.string.profile_copy_id),
+                    onClick = { qrText?.let { clipboard.setText(AnnotatedString(it)) } },
+                    enabled = qrText != null,
+                    visualSize = HertzDimensions.ControlVisualSize,
+                    iconSize = HertzDimensions.ControlIconSize,
+                )
+                if (!isSelf && !isGerinContactId(hertzId)) {
                     GlassCircleButton(
-                        icon = HertzIcons.Copy,
-                        contentDescription = stringResource(R.string.profile_copy_id),
-                        onClick = { qrText?.let { clipboard.setText(AnnotatedString(it)) } },
-                        enabled = qrText != null,
+                        icon = HertzIcons.Block,
+                        contentDescription = stringResource(R.string.chat_block_contact),
+                        onClick = onBlock,
+                        contentColor = MaterialTheme.colorScheme.error,
                         visualSize = HertzDimensions.ControlVisualSize,
                         iconSize = HertzDimensions.ControlIconSize,
                     )
-                    if (!isSelf && !isGerinContactId(hertzId)) {
-                        GlassCircleButton(
-                            icon = HertzIcons.Block,
-                            contentDescription = stringResource(R.string.chat_block_contact),
-                            onClick = onBlock,
-                            contentColor = MaterialTheme.colorScheme.error,
-                            visualSize = HertzDimensions.ControlVisualSize,
-                            iconSize = HertzDimensions.ControlIconSize,
-                        )
-                    }
                 }
             }
 
-            GlassSurface(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = HertzShapes.Card,
-                shadowElevation = HertzDimensions.NoElevation,
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(HertzDimensions.CardPadding),
-                    horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
                     val qrState = rememberQrBitmapState(qrText)
                     val showSpinner = qrLoading || qrState.loading
                     val bitmap = qrState.bitmap
@@ -701,7 +684,6 @@ private fun ContactDetailsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
             }
         }
     }

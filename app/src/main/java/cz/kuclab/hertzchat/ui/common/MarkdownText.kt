@@ -206,6 +206,7 @@ private fun MarkdownCodeBlock(block: RenderedMarkdownBlock.Code, color: Color) {
             .padding(vertical = HertzDimensions.Grid),
         shape = HertzShapes.Small,
         fill = color.copy(alpha = 0.08f),
+        showEdge = false,
         shadowElevation = HertzDimensions.NoElevation,
     ) {
         Column(modifier = Modifier.padding(HertzDimensions.GridMedium)) {
@@ -350,6 +351,7 @@ private fun MarkdownTable(table: RenderedMarkdownBlock.Table, color: Color) {
         modifier = Modifier.padding(vertical = HertzDimensions.Grid),
         shape = HertzShapes.Small,
         fill = color.copy(alpha = 0.08f),
+        showEdge = false,
         shadowElevation = HertzDimensions.NoElevation,
     ) {
         Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {

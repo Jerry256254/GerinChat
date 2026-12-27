@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -382,29 +383,25 @@ fun GroupChatScreen(
                             hazeState = hazeState,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = HertzDimensions.GridLarge)
+                                .padding(horizontal = HertzDimensions.BarHorizontalPadding)
                                 .padding(bottom = HertzDimensions.GridMedium)
                                 .onSizeChanged { mentionSheetHeightPx = it.height },
                         ) {
                             Column(modifier = Modifier.padding(vertical = HertzDimensions.Grid)) {
                                 suggestions.forEach { suggestion ->
-                                    GlassSurface(
-                                        shape = HertzShapes.Small,
-                                        fill = Color.Transparent,
-                                        shadowElevation = HertzDimensions.NoElevation,
-                                        onClick = { viewModel.selectMention(suggestion) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            "@" + suggestion.label,
-                                            color = HertzGlass.contentOnGlass(),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridLarge),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                    Text(
+                                        "@" + suggestion.label,
+                                        color = HertzGlass.contentOnGlass(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { viewModel.selectMention(suggestion) }
+                                            .padding(
+                                                horizontal = HertzDimensions.CardPadding,
+                                                vertical = HertzDimensions.GridLarge,
+                                            ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }

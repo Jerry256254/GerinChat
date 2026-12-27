@@ -177,11 +177,13 @@ fun GerinBrowserTakeoverScreen(
                     stringResource(R.string.gerin_handover_scroll_up),
                     onClick = { viewModel.scroll(-240) },
                     enabled = !state.finishing,
+                    modifier = Modifier.weight(1f),
                 )
                 GlassTextButton(
                     stringResource(R.string.gerin_handover_scroll_down),
                     onClick = { viewModel.scroll(240) },
                     enabled = !state.finishing,
+                    modifier = Modifier.weight(1f),
                 )
             }
             HertzTextField(

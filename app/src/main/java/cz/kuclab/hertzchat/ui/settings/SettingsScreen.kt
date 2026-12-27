@@ -293,7 +293,7 @@ private fun SectionTitle(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = top, bottom = HertzDimensions.GridMedium, start = HertzDimensions.Grid),
+        modifier = Modifier.padding(top = top, bottom = HertzDimensions.GridMedium),
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
         Text(

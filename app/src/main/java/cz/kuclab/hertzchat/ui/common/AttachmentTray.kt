@@ -46,7 +46,7 @@ fun PendingAttachmentsTray(
 ) {
     if (attachments.isEmpty()) return
     androidx.compose.foundation.lazy.LazyRow(
-        modifier = modifier.fillMaxWidth().padding(horizontal = HertzDimensions.GridLarge),
+        modifier = modifier.fillMaxWidth().padding(horizontal = HertzDimensions.BarHorizontalPadding),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(HertzDimensions.ControlGap),
     ) {
         items(attachments.size, key = { attachments[it].file.absolutePath }) { index ->

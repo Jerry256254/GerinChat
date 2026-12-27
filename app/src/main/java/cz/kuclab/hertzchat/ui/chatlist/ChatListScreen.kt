@@ -240,10 +240,7 @@ fun ChatListScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(
-                                    horizontal = HertzDimensions.ScreenPadding,
-                                    vertical = HertzDimensions.GridXLarge,
-                                ),
+                                .padding(vertical = HertzDimensions.GridXLarge),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             if (i2pState == I2pState.CONNECTED) {
@@ -515,7 +512,10 @@ private fun FriendRequestMenuRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = HertzDimensions.GridLarge, vertical = HertzDimensions.GridMedium),
+            .padding(
+                horizontal = HertzDimensions.MenuHorizontalPadding,
+                vertical = HertzDimensions.GridMedium,
+            ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GlassAvatar(
@@ -581,7 +581,7 @@ private fun I2pConnectBanner(
         shadowElevation = HertzDimensions.NoElevation,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.GridLarge),
+            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (error != null) {
@@ -620,8 +620,8 @@ private fun I2pConnectBanner(
             HertzLinearProgressIndicator(
                 progress = (percent.coerceIn(0, 100)) / 100f,
                 modifier = Modifier
-                    .padding(horizontal = HertzDimensions.GridLarge)
-                    .padding(bottom = HertzDimensions.GridMedium),
+                    .padding(horizontal = HertzDimensions.CardPadding)
+                    .padding(bottom = HertzDimensions.CardPadding),
             )
         }
     }

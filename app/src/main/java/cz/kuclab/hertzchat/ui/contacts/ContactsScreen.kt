@@ -159,7 +159,7 @@ fun ContactsScreen(
         ) {
             item {
                 AppCard {
-                    Column(modifier = Modifier.padding(HertzDimensions.GridXXLarge)) {
+                    Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
                         Text(stringResource(R.string.contacts_add_title), fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.height(HertzDimensions.GridMedium))
                         GlassPillButton(
@@ -206,7 +206,7 @@ fun ContactsScreen(
 
             item {
                 AppCard {
-                    Column(modifier = Modifier.padding(HertzDimensions.GridXXLarge)) {
+                    Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
                         Text(stringResource(R.string.contacts_my_contacts), fontWeight = FontWeight.SemiBold)
                         HertzTextField(
                             value = contactSearch,
@@ -238,7 +238,7 @@ fun ContactsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
+                                .padding(horizontal = HertzDimensions.CardPadding, vertical = HertzDimensions.GridLarge),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             GerinContactAvatar(
@@ -277,7 +277,7 @@ fun ContactsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridMedium),
+                            .padding(horizontal = HertzDimensions.CardPadding, vertical = HertzDimensions.GridLarge),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GlassAvatar(

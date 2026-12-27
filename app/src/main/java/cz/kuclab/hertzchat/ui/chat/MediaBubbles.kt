@@ -255,7 +255,10 @@ fun VoiceBubble(message: MessageEntity, onSurface: Color, accent: Color, onDownl
     // inner circles are gone and only keyboard focus draws a ring.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = HertzDimensions.GridLarge, vertical = HertzDimensions.Grid),
+        modifier = Modifier.padding(
+            horizontal = HertzDimensions.GridLarge,
+            vertical = HertzDimensions.GridMedium,
+        ),
     ) {
         val playInteraction = remember { MutableInteractionSource() }
         val playPress = glassPressAlpha(playInteraction)
@@ -636,7 +639,12 @@ fun FileBubble(
             .background(onSurface.copy(alpha = 0.08f * press), HertzShapes.Small)
             .glassClickable(interactionSource = interactionSource, onClick = { onOpenFile(message) })
             .glassEdge(HertzShapes.Small, interactionSource)
-            .padding(start = HertzDimensions.GridMedium, end = HertzDimensions.Grid, top = HertzDimensions.Grid, bottom = HertzDimensions.Grid),
+            .padding(
+                start = HertzDimensions.GridLarge,
+                end = HertzDimensions.GridMedium,
+                top = HertzDimensions.GridMedium,
+                bottom = HertzDimensions.GridMedium,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

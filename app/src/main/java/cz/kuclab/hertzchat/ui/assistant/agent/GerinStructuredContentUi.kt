@@ -202,17 +202,15 @@ private fun WidgetShell(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    AppCard(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = HertzGlass.contentOnGlass(),
-                modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
-            )
-            content()
-        }
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = HertzDimensions.GridMedium)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = HertzGlass.contentOnGlass(),
+            modifier = Modifier.padding(bottom = HertzDimensions.GridMedium),
+        )
+        content()
     }
 }
 

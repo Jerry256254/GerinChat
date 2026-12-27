@@ -91,7 +91,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(HertzDimensions.GridLarge),
+                                .padding(HertzDimensions.CardPadding),
                             horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
                             verticalAlignment = Alignment.Bottom,
                         ) {
@@ -145,7 +145,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = HertzDimensions.CardPadding, vertical = HertzDimensions.GridLarge),
+                                .padding(HertzDimensions.CardPadding),
                             horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -183,7 +183,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenQrExport: () -> Unit, viewModel: Pro
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(HertzDimensions.GridLarge),
+                                .padding(HertzDimensions.CardPadding),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
                         ) {
