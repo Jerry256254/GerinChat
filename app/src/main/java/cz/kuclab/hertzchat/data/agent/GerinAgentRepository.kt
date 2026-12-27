@@ -293,10 +293,12 @@ class GerinAgentRepository @Inject constructor(
                 syncNowInternal()
                 retryOutboxInternal()
                 ensureStreamStarted()
-                // Local Room history is already on screen. Cloud backfill only
-                // inserts messages that are not cached yet and never blanks the
-                // visible transcript while it runs.
-                if (currentLink?.linkId != null) {
+                // Local Room history is already on screen. A completed backfill
+                // stays cached; cloud catch-up after that is the event cursor.
+                val restoredLinkId = currentLink?.linkId
+                if (restoredLinkId != null &&
+                    (_messages.value.isEmpty() || !oauthStore.isHistoryBackfilled(restoredLinkId))
+                ) {
                     backfillHistory(silentIfCached = true)
                 }
             } catch (error: Throwable) {
@@ -946,7 +948,6 @@ class GerinAgentRepository @Inject constructor(
                     if (rejectedTools) {
                         _notices.tryEmit(GerinAgentNotice("HISTORY_CONFLICT"))
                     }
-                    loadMessages(link.linkId)
                     _state.update {
                         it.copy(historyHasMore = page.hasMore && page.nextBefore != null)
                     }
@@ -958,9 +959,11 @@ class GerinAgentRepository @Inject constructor(
             // Room, so future app opens can skip the automatic backfill and
             // show the stale cache immediately. A marker-write failure must
             // not flag the successful backfill as failed.
+            loadMessages(link.linkId)
             runCatching { oauthStore.markHistoryBackfilled(link.linkId) }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
+            runCatching { loadMessages(link.linkId) }
             if (!silentIfCached || _messages.value.isEmpty()) {
                 val code = if (error is AgentApiException) error.code else "HISTORY_FAILED"
                 _state.update { it.copy(historyErrorCode = code) }

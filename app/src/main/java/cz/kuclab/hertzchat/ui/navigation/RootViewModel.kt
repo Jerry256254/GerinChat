@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.ui.assistant.agent.warmGerinAgentMessageRows
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,11 @@ class RootViewModel @Inject constructor(
         // instead of waiting for the Gerin screen to be opened. restore() is
         // idempotent and still leaves continuous SSE owned by the visible screen.
         agentRepository.restore()
+        viewModelScope.launch(Dispatchers.Default) {
+            agentRepository.messages.collect { messages ->
+                warmGerinAgentMessageRows(messages)
+            }
+        }
         viewModelScope.launch {
             val hasIdentity = withContext(Dispatchers.IO) { identityKeyManager.hasIdentity }
             _startDestination.value = if (hasIdentity) Routes.CHAT_LIST else Routes.ONBOARDING

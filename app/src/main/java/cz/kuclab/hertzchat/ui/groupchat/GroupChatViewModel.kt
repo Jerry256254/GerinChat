@@ -103,7 +103,7 @@ class GroupChatViewModel @Inject constructor(
                     if (newestVisible > previous) {
                         readStateDao.upsert(ThreadReadStateEntity(groupId, newestVisible))
                     }
-                    messageNotifier.dismissMessages(groupId, visible)
+                    // Opening the thread already cleared its notifications.
                 }
         }
     }
@@ -116,7 +116,7 @@ class GroupChatViewModel @Inject constructor(
     fun setThreadVisible(visible: Boolean) {
         if (visible) {
             activeChatTracker.setActiveThread(groupId)
-            messageNotifier.dismissThread(groupId)
+            viewModelScope.launch(Dispatchers.Default) { messageNotifier.dismissThread(groupId) }
         } else {
             activeChatTracker.clearActiveThread(groupId)
         }

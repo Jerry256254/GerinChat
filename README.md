@@ -16,7 +16,7 @@ central company server, registration, or chat cloud.
 works on ordinary phones, with no architecture selection). Allow installation
 from unknown sources on the phone; the app is not on Play Store.
 
-Current release metadata: versionName **0.46.30**, versionCode **83**.
+Current release metadata: versionName **0.46.31**, versionCode **84**.
 The applicationId is `cz.kuclab.gerinchat`; the Kotlin namespace remains
 `cz.kuclab.hertzchat`.
 

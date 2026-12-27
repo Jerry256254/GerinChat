@@ -41,39 +41,42 @@ fun rememberGerinAgentMessageRows(
     messages: List<AgentMessage>,
     spaces: List<AgentSpace> = emptyList(),
 ): List<GerinAgentMessageRow> {
-    // Widget JSON and history grouping stay off the composition thread. The
-    // previous rows remain on screen until the new mapping is ready, and a
-    // just-sent outgoing row is appended immediately because user text is cheap.
-    var rows by remember { mutableStateOf<List<GerinAgentMessageRow>>(emptyList()) }
+    // Full widget/markdown mapping never runs on the composition thread. The
+    // local transcript is shown immediately from cheap text rows or from the
+    // process cache warmed while history was loaded. Previous rows stay on
+    // screen until the background mapping finishes.
+    var rows by remember {
+        mutableStateOf(cachedGerinAgentMessageRows(messages, spaces) ?: cheapGerinAgentMessageRows(messages))
+    }
     LaunchedEffect(messages, spaces) {
         val mapped = withContext(Dispatchers.Default) {
             gerinAgentMessageRows(messages, spaces)
         }
-        // Keep the rows already on screen if a later mapping is still catching up
-        // with a shorter list. New ids are appended by visibleGerinAgentRows.
+        rememberCachedGerinAgentMessageRows(messages, spaces, mapped)
         rows = mapped
     }
     return visibleGerinAgentRows(rows, messages, spaces)
 }
 
 /**
- * First paint must show the local transcript immediately. An empty mapped list
- * while messages are already loaded is the open-chat delay; map those rows now
- * instead of waiting for the background pass. Later syncs keep the previous
- * rows until the new mapping arrives, and a just-sent outgoing row is appended
- * immediately because user text is cheap.
+ * First paint shows every local message without parsing markdown or widgets.
+ * Missing ids are filled with cheap rows; a just-sent outgoing bubble is
+ * appended the same way. The full mapper runs only off the composition thread.
  */
 internal fun visibleGerinAgentRows(
     mapped: List<GerinAgentMessageRow>,
     messages: List<AgentMessage>,
     spaces: List<AgentSpace> = emptyList(),
 ): List<GerinAgentMessageRow> {
+    if (messages.isEmpty()) return emptyList()
+    cachedGerinAgentMessageRows(messages, spaces)?.let { cached ->
+        if (mapped.isEmpty() || mapped.size < cached.size) return cached
+    }
     val base = when {
-        messages.isEmpty() -> emptyList()
-        mapped.isEmpty() -> gerinAgentMessageRows(messages, spaces)
+        mapped.isEmpty() -> cheapGerinAgentMessageRows(messages)
         mapped.size < messages.size && mapped.none { row ->
             messages.any { it.messageId == row.message.messageId }
-        } -> gerinAgentMessageRows(messages, spaces)
+        } -> cheapGerinAgentMessageRows(messages)
         else -> mapped
     }
     val newest = messages.lastOrNull()
@@ -82,18 +85,64 @@ internal fun visibleGerinAgentRows(
                 (newest.clientMessageId != null && row.message.clientMessageId == newest.clientMessageId)
         }
     ) {
-        return base + gerinAgentMessageRows(listOf(newest), spaces)
+        return base + cheapGerinAgentMessageRows(listOf(newest))
     }
     if (base.size >= messages.size) return base
     val known = base.mapTo(HashSet()) { it.message.messageId }
     val missing = messages.filter { it.messageId !in known }
     if (missing.isEmpty()) return base
-    return (base + gerinAgentMessageRows(missing, spaces)).sortedWith(
+    return (base + cheapGerinAgentMessageRows(missing)).sortedWith(
         compareBy<GerinAgentMessageRow> { it.message.createdAtEpochMs }
             .thenBy { it.message.seq }
             .thenBy { it.message.messageId },
     )
 }
+
+/** Text-only rows for the first frame. Widget parsing stays off this path. */
+internal fun cheapGerinAgentMessageRows(messages: List<AgentMessage>): List<GerinAgentMessageRow> =
+    messages.map { message -> mapGerinAgentMessageRow(message, spaces = emptyList(), parseStructured = false) }
+
+private data class CachedGerinTranscript(
+    val messageStamps: List<Int>,
+    val spacesStamp: Int,
+    val rows: List<GerinAgentMessageRow>,
+)
+
+@Volatile
+private var lastGerinTranscript: CachedGerinTranscript? = null
+
+internal fun cachedGerinAgentMessageRows(
+    messages: List<AgentMessage>,
+    spaces: List<AgentSpace>,
+): List<GerinAgentMessageRow>? {
+    val cached = lastGerinTranscript ?: return null
+    if (cached.rows.size != messages.size) return null
+    val spacesStamp = spacesStamp(spaces)
+    if (cached.spacesStamp != spacesStamp) return null
+    if (cached.messageStamps != messages.map(::agentMessageStamp)) return null
+    return cached.rows
+}
+
+internal fun rememberCachedGerinAgentMessageRows(
+    messages: List<AgentMessage>,
+    spaces: List<AgentSpace>,
+    rows: List<GerinAgentMessageRow>,
+) {
+    lastGerinTranscript = CachedGerinTranscript(
+        messageStamps = messages.map(::agentMessageStamp),
+        spacesStamp = spacesStamp(spaces),
+        rows = rows,
+    )
+}
+
+/** Warm the process cache while Room history is loaded, before the chat opens. */
+fun warmGerinAgentMessageRows(messages: List<AgentMessage>, spaces: List<AgentSpace> = emptyList()) {
+    if (messages.isEmpty()) return
+    rememberCachedGerinAgentMessageRows(messages, spaces, gerinAgentMessageRows(messages, spaces))
+}
+
+private fun spacesStamp(spaces: List<AgentSpace>): Int =
+    spaces.map { it.id to it.name to it.isPublic }.hashCode()
 
 private data class CachedAgentRow(
     val stamp: Int,
@@ -103,7 +152,7 @@ private data class CachedAgentRow(
 
 private val agentRowCache = object : LinkedHashMap<String, CachedAgentRow>(128, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAgentRow>?): Boolean =
-        size > 400
+        size > 2_000
 }
 
 private fun agentRowCacheKey(message: AgentMessage): String =
@@ -130,7 +179,7 @@ fun gerinAgentMessageRows(
     messages: List<AgentMessage>,
     spaces: List<AgentSpace> = emptyList(),
 ): List<GerinAgentMessageRow> {
-    val spacesStamp = spaces.map { it.id to it.name to it.isPublic }.hashCode()
+    val spacesStamp = spacesStamp(spaces)
     return messages.map { message ->
         val stamp = agentMessageStamp(message)
         val cacheKey = agentRowCacheKey(message)
@@ -140,7 +189,7 @@ fun gerinAgentMessageRows(
                 return@map cached.row
             }
         }
-        val row = mapGerinAgentMessageRow(message, spaces)
+        val row = mapGerinAgentMessageRow(message, spaces, parseStructured = true)
         synchronized(agentRowCache) {
             agentRowCache[cacheKey] = CachedAgentRow(stamp, spacesStamp, row)
         }
@@ -151,14 +200,16 @@ fun gerinAgentMessageRows(
 private fun mapGerinAgentMessageRow(
     message: AgentMessage,
     spaces: List<AgentSpace>,
+    parseStructured: Boolean,
 ): GerinAgentMessageRow {
         if (message.deleted) return GerinAgentMessageRow(message, null)
-        val legacySpaceCards = if (!message.fromMe && message.isFinal) {
+        val parseAgent = parseStructured && !message.fromMe && message.isFinal
+        val legacySpaceCards = if (parseAgent) {
             gerinSpaceCardsForMessage(message.text, spaces)
         } else {
             emptyList()
         }
-        val structuredContent = if (!message.fromMe && message.isFinal) {
+        val structuredContent = if (parseAgent) {
             message.contentJson?.let { raw ->
                 GerinStructuredContentJson.parseElement(raw)?.let {
                     GerinStructuredContentJson.parseContent(it)
@@ -167,7 +218,7 @@ private fun mapGerinAgentMessageRow(
         } else {
             null
         }
-        val structuredSpaces = if (!message.fromMe && message.isFinal) {
+        val structuredSpaces = if (parseAgent) {
             GerinStructuredContentJson.parseElement(message.spacesJson)?.let {
                 GerinStructuredContentJson.parseSpaces(it)
             } ?: emptyList()

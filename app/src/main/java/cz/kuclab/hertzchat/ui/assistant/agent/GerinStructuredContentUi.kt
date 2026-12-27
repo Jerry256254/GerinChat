@@ -140,7 +140,9 @@ fun GerinStructuredContentView(
     modifier: Modifier = Modifier,
     textColor: Color = HertzGlass.contentOnGlass(),
 ) {
-    val resolved = remember(content, rawText) { content ?: gerinContentFromMarkdown(rawText) }
+    // Structured parsing belongs to the mapper, off the composition thread.
+    // A null content payload falls through to MarkdownText for the visible row.
+    val resolved = content
     val displayText = remember(rawText) { sanitizeGerinDisplayText(rawText) }
     if (resolved == null) {
         if (displayText.isNotEmpty()) {

@@ -183,10 +183,12 @@ fun GerinAgentScreen(
         null
     }
     val showLiveAnswer = visibleAgentDrafts.isNotEmpty() || latestFinalAfterSend != null
-    val listRows = if (latestFinalAfterSend != null) {
-        rows.filter { it.message.messageId != latestFinalAfterSend.messageId }
-    } else {
-        rows
+    val listRows = remember(rows, latestFinalAfterSend?.messageId) {
+        if (latestFinalAfterSend != null) {
+            rows.filter { it.message.messageId != latestFinalAfterSend.messageId }
+        } else {
+            rows
+        }
     }
     val typingSessionVisible = showTyping || visibleAgentDrafts.isNotEmpty()
     val typingJobId = state.jobStreamJobId ?: state.activeJobs.currentStopJob()?.jobId

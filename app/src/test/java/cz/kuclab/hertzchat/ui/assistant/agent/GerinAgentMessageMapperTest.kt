@@ -82,9 +82,13 @@ class GerinAgentMessageMapperTest {
         )
         val firstPaint = visibleGerinAgentRows(emptyList(), history)
         assertEquals(listOf("u1", "a1", "u2"), firstPaint.map { it.message.messageId })
+        assertTrue(firstPaint.all { it.structuredContent == null })
         val previous = gerinAgentMessageRows(history.take(2))
         val kept = visibleGerinAgentRows(previous, history)
         assertEquals(listOf("u1", "a1", "u2"), kept.map { it.message.messageId })
+        warmGerinAgentMessageRows(history)
+        val warmed = visibleGerinAgentRows(emptyList(), history)
+        assertEquals(listOf("u1", "a1", "u2"), warmed.map { it.message.messageId })
 
         val widget = message(
             """

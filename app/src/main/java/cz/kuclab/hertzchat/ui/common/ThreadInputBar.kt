@@ -262,12 +262,16 @@ internal fun capitalizeChatDraft(text: String, locale: java.util.Locale = java.u
     if (text.isEmpty()) return text
     val chars = text.toCharArray()
     var capitalizeNext = true
+    var changed = false
     for (index in chars.indices) {
         val current = chars[index]
         when {
             capitalizeNext && current.isLetter() -> {
                 val titled = current.titlecase(locale)
-                if (titled.length == 1) chars[index] = titled[0]
+                if (titled.length == 1 && titled[0] != current) {
+                    chars[index] = titled[0]
+                    changed = true
+                }
                 capitalizeNext = false
             }
             current == '.' || current == '!' || current == '?' || current == '\n' -> capitalizeNext = true
@@ -275,7 +279,7 @@ internal fun capitalizeChatDraft(text: String, locale: java.util.Locale = java.u
                 current != '(' && current != '„' && current != '“' -> capitalizeNext = false
         }
     }
-    return String(chars)
+    return if (changed) String(chars) else text
 }
 
 /** Distance from the screen edge to a composer side icon's logical touch center. */

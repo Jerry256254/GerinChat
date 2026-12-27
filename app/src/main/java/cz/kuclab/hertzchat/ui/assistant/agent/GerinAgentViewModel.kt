@@ -129,6 +129,11 @@ class GerinAgentViewModel @Inject constructor(
         viewModelScope.launch {
             repository.notices.collect { notice: GerinAgentNotice -> _noticeCodes.emit(notice.code) }
         }
+        viewModelScope.launch(Dispatchers.Default) {
+            repository.messages.collect { messages ->
+                warmGerinAgentMessageRows(messages)
+            }
+        }
     }
 
     fun onDraftChange(value: String) {

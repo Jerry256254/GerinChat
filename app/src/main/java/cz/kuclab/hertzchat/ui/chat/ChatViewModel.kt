@@ -93,9 +93,8 @@ class ChatViewModel @Inject constructor(
                     if (newestVisible > previous) {
                         readStateDao.upsert(ThreadReadStateEntity(contactId, newestVisible))
                     }
-                    // Cancel only alerts for rows on screen. Newer messages that the
-                    // user has not reached keep both their badge and notification.
-                    messageNotifier.dismissMessages(contactId, visible)
+                    // Opening the thread already cleared its notifications. Scrolling
+                    // only advances the local unread watermark.
                 }
         }
     }
@@ -108,7 +107,7 @@ class ChatViewModel @Inject constructor(
     fun setThreadVisible(visible: Boolean) {
         if (visible) {
             activeChatTracker.setActiveThread(contactId)
-            messageNotifier.dismissThread(contactId)
+            viewModelScope.launch(Dispatchers.Default) { messageNotifier.dismissThread(contactId) }
         } else {
             activeChatTracker.clearActiveThread(contactId)
         }
