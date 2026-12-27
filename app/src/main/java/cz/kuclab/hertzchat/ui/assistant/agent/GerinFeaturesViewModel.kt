@@ -18,6 +18,7 @@ import cz.kuclab.hertzchat.data.agent.features.GerinSpacesPagination
 import cz.kuclab.hertzchat.data.agent.features.GerinSpacesRepository
 import cz.kuclab.hertzchat.data.agent.features.GerinVaultRepository
 import cz.kuclab.hertzchat.media.MediaStorage
+import cz.kuclab.hertzchat.ui.common.NOTICE_VISIBLE_MS
 import cz.kuclab.hertzchat.network.agent.account.AccountBehavior
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainList
 import cz.kuclab.hertzchat.network.agent.account.AccountBrainNodeDetail
@@ -43,6 +44,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -137,6 +139,7 @@ class GerinFeaturesViewModel @Inject constructor(
 
     private var resetJob: Job? = null
     private var prefetchJob: Job? = null
+    private var noticeDismissJob: Job? = null
     private var lifecycleGeneration = 0L
     private var galleryReturnToSpaces = false
 
@@ -175,7 +178,7 @@ class GerinFeaturesViewModel @Inject constructor(
     fun open(feature: GerinFeature) {
         val generation = ++lifecycleGeneration
         val current = _activeFeature.value
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             resetJob?.join()
             if (generation != lifecycleGeneration) return@launch
@@ -201,7 +204,7 @@ class GerinFeaturesViewModel @Inject constructor(
         val current = _activeFeature.value
         galleryReturnToSpaces = false
         _activeFeature.value = null
-        _noticeCode.value = null
+        publishNotice(null)
         if (current == GerinFeature.BRAIN) accountRepository.clearBrainNode()
         if (current == GerinFeature.SKILLS) accountRepository.clearSkillDetail()
         if (current == GerinFeature.DREAMS) accountRepository.clearDreamFile()
@@ -212,7 +215,7 @@ class GerinFeaturesViewModel @Inject constructor(
         lifecycleGeneration += 1L
         galleryReturnToSpaces = false
         _activeFeature.value = null
-        _noticeCode.value = null
+        publishNotice(null)
         vaultRepository.lock()
         devicesRepository.reset()
         accountRepository.reset()
@@ -226,7 +229,23 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun showNotice(code: String) {
+        publishNotice(code)
+    }
+
+    /**
+     * Profile notices such as "Uloženo." and "Soubor uložený do zařízení." are
+     * one-shot banners. They stay visible for three seconds, then clear themselves.
+     * A later notice replaces the timer so the new text gets its own three seconds.
+     */
+    private fun publishNotice(code: String?) {
+        noticeDismissJob?.cancel()
+        noticeDismissJob = null
         _noticeCode.value = code
+        if (code == null) return
+        noticeDismissJob = viewModelScope.launch {
+            delay(NOTICE_VISIBLE_MS)
+            if (_noticeCode.value == code) _noticeCode.value = null
+        }
     }
 
     fun refreshActive() {
@@ -281,10 +300,10 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun createCalendarEvent(input: AccountCalendarEventInput, onResult: (Boolean) -> Unit = {}) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val saved = accountRepository.createCalendarEvent(input)
-            if (saved) _noticeCode.value = "SAVED"
+            if (saved) publishNotice("SAVED")
             onResult(saved)
         }
     }
@@ -294,13 +313,13 @@ class GerinFeaturesViewModel @Inject constructor(
         input: AccountCalendarEventInput,
         onResult: (Boolean) -> Unit = {},
     ) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val saved = accountRepository.updateCalendarEvent(event.id, event.revision, input)
             if (saved) {
-                _noticeCode.value = "SAVED"
+                publishNotice("SAVED")
             } else if (accountRepository.calendarEvents.value.errorCode == "E_VERSION_CONFLICT") {
-                _noticeCode.value = "CALENDAR_CONFLICT"
+                publishNotice("CALENDAR_CONFLICT")
                 loadAgendaMonth(_agendaMonth.value)
             }
             onResult(saved)
@@ -308,13 +327,13 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun deleteCalendarEvent(event: AccountCalendarEvent, onResult: (Boolean) -> Unit = {}) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val deleted = accountRepository.deleteCalendarEvent(event.id, event.revision)
             if (deleted) {
-                _noticeCode.value = "DELETED"
+                publishNotice("DELETED")
             } else if (accountRepository.calendarEvents.value.errorCode == "E_VERSION_CONFLICT") {
-                _noticeCode.value = "CALENDAR_CONFLICT"
+                publishNotice("CALENDAR_CONFLICT")
                 loadAgendaMonth(_agendaMonth.value)
             }
             onResult(deleted)
@@ -343,9 +362,9 @@ class GerinFeaturesViewModel @Inject constructor(
             val error = memorySoulRepository.memoryState.value.errorCode
             val success = error == null
             if (success) {
-                _noticeCode.value = successNotice
+                publishNotice(successNotice)
             } else if (error == GerinMemorySoulContract.E_VERSION_CONFLICT) {
-                _noticeCode.value = "MEMORY_CONFLICT"
+                publishNotice("MEMORY_CONFLICT")
                 memorySoulRepository.loadMemory()
             }
             onResult(success)
@@ -355,7 +374,7 @@ class GerinFeaturesViewModel @Inject constructor(
     fun createSpace(name: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val created = spacesRepository.create(name.trim().takeIf { it.isNotEmpty() })
-            if (created != null) _noticeCode.value = "SPACE_CREATED"
+            if (created != null) publishNotice("SPACE_CREATED")
             onResult(created != null)
         }
     }
@@ -363,7 +382,7 @@ class GerinFeaturesViewModel @Inject constructor(
     fun renameSpace(id: String, name: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val renamed = spacesRepository.rename(id, name)
-            if (renamed != null) _noticeCode.value = "SAVED"
+            if (renamed != null) publishNotice("SAVED")
             onResult(renamed != null)
         }
     }
@@ -371,28 +390,28 @@ class GerinFeaturesViewModel @Inject constructor(
     fun deleteSpace(id: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val deleted = spacesRepository.delete(id)
-            if (deleted) _noticeCode.value = "DELETED"
+            if (deleted) publishNotice("DELETED")
             onResult(deleted)
         }
     }
 
     fun searchGallery(query: String) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch { galleryRepository.search(query) }
     }
 
     fun uploadFile(uri: Uri) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { filesRepository.upload(uri) }
             }
-            _noticeCode.value = if (result.isSuccess) "FILE_UPLOADED" else "ACTION_FAILED"
+            publishNotice(if (result.isSuccess) "FILE_UPLOADED" else "ACTION_FAILED")
         }
     }
 
     fun downloadFile(file: AgentFileMeta) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -409,10 +428,12 @@ class GerinFeaturesViewModel @Inject constructor(
                 }
             }
             val saved = result.getOrNull()
-            _noticeCode.value = when {
-                saved?.isSuccess == true -> "FILE_DOWNLOADED"
-                else -> "ACTION_FAILED"
-            }
+            publishNotice(
+                when {
+                    saved?.isSuccess == true -> "FILE_DOWNLOADED"
+                    else -> "ACTION_FAILED"
+                },
+            )
         }
     }
 
@@ -422,22 +443,22 @@ class GerinFeaturesViewModel @Inject constructor(
                 runCatching { filesRepository.delete(id) }
             }
             val success = result.isSuccess
-            _noticeCode.value = if (success) "DELETED" else "ACTION_FAILED"
+            publishNotice(if (success) "DELETED" else "ACTION_FAILED")
             onResult(success)
         }
     }
 
     fun revokeDevice(linkId: String, onResult: (Boolean) -> Unit = {}) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val revoked = devicesRepository.revoke(linkId)
-            if (revoked) _noticeCode.value = "DEVICE_REVOKED"
+            if (revoked) publishNotice("DEVICE_REVOKED")
             onResult(revoked)
         }
     }
 
     fun pairVault() {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch { agentRepository.beginPairing(vaultRequested = true) }
     }
 
@@ -451,7 +472,7 @@ class GerinFeaturesViewModel @Inject constructor(
         viewModelScope.launch {
             val id = vaultRepository.save(origin.trim(), label.trim(), username.trim(), password)
             val success = id != null
-            if (success) _noticeCode.value = "VAULT_SAVED"
+            if (success) publishNotice("VAULT_SAVED")
             onResult(success)
         }
     }
@@ -459,7 +480,7 @@ class GerinFeaturesViewModel @Inject constructor(
     fun deleteVaultCredential(id: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val deleted = vaultRepository.delete(id)
-            if (deleted) _noticeCode.value = "DELETED"
+            if (deleted) publishNotice("DELETED")
             onResult(deleted)
         }
     }
@@ -467,7 +488,7 @@ class GerinFeaturesViewModel @Inject constructor(
     fun revokeVaultCredential(id: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val revoked = vaultRepository.revoke(id)
-            if (revoked) _noticeCode.value = "VAULT_REVOKED"
+            if (revoked) publishNotice("VAULT_REVOKED")
             onResult(revoked)
         }
     }
@@ -475,83 +496,83 @@ class GerinFeaturesViewModel @Inject constructor(
     // ---------- account sections ----------
 
     fun connectConnector(provider: String, credentials: Map<String, String>, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val connected = accountRepository.connectConnector(provider, credentials)
-            if (connected) _noticeCode.value = "ACCOUNT_CONNECTED"
+            if (connected) publishNotice("ACCOUNT_CONNECTED")
             onResult(connected)
         }
     }
 
     fun disconnectConnector(provider: String, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val disconnected = accountRepository.disconnectConnector(provider)
-            if (disconnected) _noticeCode.value = "ACCOUNT_DISCONNECTED"
+            if (disconnected) publishNotice("ACCOUNT_DISCONNECTED")
             onResult(disconnected)
         }
     }
 
     fun connectCalendar(icsUrl: String, timeZone: String, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val connected = accountRepository.connectCalendar(icsUrl.trim(), timeZone.trim())
-            if (connected) _noticeCode.value = "ACCOUNT_CONNECTED"
+            if (connected) publishNotice("ACCOUNT_CONNECTED")
             onResult(connected)
         }
     }
 
     fun disconnectCalendar(onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val disconnected = accountRepository.disconnectCalendar()
-            if (disconnected) _noticeCode.value = "ACCOUNT_DISCONNECTED"
+            if (disconnected) publishNotice("ACCOUNT_DISCONNECTED")
             onResult(disconnected)
         }
     }
 
     fun syncCalendar(onResult: (Boolean) -> Unit = {}) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val synced = accountRepository.syncCalendar()
-            _noticeCode.value = if (synced) "ACCOUNT_SYNC_STARTED" else "ACTION_FAILED"
+            publishNotice(if (synced) "ACCOUNT_SYNC_STARTED" else "ACTION_FAILED")
             onResult(synced)
         }
     }
 
     fun connectGmail(address: String, appPassword: String, label: String?, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val connected = accountRepository.connectGmail(
                 address.trim(),
                 appPassword,
                 label?.trim()?.ifBlank { null },
             )
-            if (connected) _noticeCode.value = "ACCOUNT_CONNECTED"
+            if (connected) publishNotice("ACCOUNT_CONNECTED")
             onResult(connected)
         }
     }
 
     fun disconnectGmail(address: String, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val disconnected = accountRepository.disconnectGmail(address)
-            if (disconnected) _noticeCode.value = "ACCOUNT_DISCONNECTED"
+            if (disconnected) publishNotice("ACCOUNT_DISCONNECTED")
             onResult(disconnected)
         }
     }
 
     fun scheduleAction(action: String, id: String, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val done = accountRepository.scheduleAction(action, id)
-            if (done) _noticeCode.value = "ACCOUNT_SCHEDULE_UPDATED"
+            if (done) publishNotice("ACCOUNT_SCHEDULE_UPDATED")
             onResult(done)
         }
     }
 
     fun loadBrainNode(nodeId: String) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch { accountRepository.loadBrainNode(nodeId) }
     }
 
@@ -560,7 +581,7 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun loadSkillDetail(path: String) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch { accountRepository.loadSkillDetail(path) }
     }
 
@@ -569,7 +590,7 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun loadDreamFile(name: String) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch { accountRepository.loadDreamFile(name) }
     }
 
@@ -578,7 +599,7 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun updateBehavior(behavior: String, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val version = accountRepository.behavior.value.data?.version
             if (version == null) {
@@ -587,9 +608,9 @@ class GerinFeaturesViewModel @Inject constructor(
             }
             val saved = accountRepository.updateBehavior(behavior, version)
             if (saved) {
-                _noticeCode.value = "SAVED"
+                publishNotice("SAVED")
             } else if (accountRepository.behavior.value.errorCode == "E_VERSION_CONFLICT") {
-                _noticeCode.value = "BEHAVIOR_CONFLICT"
+                publishNotice("BEHAVIOR_CONFLICT")
                 accountRepository.loadBehavior()
             }
             onResult(saved)
@@ -597,10 +618,10 @@ class GerinFeaturesViewModel @Inject constructor(
     }
 
     fun updateTimeZone(timeZone: String?, onResult: (Boolean) -> Unit) {
-        _noticeCode.value = null
+        publishNotice(null)
         viewModelScope.launch {
             val saved = accountRepository.updateTimeZone(timeZone?.trim()?.ifBlank { null })
-            if (saved) _noticeCode.value = "SAVED"
+            if (saved) publishNotice("SAVED")
             onResult(saved)
         }
     }

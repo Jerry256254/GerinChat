@@ -1,42 +1,32 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
 import cz.kuclab.hertzchat.network.agent.isValidOutgoingAgentTool
+import cz.kuclab.hertzchat.ui.common.ActionTile
+import cz.kuclab.hertzchat.ui.common.ActionTileGrid
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzCompactPill
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
-import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 /** Web-like attachment/tool menu pages. Photos and Files remain attachments. */
 enum class GerinToolMenuPage { ROOT, SPACES, OFFICE }
@@ -78,63 +68,46 @@ fun GerinToolsPicker(
                 if (selected.size >= GerinAgentContract.MAX_TOOLS) {
                     ToolStatusText(stringResource(R.string.gerin_tools_limit_reached))
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HertzDimensions.GridMedium, vertical = HertzDimensions.Grid),
-                    verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                    ) {
-                        ToolTile(
+                val videoTool = AgentTool(type = "video", name = GerinAgentContract.VIDEO_TOOL_NAME)
+                ActionTileGrid(
+                    modifier = Modifier.padding(vertical = HertzDimensions.Grid),
+                    tiles = listOf(
+                        ActionTile(
                             title = stringResource(R.string.gerin_tools_photos),
                             subtitle = stringResource(R.string.gerin_tools_photos_desc),
                             icon = HertzIcons.Photos,
-                            modifier = Modifier.weight(1f),
                             onClick = { onPickPhotos(); onDismiss() },
-                        )
-                        ToolTile(
+                        ),
+                        ActionTile(
                             title = stringResource(R.string.gerin_tools_files),
                             subtitle = stringResource(R.string.gerin_tools_files_desc),
                             icon = HertzIcons.Files,
-                            modifier = Modifier.weight(1f),
                             onClick = { onPickFiles(); onDismiss() },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                    ) {
-                        ToolTile(
+                        ),
+                        ActionTile(
                             title = stringResource(R.string.gerin_tools_spaces),
                             subtitle = stringResource(R.string.gerin_tools_spaces_desc),
                             icon = HertzIcons.Spaces,
-                            modifier = Modifier.weight(1f),
                             onClick = { onPageChange(GerinToolMenuPage.SPACES); onLoadSpaces() },
-                        )
-                        ToolTile(
+                        ),
+                        ActionTile(
                             title = stringResource(R.string.gerin_tools_office),
                             subtitle = stringResource(R.string.gerin_tools_office_desc),
                             icon = HertzIcons.Office,
-                            modifier = Modifier.weight(1f),
                             onClick = { onPageChange(GerinToolMenuPage.OFFICE) },
-                        )
-                    }
-                    val videoTool = AgentTool(type = "video", name = GerinAgentContract.VIDEO_TOOL_NAME)
-                    ToolTile(
-                        title = stringResource(R.string.gerin_tools_video),
-                        subtitle = when {
-                            selected.contains(videoTool) -> stringResource(R.string.gerin_tools_added)
-                            else -> stringResource(R.string.gerin_tools_video_desc)
-                        },
-                        icon = HertzIcons.Video,
-                        enabled = agentToolRowEnabled(selected, videoTool),
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onToggle(videoTool); onDismiss() },
-                    )
-                }
+                        ),
+                        ActionTile(
+                            title = stringResource(R.string.gerin_tools_video),
+                            subtitle = when {
+                                selected.contains(videoTool) -> stringResource(R.string.gerin_tools_added)
+                                else -> stringResource(R.string.gerin_tools_video_desc)
+                            },
+                            icon = HertzIcons.Video,
+                            enabled = agentToolRowEnabled(selected, videoTool),
+                            onClick = { onToggle(videoTool); onDismiss() },
+                        ),
+                    ),
+                )
             }
             GerinToolMenuPage.SPACES -> {
                 ToolMenuHeader(
@@ -201,63 +174,6 @@ fun GerinToolsPicker(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ToolTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val content = HertzGlass.contentOnGlass()
-    Column(
-        modifier = modifier
-            .heightIn(min = HertzDimensions.TouchTarget)
-            .clip(HertzShapes.Control)
-            .background(content.copy(alpha = if (enabled) 0.08f else 0.04f), HertzShapes.Control)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .padding(HertzDimensions.GridLarge),
-        verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(HertzDimensions.ControlVisualSize)
-                .clip(HertzShapes.Control)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), HertzShapes.Control),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (enabled) HertzGlass.accentText() else content.copy(alpha = 0.38f),
-                modifier = Modifier.size(HertzDimensions.IconSize),
-            )
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) content else content.copy(alpha = 0.38f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = content.copy(alpha = if (enabled) 0.68f else 0.38f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

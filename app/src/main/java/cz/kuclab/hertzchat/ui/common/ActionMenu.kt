@@ -321,32 +321,51 @@ fun AttachmentMenu(
     GlassMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.width(HertzDimensions.MenuMaxWidth),
         placement = GlassMenuPlacement(
             horizontal = GlassMenuHorizontal.Start,
             vertical = GlassMenuVertical.Above,
         ),
     ) {
-        if (onTakePhoto != null) {
-            GlassMenuItem(
-                text = stringResource(R.string.common_take_photo),
-                icon = HertzIcons.Camera,
-                onClick = { onDismissRequest(); onTakePhoto() },
+        val tiles = buildList {
+            if (onTakePhoto != null) {
+                add(
+                    ActionTile(
+                        title = stringResource(R.string.common_take_photo),
+                        subtitle = stringResource(R.string.common_take_photo_desc),
+                        icon = HertzIcons.Camera,
+                        onClick = { onDismissRequest(); onTakePhoto() },
+                    ),
+                )
+            }
+            add(
+                ActionTile(
+                    title = stringResource(R.string.common_image),
+                    subtitle = stringResource(R.string.common_image_desc),
+                    icon = HertzIcons.Photos,
+                    onClick = { onDismissRequest(); onPickImage() },
+                ),
+            )
+            add(
+                ActionTile(
+                    title = stringResource(R.string.common_video),
+                    subtitle = stringResource(R.string.common_video_desc),
+                    icon = HertzIcons.Video,
+                    onClick = { onDismissRequest(); onPickVideo() },
+                ),
+            )
+            add(
+                ActionTile(
+                    title = stringResource(R.string.common_file),
+                    subtitle = stringResource(R.string.common_file_desc),
+                    icon = HertzIcons.Files,
+                    onClick = { onDismissRequest(); onPickFile() },
+                ),
             )
         }
-        GlassMenuItem(
-            text = stringResource(R.string.common_image),
-            icon = HertzIcons.Photos,
-            onClick = { onDismissRequest(); onPickImage() },
-        )
-        GlassMenuItem(
-            text = stringResource(R.string.common_video),
-            icon = HertzIcons.Video,
-            onClick = { onDismissRequest(); onPickVideo() },
-        )
-        GlassMenuItem(
-            text = stringResource(R.string.common_file),
-            icon = HertzIcons.Files,
-            onClick = { onDismissRequest(); onPickFile() },
+        ActionTileGrid(
+            tiles = tiles,
+            modifier = Modifier.padding(vertical = HertzDimensions.Grid),
         )
     }
 }

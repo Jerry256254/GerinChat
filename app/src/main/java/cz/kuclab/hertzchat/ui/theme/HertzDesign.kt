@@ -135,6 +135,9 @@ object HertzDimensions {
 
     val MenuMinWidth = 208.dp
     val MenuMaxWidth = 320.dp
+    /** Two-column attachment tiles share this height so a leftover tile stays the same size. */
+    val ActionTileHeight = 128.dp
+    const val ActionTileColumns = 2
     val MenuMaxHeight = 360.dp
     const val MenuMaxScreenFraction = 0.6f
     val MenuItemMinHeight = 48.dp

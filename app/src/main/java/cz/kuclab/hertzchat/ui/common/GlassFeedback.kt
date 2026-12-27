@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,8 +33,12 @@ import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+
+/** Every in-app toast, snackbar, and transient banner stays up this long, then leaves on its own. */
+internal const val NOTICE_VISIBLE_MS = 3_000L
 
 /**
  * Download results raised while the fullscreen media viewer owns a separate
@@ -64,6 +69,13 @@ fun GlassSnackbarHost(
     val currentData = hostState.currentSnackbarData
     val lastData = remember { mutableStateOf<SnackbarData?>(null) }
     if (currentData != null && lastData.value !== currentData) lastData.value = currentData
+    // This host draws the current snackbar itself, so it also owns the timeout.
+    // Each notice stays for three seconds and then dismisses itself.
+    LaunchedEffect(currentData) {
+        val data = currentData ?: return@LaunchedEffect
+        delay(NOTICE_VISIBLE_MS)
+        if (hostState.currentSnackbarData === data) data.dismiss()
+    }
     // Keep the last payload during the exit transition instead of blanking it immediately.
     val data = currentData ?: lastData.value
     AnimatedVisibility(

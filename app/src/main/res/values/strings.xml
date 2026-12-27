@@ -87,9 +87,13 @@
     <string name="common_block">Blokovat</string>
     <string name="common_unblock">Odblokovat</string>
     <string name="common_take_photo">Vyfotit</string>
+    <string name="common_take_photo_desc">Pořídit fotku</string>
     <string name="common_image">Obrázek</string>
+    <string name="common_image_desc">Vybrat z galerie</string>
     <string name="common_video">Video</string>
+    <string name="common_video_desc">Vybrat video</string>
     <string name="common_file">Soubor</string>
+    <string name="common_file_desc">Vybrat soubor</string>
     <string name="common_send">Odeslat</string>
     <string name="common_play">Přehrát</string>
     <string name="common_pause">Pozastavit</string>

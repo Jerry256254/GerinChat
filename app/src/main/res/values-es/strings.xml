@@ -85,9 +85,13 @@
     <string name="common_block">Bloquear</string>
     <string name="common_unblock">Desbloquear</string>
     <string name="common_take_photo">Hacer foto</string>
+    <string name="common_take_photo_desc">Hacer una foto</string>
     <string name="common_image">Imagen</string>
+    <string name="common_image_desc">Elegir de la galería</string>
     <string name="common_video">Vídeo</string>
+    <string name="common_video_desc">Elegir un vídeo</string>
     <string name="common_file">Archivo</string>
+    <string name="common_file_desc">Elegir un archivo</string>
     <string name="common_send">Enviar</string>
     <string name="common_play">Reproducir</string>
     <string name="common_pause">Pausar</string>

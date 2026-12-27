@@ -85,9 +85,13 @@
     <string name="common_block">Заблокувати</string>
     <string name="common_unblock">Розблокувати</string>
     <string name="common_take_photo">Зробити фото</string>
+    <string name="common_take_photo_desc">Зробити знімок</string>
     <string name="common_image">Зображення</string>
+    <string name="common_image_desc">Вибрати з галереї</string>
     <string name="common_video">Відео</string>
+    <string name="common_video_desc">Вибрати відео</string>
     <string name="common_file">Файл</string>
+    <string name="common_file_desc">Вибрати файл</string>
     <string name="common_send">Надіслати</string>
     <string name="common_play">Відтворити</string>
     <string name="common_pause">Пауза</string>
