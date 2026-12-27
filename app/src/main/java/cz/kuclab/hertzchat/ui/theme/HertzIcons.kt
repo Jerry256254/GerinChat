@@ -320,9 +320,12 @@ object HertzIcons {
     val Agent: ImageVector by lazy {
         strokeIcon(
             "HertzAgent",
-            "M4 7h16M4 17h16",
-            "M8 7a3 3 0 1 0 0.01 0",
-            "M16 17a3 3 0 1 0 0.01 0",
+            "M12 5a8 8 0 1 0 0 16a8 8 0 0 0 0-16z",
+            "M5 8 4 3l4 3",
+            "M19 8l1-5-4 3",
+            "M9.2 12.2a.9.9 0 1 0 0.01 0",
+            "M14.8 12.2a.9.9 0 1 0 0.01 0",
+            "M9 17h6",
         )
     }
     val Connectors: ImageVector by lazy {

@@ -117,6 +117,8 @@ object HertzDimensions {
     val AvatarSize = 48.dp
     val AvatarSizeTiny = 20.dp
     val AvatarSizeSmall = 36.dp
+    /** (BarHeight 48 - AvatarSizeSmall 36) / 2: avatar inset matches the pill's top and sides. */
+    val BarAvatarInset = 6.dp
     val AvatarSizeLarge = 56.dp
     val ProfileAvatarSize = 112.dp
     val DetailsAvatarSize = 80.dp

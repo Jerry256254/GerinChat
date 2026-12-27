@@ -508,7 +508,7 @@ private fun FloatingChatBar(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .padding(horizontal = HertzDimensions.GridMedium),
+                    .padding(horizontal = HertzDimensions.BarAvatarInset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassAvatar(

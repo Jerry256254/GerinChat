@@ -78,7 +78,6 @@ fun HertzTextField(
             shape = if (singleLine) HertzShapes.Pill else HertzShapes.InputSheet,
             fill = if (isError) scheme.errorContainer.copy(alpha = 0.45f) else HertzGlass.fill(),
             shadowElevation = HertzDimensions.NoElevation,
-            interactionSource = fieldInteractionSource,
         ) {
             Row(
                 modifier = Modifier

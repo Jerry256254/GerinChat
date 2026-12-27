@@ -570,7 +570,7 @@ fun GerinAgentScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth()
-                            .padding(horizontal = HertzDimensions.GridXLarge),
+                            .padding(horizontal = HertzDimensions.BarAvatarInset),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

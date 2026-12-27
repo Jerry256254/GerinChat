@@ -39,7 +39,8 @@ fun ChatSearchBar(
     modifier: Modifier = Modifier,
     hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val fieldInteractionSource = remember { MutableInteractionSource() }
+    val barInteractionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
     GlassSurface(
         modifier = modifier
@@ -49,13 +50,12 @@ fun ChatSearchBar(
         shape = HertzShapes.Pill,
         hazeState = hazeState,
         onClick = { focusRequester.requestFocus() },
-        interactionSource = interactionSource,
+        interactionSource = barInteractionSource,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = HertzDimensions.BarHeight)
-                .padding(horizontal = HertzDimensions.GridMedium),
+                .heightIn(min = HertzDimensions.BarHeight),
             horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -65,6 +65,7 @@ fun ChatSearchBar(
                 onClick = onClose,
                 visualSize = HertzDimensions.ControlVisualSize,
                 iconSize = HertzDimensions.ControlIconSize,
+                showFocusRing = false,
             )
             BasicTextField(
                 value = query,
@@ -76,7 +77,7 @@ fun ChatSearchBar(
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                interactionSource = interactionSource,
+                interactionSource = fieldInteractionSource,
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
                         Text(
@@ -100,6 +101,7 @@ fun ChatSearchBar(
                     onClick = onPrev,
                     visualSize = HertzDimensions.ControlVisualSize,
                     iconSize = HertzDimensions.ControlIconSize,
+                    showFocusRing = false,
                 )
                 GlassCircleButton(
                     icon = HertzIcons.ScrollDown,
@@ -107,6 +109,7 @@ fun ChatSearchBar(
                     onClick = onNext,
                     visualSize = HertzDimensions.ControlVisualSize,
                     iconSize = HertzDimensions.ControlIconSize,
+                    showFocusRing = false,
                 )
             }
         }
