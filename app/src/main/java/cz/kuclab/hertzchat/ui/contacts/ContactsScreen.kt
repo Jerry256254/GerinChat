@@ -81,6 +81,9 @@ import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzListHost
+import cz.kuclab.hertzchat.ui.common.HertzListRow
+import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.common.blockedHatch
 import cz.kuclab.hertzchat.ui.migration.QrCodeScannerAnalyzer
@@ -147,6 +150,7 @@ fun ContactsScreen(
         Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
         Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
         GlassAmbientBackground()
+        HertzListHost {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -234,6 +238,7 @@ fun ContactsScreen(
             // native agent channel, not a P2P chat thread.
             if (gerinVisible) {
                 item(key = GERIN_CONTACT_ID) {
+                    HertzListRow {
                     AppCard(onClick = onOpenGerin) {
                         Row(
                             modifier = Modifier
@@ -263,12 +268,14 @@ fun ContactsScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
             // One ordered flow and one key space keep active and blocked rows from
             // ever duplicating or disappearing during a block/unblock emission.
             items(visibleContacts, key = { contactRowKey(it.contactId) }) { contact ->
+                HertzListRow {
                 val openChat: (() -> Unit)? = if (contact.blocked) null else ({ onOpenChat(contact.contactId) })
                 AppCard(
                     modifier = Modifier.blockedHatch(HertzShapes.Card, contact.blocked),
@@ -305,6 +312,7 @@ fun ContactsScreen(
                         }
                     }
                 }
+                }
             }
 
             item {
@@ -326,6 +334,7 @@ fun ContactsScreen(
                 }
             }
 
+        }
         }
         }
         GlassBar(title = stringResource(R.string.contacts_title), hazeState = hazeState, onBack = onBack, modifier = Modifier.align(Alignment.TopCenter))
@@ -395,6 +404,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        HertzScreenAppear(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -493,6 +503,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                     Spacer(modifier = Modifier.height(HertzDimensions.GridXLarge))
                 }
             }
+        }
         }
     }
 }

@@ -43,6 +43,7 @@ import cz.kuclab.hertzchat.ui.chat.PhotoSource
 import cz.kuclab.hertzchat.ui.chat.decodeBoundedBitmap
 import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
+import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzOnScrim
@@ -65,6 +66,7 @@ fun AvatarCropDialog(source: PhotoSource, onCancel: () -> Unit, onConfirm: (Byte
     }
 
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        HertzScreenAppear(Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().background(HertzScrim)) {
             val bmp = bitmap
             if (bmp == null) {
@@ -84,6 +86,7 @@ fun AvatarCropDialog(source: PhotoSource, onCancel: () -> Unit, onConfirm: (Byte
                 backContentDescription = stringResource(R.string.avatar_crop_cancel),
                 modifier = Modifier.align(Alignment.TopCenter),
             )
+        }
         }
     }
 }

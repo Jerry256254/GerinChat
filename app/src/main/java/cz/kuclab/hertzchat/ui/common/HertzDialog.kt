@@ -63,68 +63,72 @@ fun HertzAlertDialog(
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         ClearDialogWindowEffects()
-        GlassSurface(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = HertzDimensions.ScreenPadding)
-                .widthIn(max = HertzDimensions.DialogMaxWidth),
-            shape = HertzShapes.Dialog,
-            fill = HertzGlass.dialogFill(),
-            shadowElevation = HertzDimensions.FloatingElevation,
-            internalBlur = true,
-        ) {
-            Column(
-                modifier = Modifier
+        // Enter only: dismissing removes the window immediately so motion never
+        // holds the buttons or the back gesture.
+        HertzOverlayAppear {
+            GlassSurface(
+                modifier = modifier
                     .fillMaxWidth()
-                    .padding(HertzDimensions.GridXXLarge),
+                    .padding(horizontal = HertzDimensions.ScreenPadding)
+                    .widthIn(max = HertzDimensions.DialogMaxWidth),
+                shape = HertzShapes.Dialog,
+                fill = HertzGlass.dialogFill(),
+                shadowElevation = HertzDimensions.FloatingElevation,
+                internalBlur = true,
             ) {
-                if (icon != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = HertzDimensions.RowSpacing),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        icon()
-                    }
-                }
-                if (title != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = HertzDimensions.GridMedium),
-                    ) {
-                        CompositionLocalProvider(
-                            LocalTextStyle provides MaterialTheme.typography.titleLarge,
-                            LocalContentColor provides HertzGlass.contentOnGlass(),
-                        ) {
-                            title()
-                        }
-                    }
-                }
-                if (text != null) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        CompositionLocalProvider(
-                            LocalTextStyle provides MaterialTheme.typography.bodyMedium,
-                            LocalContentColor provides HertzGlass.contentOnGlass(),
-                        ) {
-                            text()
-                        }
-                    }
-                }
-                FlowRow(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = HertzDimensions.GridXLarge),
-                    maxItemsInEachRow = 2,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        HertzDimensions.ControlGap,
-                        Alignment.End,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                        .padding(HertzDimensions.GridXXLarge),
                 ) {
-                    dismissButton?.invoke()
-                    confirmButton()
+                    if (icon != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = HertzDimensions.RowSpacing),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            icon()
+                        }
+                    }
+                    if (title != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = HertzDimensions.GridMedium),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalTextStyle provides MaterialTheme.typography.titleLarge,
+                                LocalContentColor provides HertzGlass.contentOnGlass(),
+                            ) {
+                                title()
+                            }
+                        }
+                    }
+                    if (text != null) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            CompositionLocalProvider(
+                                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                                LocalContentColor provides HertzGlass.contentOnGlass(),
+                            ) {
+                                text()
+                            }
+                        }
+                    }
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = HertzDimensions.GridXLarge),
+                        maxItemsInEachRow = 2,
+                        horizontalArrangement = Arrangement.spacedBy(
+                            HertzDimensions.ControlGap,
+                            Alignment.End,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                    ) {
+                        dismissButton?.invoke()
+                        confirmButton()
+                    }
                 }
             }
         }

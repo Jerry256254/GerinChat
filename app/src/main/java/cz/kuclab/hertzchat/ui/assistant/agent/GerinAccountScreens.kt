@@ -43,6 +43,7 @@ import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -282,6 +283,7 @@ internal fun AccountConnectorsFeature(
             item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_account_connectors_empty)) }
         }
         items(providers.size, key = { index -> providers[index].id }) { index ->
+            HertzListRow {
             val provider = providers[index]
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
@@ -346,6 +348,7 @@ internal fun AccountConnectorsFeature(
                         modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                     )
                 }
+            }
             }
         }
     }
@@ -686,6 +689,7 @@ internal fun AccountGmailFeature(
                     gmail.accounts.size,
                     key = { index -> "gmail-${gmail.accounts[index].address}-[$index]" },
                 ) { index ->
+                    HertzListRow {
                     val account = gmail.accounts[index]
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
@@ -730,6 +734,7 @@ internal fun AccountGmailFeature(
                             )
                             AccountErrorLine(email.lastError)
                         }
+                    }
                     }
                 }
             }
@@ -872,6 +877,7 @@ internal fun AccountSchedulesFeature(
             item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_account_schedules_empty)) }
         }
         items(tasks.size, key = { index -> tasks[index].id }) { index ->
+            HertzListRow {
             val task = tasks[index]
             ScheduleTaskCard(
                 task = task,
@@ -880,6 +886,7 @@ internal fun AccountSchedulesFeature(
                 onResume = { viewModel.scheduleAction("resume", task.id) {} },
                 onDelete = { deleteTarget = task },
             )
+            }
         }
     }
     val pendingDelete = deleteTarget
@@ -1071,10 +1078,12 @@ internal fun AccountBrainFeature(
                 }
             }
             items(brain.nodes.size, key = { index -> brain.nodes[index].id }) { index ->
+                HertzListRow {
                 BrainNodeCard(
                     node = brain.nodes[index],
                     onOpen = { viewModel.loadBrainNode(brain.nodes[index].id) },
                 )
+                }
             }
         }
     }
@@ -1178,10 +1187,12 @@ internal fun AccountSkillsFeature(
                 }
             }
             items(skills.skills.size, key = { index -> skills.skills[index].path }) { index ->
+                HertzListRow {
                 SkillCard(
                     skill = skills.skills[index],
                     onOpen = { viewModel.loadSkillDetail(skills.skills[index].path) },
                 )
+                }
             }
         }
     }
@@ -1227,6 +1238,7 @@ internal fun AccountBehaviorFeature(
         }
         if (behavior != null) {
             items(behavior.options, key = { option -> option }) { option ->
+                HertzListRow {
                 val selected = option == behavior.behavior
                 AppCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -1264,6 +1276,7 @@ internal fun AccountBehaviorFeature(
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -1348,10 +1361,12 @@ internal fun AccountDreamsFeature(
                 }
             }
             items(dreams.files.size, key = { index -> dreams.files[index].name }) { index ->
+                HertzListRow {
                 DreamFileCard(
                     file = dreams.files[index],
                     onOpen = { viewModel.loadDreamFile(dreams.files[index].name) },
                 )
+                }
             }
         }
     }
@@ -1448,6 +1463,7 @@ internal fun AccountTimeZoneFeature(
                 )
             }
             items(zones, key = { zone -> zone }) { zone ->
+                HertzListRow {
                 TimeZoneRow(
                     text = zone,
                     selected = selected == zone,
@@ -1458,6 +1474,7 @@ internal fun AccountTimeZoneFeature(
                         }
                     },
                 )
+                }
             }
         }
     }

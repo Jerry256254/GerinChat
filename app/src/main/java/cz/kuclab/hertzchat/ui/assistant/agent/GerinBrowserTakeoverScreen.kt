@@ -1,6 +1,11 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,9 +55,11 @@ import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.net.URI
 import kotlin.math.min
@@ -66,6 +73,7 @@ fun GerinBrowserTakeoverScreen(
     BackHandler(enabled = !state.finishing) { viewModel.finish("cancel", onClosed) }
     var typed by remember { mutableStateOf("") }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
+    HertzScreenAppear(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -105,7 +113,13 @@ fun GerinBrowserTakeoverScreen(
             FeatureMessage(text = featureErrorText(state.errorCode!!), error = true)
         }
         val tabs = state.tabs?.tabs.orEmpty()
-        if (tabs.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = tabs.isNotEmpty(),
+            enter = fadeIn(HertzMotion.overlayEnterSpec()) +
+                expandVertically(HertzMotion.overlayEnterSpec()),
+            exit = fadeOut(HertzMotion.overlayExitSpec()) +
+                shrinkVertically(HertzMotion.overlayExitSpec()),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -148,14 +162,10 @@ fun GerinBrowserTakeoverScreen(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (preview != null) {
-                Image(
-                    bitmap = preview.asImageBitmap(),
-                    contentDescription = stringResource(R.string.gerin_handover_preview),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
+            // Fade only the first appearance. Later 500 ms frames replace the
+            // bitmap in place so the preview does not flash on every refresh.
+            TakeoverPreview(preview = preview)
+            if (preview == null) {
                 Text(
                     text = stringResource(R.string.gerin_handover_no_preview),
                     style = MaterialTheme.typography.bodyMedium,
@@ -227,6 +237,25 @@ fun GerinBrowserTakeoverScreen(
                 filled = false,
                 enabled = !state.finishing,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    }
+}
+
+@Composable
+private fun TakeoverPreview(preview: android.graphics.Bitmap?) {
+    AnimatedVisibility(
+        visible = preview != null,
+        enter = fadeIn(HertzMotion.overlayEnterSpec()),
+        exit = fadeOut(HertzMotion.overlayExitSpec()),
+    ) {
+        if (preview != null) {
+            Image(
+                bitmap = preview.asImageBitmap(),
+                contentDescription = stringResource(R.string.gerin_handover_preview),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
             )
         }
     }

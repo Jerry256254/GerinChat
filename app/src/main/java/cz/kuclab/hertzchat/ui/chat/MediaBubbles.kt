@@ -67,6 +67,7 @@ import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.common.MediaViewerNoticeBus
 import cz.kuclab.hertzchat.ui.common.Strands
 import cz.kuclab.hertzchat.ui.common.glassClickable
@@ -417,6 +418,7 @@ private fun MediaViewerDialog(
         } else {
             null
         }
+        HertzScreenAppear(Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().background(HertzScrim)) {
             // Never wrap the mixed pager in Haze: video pages host PlayerView.
             // Each ordinary Compose photo page owns one source/state; chrome uses
@@ -459,6 +461,7 @@ private fun MediaViewerDialog(
                     .align(Alignment.TopCenter)
                     .padding(top = HertzDimensions.BarContentTop),
             )
+        }
         }
     }
 }

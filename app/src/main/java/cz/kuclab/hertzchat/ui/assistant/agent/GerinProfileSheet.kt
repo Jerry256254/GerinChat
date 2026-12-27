@@ -2,8 +2,10 @@ package cz.kuclab.hertzchat.ui.assistant.agent
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -295,8 +297,10 @@ private fun ProfileDrawer(
             }
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(HertzMotion.containerSpec()),
-                exit = fadeOut(HertzMotion.overlayExitSpec()),
+                enter = fadeIn(HertzMotion.containerSpec()) +
+                    expandVertically(HertzMotion.containerSpec()),
+                exit = fadeOut(HertzMotion.overlayExitSpec()) +
+                    shrinkVertically(HertzMotion.overlayExitSpec()),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     entries.forEach { entry ->

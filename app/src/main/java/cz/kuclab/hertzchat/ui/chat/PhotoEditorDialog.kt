@@ -65,6 +65,7 @@ import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassSlider
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzDrawColors
 import cz.kuclab.hertzchat.ui.theme.HertzDrawRed
@@ -323,6 +324,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
 
     Dialog(onDismissRequest = { cancelEditor() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         ClearDialogWindowEffects()
+        HertzScreenAppear(Modifier.fillMaxSize()) {
         GlassSurface(
             modifier = Modifier
                 .fillMaxSize()
@@ -607,6 +609,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                 }
             }
             }
+        }
         }
     }
 }

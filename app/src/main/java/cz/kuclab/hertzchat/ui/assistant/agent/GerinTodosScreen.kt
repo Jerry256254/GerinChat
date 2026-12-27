@@ -1,5 +1,7 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +37,9 @@ import cz.kuclab.hertzchat.network.agent.account.AccountTodos
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
 internal data class TodoVisibleLists(
@@ -116,7 +120,7 @@ internal fun TodosFeature(
                 }
             } else {
                 items(visible.open, key = { item -> "open-${list.id}-${item.id}" }) { item ->
-                    TodoTaskRow(item = item, completed = false)
+                    HertzListRow { TodoTaskRow(item = item, completed = false) }
                 }
             }
             if (visible.done.isNotEmpty()) {
@@ -129,7 +133,7 @@ internal fun TodosFeature(
                 }
                 if (completedExpanded) {
                     items(visible.done, key = { item -> "done-${list.id}-${item.id}" }) { item ->
-                        TodoTaskRow(item = item, completed = true)
+                        HertzListRow { TodoTaskRow(item = item, completed = true) }
                     }
                 }
             }
@@ -182,7 +186,11 @@ private fun TodoSwitchSegment(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fill = if (selected) HertzGlass.fillRaised() else HertzGlass.fill().copy(alpha = 0f)
+    val fill by animateColorAsState(
+        targetValue = if (selected) HertzGlass.fillRaised() else HertzGlass.fill().copy(alpha = 0f),
+        animationSpec = HertzMotion.microSpec(),
+        label = "todoSwitchFill",
+    )
     Box(
         modifier = modifier
             .clip(HertzShapes.Control)
@@ -256,6 +264,11 @@ private fun TodoTaskRow(item: AccountTodoItem, completed: Boolean) {
                 if (note.isNotEmpty()) {
                     var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
                     var canExpand by remember(item.id, note) { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(HertzMotion.containerSpec()),
+                    ) {
                     Text(
                         text = note,
                         style = MaterialTheme.typography.bodySmall,
@@ -277,6 +290,7 @@ private fun TodoTaskRow(item: AccountTodoItem, completed: Boolean) {
                             onClick = { expanded = !expanded },
                             modifier = Modifier.padding(top = HertzDimensions.Grid),
                         )
+                    }
                     }
                 }
             }

@@ -3,7 +3,13 @@ package cz.kuclab.hertzchat.ui.assistant.agent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -672,25 +678,36 @@ fun GerinAgentScreen(
                 featureViewModel.closeAll()
             },
         ) {
-            val feature = activeFeature
-            if (feature == null) {
-                GerinProfileContent(
-                    state = state,
-                    mascotState = mascotState,
-                    viewModel = featureViewModel,
-                    onOpenFeature = featureViewModel::open,
-                    onLogout = {
-                        profileOpen = false
-                        featureViewModel.closeAll()
-                        confirmRevoke = true
-                    },
-                )
-            } else {
-                GerinFeatureContent(
-                    feature = feature,
-                    viewModel = featureViewModel,
-                    onBack = featureViewModel::close,
-                )
+            val featureEnter = HertzMotion.containerSpec<Float>()
+            val featureExit = HertzMotion.overlayExitSpec<Float>()
+            AnimatedContent(
+                targetState = activeFeature,
+                transitionSpec = {
+                    (fadeIn(featureEnter) togetherWith fadeOut(featureExit))
+                        .using(SizeTransform(clip = false) { _, _ -> snap() })
+                },
+                contentKey = { feature -> feature?.name ?: "profile" },
+                label = "gerinProfileFeature",
+            ) { feature ->
+                if (feature == null) {
+                    GerinProfileContent(
+                        state = state,
+                        mascotState = mascotState,
+                        viewModel = featureViewModel,
+                        onOpenFeature = featureViewModel::open,
+                        onLogout = {
+                            profileOpen = false
+                            featureViewModel.closeAll()
+                            confirmRevoke = true
+                        },
+                    )
+                } else {
+                    GerinFeatureContent(
+                        feature = feature,
+                        viewModel = featureViewModel,
+                        onBack = featureViewModel::close,
+                    )
+                }
             }
         }
     }

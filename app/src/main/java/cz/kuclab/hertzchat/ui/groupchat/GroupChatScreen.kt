@@ -80,6 +80,7 @@ import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
+import cz.kuclab.hertzchat.ui.common.HertzCrossfade
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.MessageEntrance
 import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
@@ -342,34 +343,38 @@ fun GroupChatScreen(
                 }
             }
             }
-            if (searchOpen) {
-                ChatSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    matchIndex = matchPos,
-                    matchCount = matchIds.size,
-                    onPrev = { if (matchIds.isNotEmpty()) matchPos = (matchPos - 1 + matchIds.size) % matchIds.size },
-                    onNext = { if (matchIds.isNotEmpty()) matchPos = (matchPos + 1) % matchIds.size },
-                    onClose = { searchOpen = false; searchQuery = "" },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = HertzDimensions.Grid),
-                    hazeState = hazeState,
-                )
-            } else {
-                FloatingGroupBar(
-                    groupName = groupName,
-                    memberCount = members.size + 1,
-                    onBack = onBack,
-                    onMembers = { membersDialogOpen = true },
-                    overflowOpen = menuOpen,
-                    onOverflowChange = { menuOpen = it },
-                    onSearch = { searchOpen = true },
-                    onClear = { confirmClear = true },
-                    onLeave = { confirmLeave = true },
-                    isOwner = isOwner,
-                    onDeleteGroup = { confirmDeleteGroup = true },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    hazeState = hazeState,
-                )
+            HertzCrossfade(
+                target = searchOpen,
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) { open ->
+                if (open) {
+                    ChatSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        matchIndex = matchPos,
+                        matchCount = matchIds.size,
+                        onPrev = { if (matchIds.isNotEmpty()) matchPos = (matchPos - 1 + matchIds.size) % matchIds.size },
+                        onNext = { if (matchIds.isNotEmpty()) matchPos = (matchPos + 1) % matchIds.size },
+                        onClose = { searchOpen = false; searchQuery = "" },
+                        modifier = Modifier.padding(top = HertzDimensions.Grid),
+                        hazeState = hazeState,
+                    )
+                } else {
+                    FloatingGroupBar(
+                        groupName = groupName,
+                        memberCount = members.size + 1,
+                        onBack = onBack,
+                        onMembers = { membersDialogOpen = true },
+                        overflowOpen = menuOpen,
+                        onOverflowChange = { menuOpen = it },
+                        onSearch = { searchOpen = true },
+                        onClear = { confirmClear = true },
+                        onLeave = { confirmLeave = true },
+                        isOwner = isOwner,
+                        onDeleteGroup = { confirmDeleteGroup = true },
+                        hazeState = hazeState,
+                    )
+                }
             }
             // The composer floats over the thread like the top bar does - same
             // frosted island, messages scroll behind it.

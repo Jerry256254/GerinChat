@@ -67,6 +67,7 @@ import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
@@ -163,16 +164,18 @@ fun LocalFileViewerOverlay(
     onBack: () -> Unit,
     onDownload: (() -> Unit)?,
 ) {
-    LocalFileViewerScaffold(
-        name = name,
-        file = file,
-        mime = mime,
-        waiting = false,
-        missing = false,
-        snackbar = remember { SnackbarHostState() },
-        onBack = onBack,
-        onDownload = onDownload,
-    )
+    HertzScreenAppear(Modifier.fillMaxSize()) {
+        LocalFileViewerScaffold(
+            name = name,
+            file = file,
+            mime = mime,
+            waiting = false,
+            missing = false,
+            snackbar = remember { SnackbarHostState() },
+            onBack = onBack,
+            onDownload = onDownload,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

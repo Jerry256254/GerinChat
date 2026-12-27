@@ -60,6 +60,8 @@ import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzListHost
+import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -127,6 +129,7 @@ internal fun FeaturePage(
                 vertical = HertzDimensions.ScreenPadding,
             ),
         )
+        HertzListHost {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -180,6 +183,7 @@ internal fun FeaturePage(
                 }
             }
             content()
+        }
         }
     }
 }
@@ -244,6 +248,7 @@ private fun MemoryFeature(
             item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_memory_empty)) }
         }
         itemsIndexed(state.entries, key = { index, entry -> "$index:${entry.hashCode()}" }) { index, entry ->
+            HertzListRow {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
                     Text(text = entry, style = MaterialTheme.typography.bodyMedium)
@@ -266,6 +271,7 @@ private fun MemoryFeature(
                         )
                     }
                 }
+            }
             }
         }
         item(key = "add") {
@@ -427,6 +433,7 @@ private fun SpacesFeature(
             FeatureEmpty(stringResource(R.string.gerin_spaces_empty))
         }
         items(spaces, key = { it.id }) { space ->
+            HertzListRow {
             SpaceCard(
                 space = space,
                 busy = busy,
@@ -441,6 +448,7 @@ private fun SpacesFeature(
                 onRename = { editor = SpaceEditor(space.id, space.name) },
                 onDelete = { deleteId = space.id },
             )
+            }
         }
         if (pagination.hasMore) {
             item(key = "more") {
@@ -837,6 +845,7 @@ private fun GalleryFeature(
             FeatureEmpty(stringResource(R.string.gerin_gallery_empty))
         }
         items(spaces, key = { it.id }) { space ->
+            HertzListRow {
             GalleryCard(
                 space = space,
                 onOpen = { detailSpace = space },
@@ -848,6 +857,7 @@ private fun GalleryFeature(
                     viewModel.showNotice(if (copied) "LINK_COPIED" else "COPY_FAILED")
                 },
             )
+            }
         }
         if (pagination.hasMore) {
             item(key = "more") {
@@ -1003,12 +1013,14 @@ private fun FilesFeature(
             FeatureEmpty(stringResource(R.string.gerin_files_empty))
         }
         items(files, key = { it.id }) { file ->
+            HertzListRow {
             FileCard(
                 file = file,
                 busy = busy,
                 onDownload = { viewModel.downloadFile(file) },
                 onDelete = { deleteId = file.id },
             )
+            }
         }
         if (hasMore) {
             item(key = "more") {
@@ -1106,6 +1118,7 @@ private fun DevicesFeature(
             item(key = "empty") { FeatureEmpty(stringResource(R.string.gerin_devices_empty)) }
         }
         items(state.links, key = { it.linkId }) { link ->
+            HertzListRow {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(HertzDimensions.CardPadding)) {
                     Row(
@@ -1164,6 +1177,7 @@ private fun DevicesFeature(
                         modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
                     )
                 }
+            }
             }
         }
     }
@@ -1259,12 +1273,14 @@ private fun VaultFeature(
                 FeatureEmpty(stringResource(R.string.gerin_vault_empty))
             }
             items(credentials, key = { it.id }) { credential ->
+                HertzListRow {
                 VaultCredentialCard(
                     credential = credential,
                     busy = busy,
                     onDelete = { credentialAction = CredentialAction(credential.id, false) },
                     onRevoke = { credentialAction = CredentialAction(credential.id, true) },
                 )
+                }
             }
         }
     }

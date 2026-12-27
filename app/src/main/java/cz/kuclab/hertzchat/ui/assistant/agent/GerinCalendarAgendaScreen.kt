@@ -43,6 +43,7 @@ import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.common.HertzTextField
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -172,6 +173,7 @@ internal fun CalendarAgendaFeature(
                         items = selectedEvents,
                         key = { _, event -> event.id },
                     ) { index, event ->
+                        HertzListRow {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (index > 0) {
                                 GlassDivider(
@@ -187,6 +189,7 @@ internal fun CalendarAgendaFeature(
                                 },
                                 onDelete = { pendingDelete = event },
                             )
+                        }
                         }
                     }
                 }

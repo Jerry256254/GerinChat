@@ -1,11 +1,17 @@
 package cz.kuclab.hertzchat.ui.common
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Videocam
@@ -13,7 +19,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +35,7 @@ import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.model.PayloadKind
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import java.io.File
 
@@ -44,13 +55,25 @@ fun PendingAttachmentsTray(
     onRemove: (PendingAttachment) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (attachments.isEmpty()) return
+    var shown by remember { mutableStateOf(attachments) }
+    SideEffect {
+        if (attachments.isNotEmpty()) shown = attachments
+    }
+    AnimatedVisibility(
+        visible = attachments.isNotEmpty(),
+        enter = fadeIn(animationSpec = HertzMotion.overlayEnterSpec()) +
+            expandVertically(animationSpec = HertzMotion.overlayEnterSpec(), expandFrom = Alignment.Bottom),
+        exit = fadeOut(animationSpec = HertzMotion.overlayExitSpec()) +
+            shrinkVertically(animationSpec = HertzMotion.overlayExitSpec(), shrinkTowards = Alignment.Bottom),
+    ) {
+    HertzListHost {
     androidx.compose.foundation.lazy.LazyRow(
         modifier = modifier.fillMaxWidth().padding(horizontal = HertzDimensions.BarHorizontalPadding),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(HertzDimensions.ControlGap),
     ) {
-        items(attachments.size, key = { attachments[it].file.absolutePath }) { index ->
-            val attachment = attachments[index]
+        items(shown, key = { it.file.absolutePath }) { attachment ->
+            Box(modifier = hertzAnimateItem()) {
+            HertzListAppear {
             Box(modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
                 // Only the thumbnail is clipped. The remove control is a sibling,
                 // so the rounded image frame can never cut off its icon or hit box.
@@ -127,6 +150,10 @@ fun PendingAttachmentsTray(
                     }
                 }
             }
+            }
+            }
         }
+    }
+    }
     }
 }

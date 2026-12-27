@@ -73,6 +73,8 @@ import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
+import cz.kuclab.hertzchat.ui.common.HertzListHost
+import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.blockedHatch
@@ -206,6 +208,7 @@ fun ChatListScreen(
                 )
             }
             } else {
+                HertzListHost {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -217,6 +220,7 @@ fun ChatListScreen(
                     verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing),
                 ) {
                 items(items, key = { chatListRowKey(it) }) { item ->
+                    HertzListRow {
                     ChatListRow(
                         item = item,
                         pinnedCount = pinnedCount,
@@ -234,6 +238,7 @@ fun ChatListScreen(
                         onBlock = { viewModel.block(item.contactId) },
                         onUnblock = { viewModel.unblock(item.contactId) },
                     )
+                    }
                 }
                 if (!hasRealChatThreads(items)) {
                     item {
@@ -268,6 +273,7 @@ fun ChatListScreen(
                         }
                     }
                 }
+            }
             }
             }
             }

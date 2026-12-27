@@ -2,6 +2,7 @@ package cz.kuclab.hertzchat.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,12 +59,15 @@ import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
 import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
+import cz.kuclab.hertzchat.ui.common.HertzListHost
+import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.common.LanguagePickerRow
 import cz.kuclab.hertzchat.ui.common.glassClickable
 import cz.kuclab.hertzchat.ui.common.glassFocusRing
 import cz.kuclab.hertzchat.ui.common.glassPressAlpha
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
+import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -86,6 +90,7 @@ fun SettingsScreen(
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         Box(modifier = Modifier.fillMaxSize().haze(hazeState, HertzGlass.hazeStyle())) {
         GlassAmbientBackground()
+        HertzListHost {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = HertzDimensions.ScreenPadding),
             contentPadding = PaddingValues(
@@ -93,8 +98,9 @@ fun SettingsScreen(
                 bottom = HertzDimensions.SectionSpace,
             ),
         ) {
-            item { SectionTitle(Icons.Filled.Language, stringResource(R.string.settings_section_language), top = HertzDimensions.NoSpace) }
+            item { HertzListRow { SectionTitle(Icons.Filled.Language, stringResource(R.string.settings_section_language), top = HertzDimensions.NoSpace) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     LanguagePickerRow(
                         label = stringResource(R.string.settings_language_label),
@@ -103,10 +109,12 @@ fun SettingsScreen(
                         showIcon = false,
                     )
                 }
+                }
             }
 
-            item { SectionTitle(Icons.Filled.Notifications, stringResource(R.string.settings_section_notifications)) }
+            item { HertzListRow { SectionTitle(Icons.Filled.Notifications, stringResource(R.string.settings_section_notifications)) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     SettingsSwitchRow(
                         icon = null,
@@ -124,10 +132,12 @@ fun SettingsScreen(
                         onCheckedChange = viewModel::setPushWakeEnabled,
                     )
                 }
+                }
             }
 
-            item { SectionTitle(Icons.Filled.Lock, stringResource(R.string.settings_section_privacy)) }
+            item { HertzListRow { SectionTitle(Icons.Filled.Lock, stringResource(R.string.settings_section_privacy)) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     SettingsTapRow(
                         icon = null,
@@ -136,10 +146,12 @@ fun SettingsScreen(
                         onClick = onOpenContacts,
                     )
                 }
+                }
             }
 
-            item { SectionTitle(Icons.Filled.SmartToy, stringResource(R.string.settings_section_assistant)) }
+            item { HertzListRow { SectionTitle(Icons.Filled.SmartToy, stringResource(R.string.settings_section_assistant)) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     SettingsTapRow(
                         icon = null,
@@ -148,19 +160,23 @@ fun SettingsScreen(
                         onClick = onOpenGerin,
                     )
                 }
+                }
             }
 
-            item { SectionTitle(Icons.Filled.Storage, stringResource(R.string.settings_section_media)) }
+            item { HertzListRow { SectionTitle(Icons.Filled.Storage, stringResource(R.string.settings_section_media)) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     MediaQualityRow(current = settings.mediaQuality, onChange = viewModel::setMediaQuality)
                     GlassDivider(modifier = Modifier.padding(vertical = HertzDimensions.GridMedium))
                     StorageRow(bytes = mediaBytes, onClear = { confirmClearMedia = true })
                 }
+                }
             }
 
-            item { SectionTitle(Icons.Filled.SystemUpdate, stringResource(R.string.settings_section_updates)) }
+            item { HertzListRow { SectionTitle(Icons.Filled.SystemUpdate, stringResource(R.string.settings_section_updates)) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     UpdateCheckRow(
                         currentVersion = viewModel.currentVersion,
@@ -173,10 +189,12 @@ fun SettingsScreen(
                         onOpenInstallSettings = viewModel::openInstallSettings,
                     )
                 }
+                }
             }
 
-            item { SectionTitle(Icons.Filled.Info, stringResource(R.string.settings_section_about)) }
+            item { HertzListRow { SectionTitle(Icons.Filled.Info, stringResource(R.string.settings_section_about)) } }
             item {
+                HertzListRow {
                 SettingsCard {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -202,7 +220,9 @@ fun SettingsScreen(
                         )
                     }
                 }
+                }
             }
+        }
         }
         }
         GlassBar(
@@ -279,7 +299,9 @@ private fun SettingsTapRow(
 private fun SettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridLarge),
+            modifier = Modifier
+                .padding(horizontal = HertzDimensions.GridXLarge, vertical = HertzDimensions.GridLarge)
+                .animateContentSize(HertzMotion.containerSpec()),
             content = content,
         )
     }
