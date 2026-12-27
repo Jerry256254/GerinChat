@@ -46,19 +46,53 @@ fun rememberGerinAgentMessageRows(
     // just-sent outgoing row is appended immediately because user text is cheap.
     var rows by remember { mutableStateOf<List<GerinAgentMessageRow>>(emptyList()) }
     LaunchedEffect(messages, spaces) {
-        rows = withContext(Dispatchers.Default) {
+        val mapped = withContext(Dispatchers.Default) {
             gerinAgentMessageRows(messages, spaces)
         }
+        // Keep the rows already on screen if a later mapping is still catching up
+        // with a shorter list. New ids are appended by visibleGerinAgentRows.
+        rows = mapped
+    }
+    return visibleGerinAgentRows(rows, messages, spaces)
+}
+
+/**
+ * First paint must show the local transcript immediately. An empty mapped list
+ * while messages are already loaded is the open-chat delay; map those rows now
+ * instead of waiting for the background pass. Later syncs keep the previous
+ * rows until the new mapping arrives, and a just-sent outgoing row is appended
+ * immediately because user text is cheap.
+ */
+internal fun visibleGerinAgentRows(
+    mapped: List<GerinAgentMessageRow>,
+    messages: List<AgentMessage>,
+    spaces: List<AgentSpace> = emptyList(),
+): List<GerinAgentMessageRow> {
+    val base = when {
+        messages.isEmpty() -> emptyList()
+        mapped.isEmpty() -> gerinAgentMessageRows(messages, spaces)
+        mapped.size < messages.size && mapped.none { row ->
+            messages.any { it.messageId == row.message.messageId }
+        } -> gerinAgentMessageRows(messages, spaces)
+        else -> mapped
     }
     val newest = messages.lastOrNull()
-    if (newest != null && newest.fromMe && rows.none { row ->
+    if (newest != null && newest.fromMe && base.none { row ->
             row.message.messageId == newest.messageId ||
                 (newest.clientMessageId != null && row.message.clientMessageId == newest.clientMessageId)
         }
     ) {
-        return rows + gerinAgentMessageRows(listOf(newest), spaces)
+        return base + gerinAgentMessageRows(listOf(newest), spaces)
     }
-    return rows
+    if (base.size >= messages.size) return base
+    val known = base.mapTo(HashSet()) { it.message.messageId }
+    val missing = messages.filter { it.messageId !in known }
+    if (missing.isEmpty()) return base
+    return (base + gerinAgentMessageRows(missing, spaces)).sortedWith(
+        compareBy<GerinAgentMessageRow> { it.message.createdAtEpochMs }
+            .thenBy { it.message.seq }
+            .thenBy { it.message.messageId },
+    )
 }
 
 private data class CachedAgentRow(

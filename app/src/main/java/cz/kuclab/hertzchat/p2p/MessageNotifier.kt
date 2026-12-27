@@ -33,6 +33,9 @@ private const val FRIEND_REQUEST_TAG = "friend_requests"
 private const val ACTION_OPEN_MESSAGE = "cz.kuclab.gerinchat.action.OPEN_MESSAGE"
 private const val ACTION_OPEN_REQUEST = "cz.kuclab.gerinchat.action.OPEN_REQUEST"
 
+internal fun notificationBelongsToThread(tag: String?, threadId: String): Boolean =
+    tag == threadId
+
 /** Turns incoming messages / friend requests into an actual heads-up notification - the foreground service alone is deliberately silent. */
 @Singleton
 class MessageNotifier @Inject constructor(
@@ -91,8 +94,20 @@ class MessageNotifier @Inject constructor(
         )
     }
 
-    /** Cancels exactly the logical messages that became visible; newer unread alerts stay posted. */
+    /**
+     * Opening a contact or group, including from any one of its alerts, clears
+     * every notification for that thread. The user does not tap each one.
+     */
+    fun dismissThread(threadId: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications
+            .filter { notification -> notificationBelongsToThread(notification.tag, threadId) }
+            .forEach { notification -> manager.cancel(notification.tag, notification.id) }
+    }
+
+    /** Kept for callers that still pass the rows that became visible. */
     fun dismissMessages(threadId: String, messages: List<MessageEntity>) {
+        dismissThread(threadId)
         val manager = context.getSystemService(NotificationManager::class.java)
         messages.asSequence()
             .filter { !it.fromMe }

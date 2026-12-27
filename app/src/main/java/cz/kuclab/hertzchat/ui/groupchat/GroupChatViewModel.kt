@@ -114,8 +114,12 @@ class GroupChatViewModel @Inject constructor(
 
     /** Composition owns visibility so forward navigation cannot leave a hidden thread marked open. */
     fun setThreadVisible(visible: Boolean) {
-        if (visible) activeChatTracker.setActiveThread(groupId)
-        else activeChatTracker.clearActiveThread(groupId)
+        if (visible) {
+            activeChatTracker.setActiveThread(groupId)
+            messageNotifier.dismissThread(groupId)
+        } else {
+            activeChatTracker.clearActiveThread(groupId)
+        }
     }
 
     override fun onCleared() {

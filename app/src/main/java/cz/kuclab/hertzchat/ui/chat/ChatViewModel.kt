@@ -106,8 +106,12 @@ class ChatViewModel @Inject constructor(
 
     /** Composition owns visibility so forward navigation cannot leave a hidden thread marked open. */
     fun setThreadVisible(visible: Boolean) {
-        if (visible) activeChatTracker.setActiveThread(contactId)
-        else activeChatTracker.clearActiveThread(contactId)
+        if (visible) {
+            activeChatTracker.setActiveThread(contactId)
+            messageNotifier.dismissThread(contactId)
+        } else {
+            activeChatTracker.clearActiveThread(contactId)
+        }
     }
 
     override fun onCleared() {

@@ -42,6 +42,38 @@ fun dedupeConversationMessages(
     )
 }
 
+/**
+ * Cloud sync republishes the local timeline. Keep every already visible row and
+ * only replace a row when the loaded copy is the same message, then append new ids.
+ * An empty load never blanks a transcript that is already on screen.
+ */
+fun mergePublishedAgentHistory(
+    previous: List<AgentMessage>,
+    loaded: List<AgentMessage>,
+): List<AgentMessage> {
+    if (previous.isEmpty()) return loaded
+    if (loaded.isEmpty()) return previous
+    val loadedById = loaded.associateBy { it.messageId }
+    val loadedClients = loaded.mapNotNull { message ->
+        message.clientMessageId?.let { client -> "${message.sourceLinkId ?: message.linkId}:$client" to message }
+    }.toMap()
+    val retained = previous.filter { old ->
+        if (old.messageId in loadedById) return@filter false
+        val clientKey = old.clientMessageId?.let { client ->
+            "${old.sourceLinkId ?: old.linkId}:$client"
+        }
+        clientKey == null || clientKey !in loadedClients
+    }
+    if (retained.isEmpty()) return loaded
+    return (retained + loaded).sortedWith(
+        compareBy<AgentMessage>(
+            { it.createdAtEpochMs },
+            { it.seq },
+            { it.messageId },
+        ),
+    )
+}
+
 private fun AgentMessage.isCanonical(): Boolean = seq > 0L || messageId != clientMessageId
 
 private fun messageIdentity(

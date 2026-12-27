@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -181,7 +183,10 @@ fun ThreadInputBar(
                     // The overlay covers it fully, so stray taps can't land in it.
                     BasicTextField(
                         value = draft,
-                        onValueChange = onDraftChange,
+                        onValueChange = { onDraftChange(capitalizeChatDraft(it)) },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = HertzDimensions.Grid)
@@ -247,6 +252,31 @@ fun ThreadInputBar(
  * pinned by IslandShapeTest.
  */
 internal fun isSheetIsland(draft: String): Boolean = draft.contains('\n') || draft.length > 60
+
+/**
+ * Sentence capitalization for the shared message composer. The first letter and
+ * the first letter after `.`, `!`, `?` or a line break are uppercased. Length is
+ * preserved so the caret does not jump while typing.
+ */
+internal fun capitalizeChatDraft(text: String, locale: java.util.Locale = java.util.Locale.getDefault()): String {
+    if (text.isEmpty()) return text
+    val chars = text.toCharArray()
+    var capitalizeNext = true
+    for (index in chars.indices) {
+        val current = chars[index]
+        when {
+            capitalizeNext && current.isLetter() -> {
+                val titled = current.titlecase(locale)
+                if (titled.length == 1) chars[index] = titled[0]
+                capitalizeNext = false
+            }
+            current == '.' || current == '!' || current == '?' || current == '\n' -> capitalizeNext = true
+            !current.isWhitespace() && current != '"' && current != '\'' && current != '«' &&
+                current != '(' && current != '„' && current != '“' -> capitalizeNext = false
+        }
+    }
+    return String(chars)
+}
 
 /** Distance from the screen edge to a composer side icon's logical touch center. */
 internal fun composerSideIconCenterFromEdge(rowHorizontalPadding: Dp): Dp =

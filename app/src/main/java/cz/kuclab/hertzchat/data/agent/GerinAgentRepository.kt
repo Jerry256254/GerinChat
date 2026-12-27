@@ -62,8 +62,6 @@ import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.features.GerinFilesApi
 import cz.kuclab.hertzchat.network.agent.features.GerinHistoryApi
 import cz.kuclab.hertzchat.network.agent.features.GerinHistoryContract
-import cz.kuclab.hertzchat.network.agent.features.agentDeleteErrorAction
-import cz.kuclab.hertzchat.network.agent.features.AgentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.features.verifyFileChecksum
 import cz.kuclab.hertzchat.network.agent.isAgentMimeAllowed
 import cz.kuclab.hertzchat.network.agent.isSupportedAgentDownloadMime
@@ -157,11 +155,10 @@ data class GerinAgentState(
     val activityStep: String? = null,
     /** Fourteen boolean activity codes from the job stream; empty when none received. */
     val activityTools: Map<String, Boolean> = emptyMap(),
-    /** History backfill and delete UI state; never a sync cursor. */
+    /** History backfill UI state; never a sync cursor. */
     val historyBusy: Boolean = false,
     val historyHasMore: Boolean = false,
     val historyErrorCode: String? = null,
-    val deleteInProgressId: String? = null,
 )
 
 data class GerinAgentNotice(val code: String)
@@ -296,12 +293,10 @@ class GerinAgentRepository @Inject constructor(
                 syncNowInternal()
                 retryOutboxInternal()
                 ensureStreamStarted()
-                // Stale-while-revalidate: restoreLocalSession already published
-                // the Room cache and cursor sync keeps it current, so a full
-                // server backfill only runs when this link never completed one
-                // (first open after pairing or an interrupted backfill).
-                val restoredLinkId = currentLink?.linkId
-                if (restoredLinkId == null || !oauthStore.isHistoryBackfilled(restoredLinkId)) {
+                // Local Room history is already on screen. Cloud backfill only
+                // inserts messages that are not cached yet and never blanks the
+                // visible transcript while it runs.
+                if (currentLink?.linkId != null) {
                     backfillHistory(silentIfCached = true)
                 }
             } catch (error: Throwable) {
@@ -319,6 +314,7 @@ class GerinAgentRepository @Inject constructor(
         currentLink = link
         terminalJobs.replaceForLink(link.linkId, oauthStore.loadTerminatedJobs(link.linkId))
         loadMessages(link.linkId)
+        if (foreground) notifier.cancelAllForLink(link.linkId)
         val activeJobs = oauthStore.loadActiveJobs(link.linkId)
         _state.update {
             it.copy(
@@ -555,7 +551,10 @@ class GerinAgentRepository @Inject constructor(
 
     fun startForeground() {
         foreground = true
-        scope.launch { markCurrentMessagesNotified() }
+        scope.launch {
+            markCurrentMessagesNotified()
+            currentLink?.linkId?.let { notifier.cancelAllForLink(it) }
+        }
         ensureStreamStarted()
     }
 
@@ -903,20 +902,6 @@ class GerinAgentRepository @Inject constructor(
         }
     }
 
-    /** Requests deletion; the new-seq message.deleted broadcast remains authoritative. */
-    fun deleteMessage(message: AgentMessage) {
-        scope.launch {
-            try {
-                deleteMessageInternal(message)
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                _notices.tryEmit(GerinAgentNotice("DELETE_FAILED"))
-            } finally {
-                _state.update { it.copy(deleteInProgressId = null) }
-            }
-        }
-    }
-
     private suspend fun backfillHistoryInternal(silentIfCached: Boolean = false) {
         val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
             ?: throw NotPairedException()
@@ -983,40 +968,6 @@ class GerinAgentRepository @Inject constructor(
             }
         } finally {
             _state.update { it.copy(historyBusy = false) }
-        }
-    }
-
-    private suspend fun deleteMessageInternal(message: AgentMessage) {
-        val session = currentSession ?: oauthStore.loadSession()?.also { currentSession = it }
-            ?: throw NotPairedException()
-        val link = ensureLink(session)
-        if (message.deleted || dao.findLink(message.linkId)?.conversationId != link.conversationId) {
-            throw AgentContractException("Message does not belong to the active conversation")
-        }
-        _state.update { it.copy(deleteInProgressId = message.messageId, errorCode = null) }
-        try {
-            withFreshAgentSession { valid ->
-                if (GerinHistoryContract.SCOPE_WRITE !in valid.scopes) {
-                    throw AgentContractException("History write scope is missing")
-                }
-                historyApi.deleteMessage(valid.accessToken, message.messageId)
-            }
-            // Do not tombstone or remove the row here. The broadcast may arrive
-            // through SSE or this immediate REST reconciliation.
-            try {
-                syncNowInternal()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Throwable) {
-                // The DELETE succeeded; a later sync can still deliver the event.
-            }
-        } catch (error: AgentApiException) {
-            val notice = when (agentDeleteErrorAction(error)) {
-                AgentDeleteErrorAction.MESSAGE_BUSY -> "MESSAGE_BUSY"
-                AgentDeleteErrorAction.MESSAGE_NOT_FOUND -> "MESSAGE_NOT_FOUND"
-                AgentDeleteErrorAction.FAIL -> "DELETE_FAILED"
-            }
-            _notices.tryEmit(GerinAgentNotice(notice))
         }
     }
 
@@ -2728,7 +2679,7 @@ class GerinAgentRepository @Inject constructor(
                 local.fromMe &&
                 (local.clientMessageId ?: local.messageId) !in persistedIds
         }
-        val next = mapped + pendingLocal
+        val next = mergePublishedAgentHistory(_messages.value, mapped + pendingLocal)
         if (next != _messages.value) _messages.value = next
     }
 

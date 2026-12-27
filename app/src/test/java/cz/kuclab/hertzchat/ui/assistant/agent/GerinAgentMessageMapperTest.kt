@@ -75,6 +75,16 @@ class GerinAgentMessageMapperTest {
     fun `outgoing messages map immediately and widget fences become structured cards`() {
         val outgoing = message("ahoj", fromMe = true, final = true).copy(seq = 0L)
         assertEquals("ahoj", gerinAgentMessageRows(listOf(outgoing)).single().message.text)
+        val history = listOf(
+            message("older", fromMe = true, final = true).copy(messageId = "u1", seq = 1L, createdAtEpochMs = 1L),
+            message("reply", fromMe = false, final = true).copy(messageId = "a1", seq = 2L, createdAtEpochMs = 2L),
+            outgoing.copy(messageId = "u2", clientMessageId = "u2", createdAtEpochMs = 3L),
+        )
+        val firstPaint = visibleGerinAgentRows(emptyList(), history)
+        assertEquals(listOf("u1", "a1", "u2"), firstPaint.map { it.message.messageId })
+        val previous = gerinAgentMessageRows(history.take(2))
+        val kept = visibleGerinAgentRows(previous, history)
+        assertEquals(listOf("u1", "a1", "u2"), kept.map { it.message.messageId })
 
         val widget = message(
             """

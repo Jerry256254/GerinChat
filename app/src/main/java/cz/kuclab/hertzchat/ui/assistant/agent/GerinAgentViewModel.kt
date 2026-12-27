@@ -243,8 +243,6 @@ class GerinAgentViewModel @Inject constructor(
 
     fun backfillHistory() = repository.backfillHistory()
 
-    fun deleteMessage(message: AgentMessage) = repository.deleteMessage(message)
-
     suspend fun previewMeta(fileId: String): AgentFilePreviewMeta =
         previewRepository.meta(fileId)
 

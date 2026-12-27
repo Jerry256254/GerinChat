@@ -236,7 +236,6 @@ fun GerinAgentScreen(
     var confirmResync by remember { mutableStateOf(false) }
     var previewTarget by remember { mutableStateOf<AgentPreviewTarget?>(null) }
     var localViewer by remember { mutableStateOf<GerinAgentDownload?>(null) }
-    var deleteTarget by remember { mutableStateOf<AgentMessage?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.stageAttachments(uris)
@@ -247,7 +246,6 @@ fun GerinAgentScreen(
             localViewer != null -> localViewer = null
             previewTarget != null -> previewTarget = null
             attachMenuOpen -> attachMenuOpen = false
-            deleteTarget != null -> deleteTarget = null
             activeFeature != null -> featureViewModel.close()
             profileOpen -> {
                 profileOpen = false
@@ -384,7 +382,6 @@ fun GerinAgentScreen(
                                 rows = rows,
                                 sharedPendingAngle = sharedPendingAngle,
                                 widgetLabels = widgetLabels,
-                                deleteInProgressId = state.deleteInProgressId,
                                 onAttachment = { message, attachment, open ->
                                     when {
                                         !open -> viewModel.download(message, attachment, false)
@@ -406,7 +403,6 @@ fun GerinAgentScreen(
                                         viewModel.notifyAttachmentOpenFailed()
                                     }
                                 },
-                                onDeleteRequest = { message -> deleteTarget = message },
                             )
                         }
                     }
@@ -415,7 +411,6 @@ fun GerinAgentScreen(
                             row = row,
                             sharedPendingAngle = sharedPendingAngle,
                             widgetLabels = widgetLabels,
-                            deleteInProgressId = state.deleteInProgressId,
                             onAttachment = { message, attachment, open ->
                                 when {
                                     !open -> viewModel.download(message, attachment, false)
@@ -437,7 +432,6 @@ fun GerinAgentScreen(
                                     viewModel.notifyAttachmentOpenFailed()
                                 }
                             },
-                            onDeleteRequest = { message -> deleteTarget = message },
                         )
                     }
                     if (state.hasLink && messages.isEmpty() && rows.isEmpty() && state.status == GerinAgentStatus.CONNECTED) {
@@ -702,19 +696,6 @@ fun GerinAgentScreen(
         }
     }
 
-    if (deleteTarget != null) {
-        val target = deleteTarget!!
-        GerinDeleteMessageDialog(
-            onConfirm = {
-                viewModel.deleteMessage(target)
-                deleteTarget = null
-            },
-            onDismiss = { deleteTarget = null },
-            title = stringResource(R.string.gerin_delete_message_title),
-            body = stringResource(R.string.gerin_delete_message_body),
-            deleteInProgress = state.deleteInProgressId == target.messageId,
-        )
-    }
 }
 
 @Composable
@@ -997,12 +978,10 @@ private fun LiveAnswerSlot(
     rows: List<GerinAgentMessageRow>,
     sharedPendingAngle: State<Float>,
     widgetLabels: GerinWidgetLabels,
-    deleteInProgressId: String?,
     onAttachment: (AgentMessage, AgentAttachment, Boolean) -> Unit,
     onRetryOutbox: () -> Unit,
     onOpenSpace: (GerinSpaceCard) -> Unit,
     onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
-    onDeleteRequest: (AgentMessage) -> Unit,
 ) {
     val draftRow = remember(draft) {
         draft?.let {
@@ -1033,12 +1012,10 @@ private fun LiveAnswerSlot(
         row = liveRow,
         sharedPendingAngle = sharedPendingAngle,
         widgetLabels = widgetLabels,
-        deleteInProgressId = if (showingFinal) deleteInProgressId else null,
         onAttachment = if (showingFinal) onAttachment else { _, _, _ -> },
         onRetryOutbox = if (showingFinal) onRetryOutbox else ({}),
         onOpenSpace = if (showingFinal) onOpenSpace else ({}),
         onOpenStructuredSpace = if (showingFinal) onOpenStructuredSpace else ({}),
-        onDeleteRequest = if (showingFinal) onDeleteRequest else ({}),
     )
 }
 
@@ -1047,16 +1024,13 @@ private fun AgentMessageRow(
     row: GerinAgentMessageRow,
     sharedPendingAngle: State<Float>,
     widgetLabels: GerinWidgetLabels,
-    deleteInProgressId: String?,
     onAttachment: (AgentMessage, AgentAttachment, Boolean) -> Unit,
     onRetryOutbox: () -> Unit,
     onOpenSpace: (GerinSpaceCard) -> Unit,
     onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
-    onDeleteRequest: (AgentMessage) -> Unit,
 ) {
     val message = row.message
     val structuredContent = row.structuredContent
-    val canDelete = !message.deleted && message.seq != 0L && deleteInProgressId != message.messageId
     Column(modifier = Modifier.fillMaxWidth()) {
         val group = row.group
         if (group == null) {
@@ -1099,11 +1073,6 @@ private fun AgentMessageRow(
                 },
                 animatePending = false,
                 pendingAngle = sharedPendingAngle,
-                onLongClick = if (canDelete) {
-                    { onDeleteRequest(message) }
-                } else {
-                    null
-                },
                 textRenderer = if (!message.fromMe) {
                     { entity ->
                         GerinStructuredContentView(
@@ -1290,9 +1259,6 @@ fun agentNoticeText(context: Context, code: String): String = context.getString(
         "CURSOR_EXPIRED" -> R.string.gerin_agent_notice_cursor
         "HISTORY_FAILED" -> R.string.gerin_agent_notice_history_failed
         "HISTORY_CONFLICT" -> R.string.gerin_agent_notice_history_conflict
-        "MESSAGE_BUSY" -> R.string.gerin_agent_notice_message_busy
-        "MESSAGE_NOT_FOUND" -> R.string.gerin_agent_notice_message_not_found
-        "DELETE_FAILED" -> R.string.gerin_agent_notice_delete_failed
         else -> R.string.gerin_agent_notice_generic
     },
 )

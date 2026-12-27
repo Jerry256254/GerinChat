@@ -28,16 +28,11 @@
     <string name="gerin_preview_error_invalid_request">Не удалось загрузить предпросмотр.</string>
     <string name="gerin_preview_error_network">Не удалось загрузить предпросмотр. Проверьте соединение.</string>
     <string name="gerin_preview_error_generic">Не удалось загрузить предпросмотр.</string>
-    <string name="gerin_delete_message_title">Удалить сообщение?</string>
-    <string name="gerin_delete_message_body">Это сообщение будет удалено для всех.</string>
     <string name="gerin_history_load_more">Загрузить старые сообщения</string>
     <string name="gerin_history_loading">Загрузка старых сообщений…</string>
     <string name="gerin_history_error">Не удалось загрузить старые сообщения.</string>
     <string name="gerin_agent_notice_history_failed">Не удалось загрузить историю.</string>
     <string name="gerin_agent_notice_history_conflict">Некоторые старые сообщения имели неверный формат и были пропущены.</string>
-    <string name="gerin_agent_notice_message_busy">Сообщение обрабатывается. Попробуйте ещё раз.</string>
-    <string name="gerin_agent_notice_message_not_found">Сообщение не найдено.</string>
-    <string name="gerin_agent_notice_delete_failed">Не удалось удалить сообщение.</string>
     <string name="gerin_tools_open">Инструменты</string>
     <string name="gerin_agent_draft_writing">Gerin печатает…</string>
     <string name="gerin_message_tools_label">Инструменты</string>

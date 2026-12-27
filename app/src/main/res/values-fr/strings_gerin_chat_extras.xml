@@ -28,16 +28,11 @@
     <string name="gerin_preview_error_invalid_request">Impossible de charger l\'aperçu.</string>
     <string name="gerin_preview_error_network">Impossible de charger l\'aperçu. Vérifiez la connexion.</string>
     <string name="gerin_preview_error_generic">Impossible de charger l\'aperçu.</string>
-    <string name="gerin_delete_message_title">Supprimer le message ?</string>
-    <string name="gerin_delete_message_body">Ce message sera supprimé pour tout le monde.</string>
     <string name="gerin_history_load_more">Charger les messages précédents</string>
     <string name="gerin_history_loading">Chargement des messages précédents…</string>
     <string name="gerin_history_error">Impossible de charger les messages précédents.</string>
     <string name="gerin_agent_notice_history_failed">Impossible de charger l\'historique.</string>
     <string name="gerin_agent_notice_history_conflict">Certains anciens messages avaient un format invalide et ont été ignorés.</string>
-    <string name="gerin_agent_notice_message_busy">Le message est en cours de traitement. Réessayez.</string>
-    <string name="gerin_agent_notice_message_not_found">Message introuvable.</string>
-    <string name="gerin_agent_notice_delete_failed">Impossible de supprimer le message.</string>
     <string name="gerin_tools_open">Outils</string>
     <string name="gerin_agent_draft_writing">Gerin écrit…</string>
     <string name="gerin_message_tools_label">Outils</string>

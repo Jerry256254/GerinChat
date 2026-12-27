@@ -131,4 +131,22 @@ class AgentConversationTest {
         val result = dedupeConversationMessages(listOf(metadataOnly, downloaded), preferredLinkId = "new")
         assertEquals("/tmp/a.txt", result.single().attachments.single().localPath)
     }
+
+    @Test
+    fun `published history stays visible and only appends new cloud rows`() {
+        val local = listOf(
+            message("old-user", seq = 1L, fromMe = true),
+            message("old-agent", seq = 2L, fromMe = false),
+            message("last-user", seq = 3L, fromMe = true),
+            message("last-agent", seq = 4L, fromMe = false),
+        )
+        assertEquals(local, mergePublishedAgentHistory(local, emptyList()))
+        val appended = mergePublishedAgentHistory(
+            local,
+            local + message("new-agent", seq = 5L, fromMe = false),
+        )
+        assertEquals(listOf("old-user", "old-agent", "last-user", "last-agent", "new-agent"), appended.map { it.messageId })
+        val partialCloud = mergePublishedAgentHistory(local, local.takeLast(2))
+        assertEquals(listOf("old-user", "old-agent", "last-user", "last-agent"), partialCloud.map { it.messageId })
+    }
 }
