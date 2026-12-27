@@ -92,7 +92,7 @@ class GerinFilesRepository @Inject constructor(
     suspend fun load() {
         withContext(Dispatchers.IO) {
             operationLock.withLock {
-                _busy.value = true
+                _busy.value = _files.value.isEmpty()
                 _errorCode.value = null
                 try {
                     val page = withSession(GerinFilesContract.SCOPE_READ) { session ->

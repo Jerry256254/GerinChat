@@ -121,11 +121,15 @@ class GerinAccountRepository internal constructor(
     private fun <T> beginRequest(
         state: MutableStateFlow<GerinAccountSectionState<T>>,
         expectedResetGeneration: Long? = null,
+        quietIfCached: Boolean = false,
     ): SectionRequest = synchronized(stateLock) {
         ensureResetGeneration(expectedResetGeneration)
         val currentResetGeneration = generation.get()
         val request = SectionRequest(currentResetGeneration, nextRequest(state))
-        state.update { it.copy(busy = true, errorCode = null) }
+        // A refresh of data already on screen stays quiet, so opening a section
+        // is not the moment the loading state appears.
+        val busy = !quietIfCached || state.value.data == null
+        state.update { it.copy(busy = busy, errorCode = null) }
         request
     }
 
@@ -621,7 +625,7 @@ class GerinAccountRepository internal constructor(
         expectedResetGeneration: Long? = null,
         fetch: suspend (AgentSession, isStale: () -> Boolean) -> T,
     ) {
-        val request = beginRequest(state, expectedResetGeneration)
+        val request = beginRequest(state, expectedResetGeneration, quietIfCached = true)
         try {
             val result = sessionAccess.withFreshSession { session ->
                 if (scope !in session.scopes) throw AgentScopeException(scope)

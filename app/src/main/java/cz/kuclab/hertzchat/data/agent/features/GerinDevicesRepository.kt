@@ -58,7 +58,7 @@ class GerinDevicesRepository internal constructor(
     /** GET /links. Failures retain the last known list and never log out on a network error. */
     suspend fun load() = mutex.withLock {
         val requestGeneration = generation.get()
-        _state.update { it.copy(busy = true, errorCode = null) }
+        _state.update { it.copy(busy = it.links.isEmpty() && it.errorCode == null, errorCode = null) }
         var requestLinkId: String? = null
         try {
             val links = sessionAccess.withFreshSession { session ->

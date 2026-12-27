@@ -123,7 +123,7 @@ internal class VaultRepositoryCore(
 
     /** Refreshes the credential metadata using the paired Bearer credential. */
     suspend fun list(): Boolean = mutex.withLock {
-        _busy.value = true
+        _busy.value = _credentials.value.isEmpty()
         _errorCode.value = null
         try {
             val generation = lockGeneration.get()

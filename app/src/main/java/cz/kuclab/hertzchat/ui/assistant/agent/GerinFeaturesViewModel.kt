@@ -136,8 +136,23 @@ class GerinFeaturesViewModel @Inject constructor(
     val accountTodos: StateFlow<GerinAccountSectionState<AccountTodos>> = accountRepository.todos
 
     private var resetJob: Job? = null
+    private var prefetchJob: Job? = null
     private var lifecycleGeneration = 0L
     private var galleryReturnToSpaces = false
+
+    /**
+     * Loads every profile section in the background so opening one is not the
+     * first network request. Failures stay on that section and do not stop the rest.
+     */
+    fun prefetchAll() {
+        if (prefetchJob?.isActive == true) return
+        prefetchJob = viewModelScope.launch {
+            resetJob?.join()
+            GerinFeature.entries.forEach { feature ->
+                launch { runCatching { refresh(feature) } }
+            }
+        }
+    }
 
     /** Loads the live Space list for message cards without opening the feature sheet. */
     fun ensureSpacesLoaded() {
@@ -201,6 +216,8 @@ class GerinFeaturesViewModel @Inject constructor(
         vaultRepository.lock()
         devicesRepository.reset()
         accountRepository.reset()
+        prefetchJob?.cancel()
+        prefetchJob = null
         resetJob = viewModelScope.launch {
             memorySoulRepository.reset()
             spacesRepository.reset()
@@ -253,9 +270,7 @@ class GerinFeaturesViewModel @Inject constructor(
 
     fun changeAgendaMonth(month: YearMonth) {
         _agendaMonth.value = month
-        if (_activeFeature.value == GerinFeature.AGENDA) {
-            viewModelScope.launch { loadAgendaMonth(month) }
-        }
+        viewModelScope.launch { loadAgendaMonth(month) }
     }
 
     private suspend fun loadAgendaMonth(month: YearMonth) {

@@ -149,7 +149,14 @@ fun GerinAgentScreen(
     val spacesBusy by featureViewModel.spacesBusy.collectAsState()
     val spacesError by featureViewModel.spacesError.collectAsState()
     val manualHandover by browserViewModel.manualHandover.collectAsState()
+    val liveHandoverKnown by browserViewModel.liveHandoverKnown.collectAsState()
+    val finishedHandoverIds by browserViewModel.finishedHandoverIds.collectAsState()
     val rows = rememberGerinAgentMessageRows(messages, spaces)
+    val latestHandoverMessageId = remember(rows) {
+        rows.lastOrNull { row ->
+            !row.message.fromMe && !row.message.deleted && !row.message.handoverJson.isNullOrBlank()
+        }?.message?.messageId
+    }
     val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
     val channelActive = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
         state.hasLink && !stopUnconfirmed && state.errorCode.isNullOrBlank()
@@ -265,7 +272,7 @@ fun GerinAgentScreen(
         ) {
             featureViewModel.clearPrivateFeatureState()
         } else if (state.status == GerinAgentStatus.CONNECTED) {
-            featureViewModel.ensureSpacesLoaded()
+            featureViewModel.prefetchAll()
         }
     }
     LaunchedEffect(oauthCallback) {
@@ -284,7 +291,7 @@ fun GerinAgentScreen(
         }
         viewModel.authorizationLaunched()
     }
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, latestHandoverMessageId) {
         browserViewModel.refreshManualHandover()
     }
     LaunchedEffect(viewModel) {
@@ -331,7 +338,7 @@ fun GerinAgentScreen(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.startForeground()
-                    featureViewModel.ensureSpacesLoaded()
+                    featureViewModel.prefetchAll()
                     featureViewModel.refreshActive()
                     browserViewModel.refreshManualHandover()
                 }
@@ -414,6 +421,10 @@ fun GerinAgentScreen(
                                     }
                                 },
                                 onTakeOver = { handover -> takeoverHandover = handover },
+                                latestHandoverMessageId = latestHandoverMessageId,
+                                liveHandoverKnown = liveHandoverKnown,
+                                liveHandover = manualHandover,
+                                finishedHandoverIds = finishedHandoverIds,
                             )
                         }
                     }
@@ -444,10 +455,27 @@ fun GerinAgentScreen(
                                 }
                             },
                             onTakeOver = { handover -> takeoverHandover = handover },
+                            latestHandoverMessageId = latestHandoverMessageId,
+                            liveHandoverKnown = liveHandoverKnown,
+                            liveHandover = manualHandover,
+                            finishedHandoverIds = finishedHandoverIds,
                         )
                     }
-                    val bannerHandover = manualHandover
-                    if (bannerHandover != null && takeoverHandover == null) {
+                    val bannerHandover = manualHandover?.takeIf { live ->
+                        liveHandoverKnown && (live.id.isBlank() || live.id !in finishedHandoverIds)
+                    }
+                    val messageHandoverVisible = rows.any { row ->
+                        val handover = cz.kuclab.hertzchat.network.agent.GerinHandoverJson.decode(row.message.handoverJson)
+                        handover != null && handoverCardVisible(
+                            messageHandover = handover,
+                            messageId = row.message.messageId,
+                            latestHandoverMessageId = latestHandoverMessageId,
+                            liveKnown = liveHandoverKnown,
+                            liveHandover = manualHandover,
+                            finishedIds = finishedHandoverIds,
+                        )
+                    }
+                    if (bannerHandover != null && takeoverHandover == null && !messageHandoverVisible) {
                         item(key = "handover-banner") {
                             GerinHandoverCard(
                                 reason = bannerHandover.reason,
@@ -645,7 +673,7 @@ fun GerinAgentScreen(
             },
         ) {
             val feature = activeFeature
-            if (feature == null || feature == GerinFeature.AGENDA) {
+            if (feature == null) {
                 GerinProfileContent(
                     state = state,
                     mascotState = mascotState,
@@ -665,15 +693,6 @@ fun GerinAgentScreen(
                 )
             }
         }
-    }
-
-    // AGENDA is a floating window over the still-composed profile, not a
-    // replacement for the profile sheet. Other features keep the existing flow.
-    if (profileOpen && activeFeature == GerinFeature.AGENDA) {
-        CalendarAgendaFeature(
-            viewModel = featureViewModel,
-            onBack = featureViewModel::close,
-        )
     }
 
     takeoverHandover?.let { handover ->
@@ -1017,6 +1036,10 @@ private fun LiveAnswerSlot(
     onOpenSpace: (GerinSpaceCard) -> Unit,
     onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
     onTakeOver: (cz.kuclab.hertzchat.network.agent.AgentHandover) -> Unit = {},
+    latestHandoverMessageId: String? = null,
+    liveHandoverKnown: Boolean = false,
+    liveHandover: cz.kuclab.hertzchat.network.agent.AgentHandover? = null,
+    finishedHandoverIds: Set<String> = emptySet(),
 ) {
     val draftRow = remember(draft) {
         draft?.let {
@@ -1052,6 +1075,10 @@ private fun LiveAnswerSlot(
         onOpenSpace = if (showingFinal) onOpenSpace else ({}),
         onOpenStructuredSpace = if (showingFinal) onOpenStructuredSpace else ({}),
         onTakeOver = if (showingFinal) onTakeOver else ({}),
+        latestHandoverMessageId = latestHandoverMessageId,
+        liveHandoverKnown = liveHandoverKnown,
+        liveHandover = liveHandover,
+        finishedHandoverIds = finishedHandoverIds,
     )
 }
 
@@ -1065,6 +1092,10 @@ private fun AgentMessageRow(
     onOpenSpace: (GerinSpaceCard) -> Unit,
     onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
     onTakeOver: (cz.kuclab.hertzchat.network.agent.AgentHandover) -> Unit = {},
+    latestHandoverMessageId: String? = null,
+    liveHandoverKnown: Boolean = false,
+    liveHandover: cz.kuclab.hertzchat.network.agent.AgentHandover? = null,
+    finishedHandoverIds: Set<String> = emptySet(),
 ) {
     val message = row.message
     val structuredContent = row.structuredContent
@@ -1159,7 +1190,15 @@ private fun AgentMessageRow(
         val handover = remember(message.handoverJson) {
             cz.kuclab.hertzchat.network.agent.GerinHandoverJson.decode(message.handoverJson)
         }
-        if (handover != null && !message.fromMe && !message.deleted) {
+        if (handover != null && !message.fromMe && !message.deleted && handoverCardVisible(
+                messageHandover = handover,
+                messageId = message.messageId,
+                latestHandoverMessageId = latestHandoverMessageId,
+                liveKnown = liveHandoverKnown,
+                liveHandover = liveHandover,
+                finishedIds = finishedHandoverIds,
+            )
+        ) {
             GerinHandoverCard(
                 reason = handover.reason,
                 url = handover.url,

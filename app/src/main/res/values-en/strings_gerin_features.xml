@@ -279,6 +279,8 @@
     <string name="gerin_todos_empty_open">No open TODOs.</string>
     <string name="gerin_todos_show_done">Completed TODOs (%1$d)</string>
     <string name="gerin_todos_hide_done">Hide completed TODOs (%1$d)</string>
+    <string name="gerin_todos_expand_note">Show description</string>
+    <string name="gerin_todos_collapse_note">Hide description</string>
     <string name="gerin_handover_card_title">Browser takeover</string>
     <string name="gerin_handover_take_over">Take over the browser</string>
     <string name="gerin_handover_title">Browser takeover</string>

@@ -1,6 +1,7 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,14 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEvent
 import cz.kuclab.hertzchat.network.agent.account.AccountCalendarEventInput
@@ -42,7 +39,6 @@ import cz.kuclab.hertzchat.network.agent.account.isValidCalendarEventInput
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassDivider
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
-import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassSwitch
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
@@ -107,54 +103,15 @@ internal fun CalendarAgendaFeature(
             .map { it.first }
     }
     val errorCode = state.errorCode
-    val domainConflictHandled = errorCode == "E_VERSION_CONFLICT" && noticeCode == "CALENDAR_CONFLICT"
-    val configuration = LocalConfiguration.current
-    val contentMaxHeight = minOf(
-        HertzDimensions.CalendarDialogContentMaxHeight,
-        (configuration.screenHeightDp * HertzDimensions.CalendarDialogMaxScreenFraction).dp,
-    )
 
-    HertzAlertDialog(
-        onDismissRequest = onBack,
-        modifier = Modifier.widthIn(max = HertzDimensions.DialogMaxWidth),
-        title = { Text(stringResource(R.string.gerin_profile_open_calendar)) },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = contentMaxHeight),
-            ) {
-                item(key = "subtitle") {
-                    Text(
-                        text = stringResource(R.string.gerin_calendar_agenda_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.busy) {
-                    item(key = "loading") {
-                        CalendarStatusMessage(
-                            text = stringResource(R.string.gerin_feature_loading),
-                            color = HertzGlass.accentText(),
-                        )
-                    }
-                }
-                if (noticeCode != null) {
-                    item(key = "notice") {
-                        CalendarStatusMessage(
-                            text = featureNoticeText(noticeCode),
-                            color = HertzGlass.contentOnGlass(),
-                        )
-                    }
-                }
-                if (errorCode != null && !domainConflictHandled) {
-                    item(key = "error") {
-                        CalendarStatusMessage(
-                            text = featureErrorText(errorCode),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
+    FeaturePage(
+        title = stringResource(R.string.gerin_profile_open_calendar),
+        subtitle = stringResource(R.string.gerin_calendar_agenda_subtitle),
+        onBack = onBack,
+        busy = state.busy && state.data == null,
+        errorCode = errorCode,
+        noticeCode = noticeCode,
+    ) {
                 item(key = "month_controls") {
                     CalendarMonthControls(
                         month = month,
@@ -233,25 +190,18 @@ internal fun CalendarAgendaFeature(
                         }
                     }
                 }
-                item(key = "bottom_spacer") {
-                    Box(modifier = Modifier.height(HertzDimensions.GridLarge))
+                item(key = "add_event") {
+                    GlassPillButton(
+                        text = stringResource(R.string.gerin_calendar_add_event),
+                        icon = HertzIcons.Plus,
+                        onClick = {
+                            editorTarget = CalendarEditorTarget(event = null, date = selectedDate.toString())
+                        },
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-            }
-        },
-        dismissButton = {
-            GlassTextButton(text = stringResource(R.string.common_close), onClick = onBack)
-        },
-        confirmButton = {
-            GlassPillButton(
-                text = stringResource(R.string.gerin_calendar_add_event),
-                icon = HertzIcons.Plus,
-                onClick = {
-                    editorTarget = CalendarEditorTarget(event = null, date = selectedDate.toString())
-                },
-                enabled = !state.busy,
-            )
-        },
-    )
+    }
 
     val target = editorTarget
     if (target != null) {
@@ -359,18 +309,10 @@ private fun CalendarMonthGrid(
     onDateClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    GlassSurface(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        shape = HertzShapes.Control,
-        fill = HertzGlass.fill(),
-        shadowElevation = HertzDimensions.NoElevation,
+        verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(HertzDimensions.GridMedium),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
-        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -405,7 +347,6 @@ private fun CalendarMonthGrid(
                     }
                 }
             }
-        }
     }
 }
 
@@ -432,20 +373,20 @@ private fun CalendarDayCell(
     val dateDescription = remember(cell.date, locale) {
         cell.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale))
     }
-    GlassSurface(
+    Box(
         modifier = modifier
             .heightIn(min = HertzDimensions.CalendarDayCellMinHeight)
-            .semantics { contentDescription = dateDescription },
-        shape = HertzShapes.Control,
-        fill = when {
-            selected -> MaterialTheme.colorScheme.primary
-            cell.isToday -> HertzGlass.fillRaised()
-            else -> Color.Transparent
-        },
-        showEdge = selected || cell.isToday,
-        shadowElevation = HertzDimensions.NoElevation,
-        onClick = onClick,
-        enabled = !busy,
+            .clip(HertzShapes.Control)
+            .background(
+                when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    cell.isToday -> HertzGlass.fillRaised()
+                    else -> Color.Transparent
+                },
+            )
+            .semantics { contentDescription = dateDescription }
+            .clickable(enabled = !busy, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
@@ -478,18 +419,6 @@ private fun CalendarDayCell(
             }
         }
     }
-}
-
-@Composable
-private fun CalendarStatusMessage(text: String, color: Color) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = color,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = HertzDimensions.GridMedium),
-    )
 }
 
 private data class CalendarEditorTarget(

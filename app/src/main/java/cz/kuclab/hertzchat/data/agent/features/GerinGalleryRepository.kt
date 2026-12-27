@@ -65,7 +65,7 @@ class GerinGalleryRepository internal constructor(
 
     /** Loads the first page for the current query (default limit 60). */
     suspend fun load() = mutex.withLock {
-        _busy.value = true
+        _busy.value = _spaces.value.isEmpty()
         _errorCode.value = null
         try {
             val page = api.gallery(

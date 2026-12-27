@@ -65,7 +65,7 @@ class GerinSpacesRepository internal constructor(
 
     /** Reloads the first page (offset 0) with the default limit. */
     suspend fun load() = mutex.withLock {
-        _busy.value = true
+        _busy.value = _spaces.value.isEmpty()
         _errorCode.value = null
         try {
             val page = withReadScope { session ->

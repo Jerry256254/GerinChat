@@ -108,15 +108,14 @@ internal fun FeaturePage(
     busy: Boolean,
     errorCode: String?,
     noticeCode: String?,
-    compact: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val domainConflictHandled = errorCode == "E_VERSION_CONFLICT" &&
         (noticeCode == "BEHAVIOR_CONFLICT" || noticeCode == "CALENDAR_CONFLICT")
     Column(
-        modifier = Modifier.fillMaxWidth().then(
-            if (compact) Modifier else Modifier.fillMaxHeight(0.86f),
-        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.86f),
     ) {
         GlassPillButton(
             text = stringResource(R.string.gerin_feature_back_to_profile),
@@ -124,21 +123,18 @@ internal fun FeaturePage(
             filled = false,
             icon = HertzIcons.Back,
             modifier = Modifier.fillMaxWidth().padding(
-                horizontal = HertzDimensions.GridXXLarge,
-                vertical = HertzDimensions.GridLarge,
+                horizontal = HertzDimensions.ScreenPadding,
+                vertical = HertzDimensions.ScreenPadding,
             ),
         )
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().then(
-                if (compact) {
-                    Modifier.heightIn(max = HertzDimensions.FeatureCompactMaxHeight)
-                } else {
-                    Modifier.weight(1f)
-                },
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
-                horizontal = HertzDimensions.GridXXLarge,
-                vertical = HertzDimensions.GridLarge,
+                start = HertzDimensions.ScreenPadding,
+                end = HertzDimensions.ScreenPadding,
+                bottom = HertzDimensions.ScreenPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {
@@ -240,7 +236,6 @@ private fun MemoryFeature(
         busy = state.busy,
         errorCode = state.errorCode,
         noticeCode = noticeCode,
-        compact = true,
     ) {
         if (!state.ready && !state.busy) {
             item(key = "not-ready") { FeatureEmpty(stringResource(R.string.gerin_memory_not_ready)) }
@@ -373,7 +368,6 @@ private fun SoulFeature(
         busy = state.busy,
         errorCode = state.errorCode,
         noticeCode = noticeCode,
-        compact = true,
     ) {
         if (!state.ready && !state.busy) {
             item(key = "not-ready") { FeatureEmpty(stringResource(R.string.gerin_soul_not_ready)) }

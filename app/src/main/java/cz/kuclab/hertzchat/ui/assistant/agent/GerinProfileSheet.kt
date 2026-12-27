@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import cz.kuclab.hertzchat.data.agent.GerinAgentStatus
 import cz.kuclab.hertzchat.network.agent.account.AccountUsage
 import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GerinContactAvatar
+import cz.kuclab.hertzchat.ui.common.GlassDivider
 import cz.kuclab.hertzchat.ui.common.GerinMascotState
 import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSurface
@@ -78,8 +80,9 @@ internal fun GerinProfileContent(
             .fillMaxWidth()
             .fillMaxHeight(0.86f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = HertzDimensions.GridXXLarge)
-            .padding(bottom = HertzDimensions.SectionSpace),
+            .padding(horizontal = HertzDimensions.ScreenPadding)
+            .padding(top = HertzDimensions.ScreenPadding)
+            .padding(bottom = HertzDimensions.ScreenPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         GerinContactAvatar(
@@ -260,12 +263,13 @@ private fun ProfileDrawer(
         animationSpec = HertzMotion.containerSpec(),
         label = "gerinProfileDrawer-${drawer.name}",
     )
-    Column(modifier = modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
-        AppCard(modifier = Modifier.fillMaxWidth(), onClick = onToggle) {
+    AppCard(modifier = modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = HertzDimensions.TouchTarget)
+                    .clickable(onClick = onToggle)
                     .padding(horizontal = HertzDimensions.CardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
@@ -289,23 +293,19 @@ private fun ProfileDrawer(
                     modifier = Modifier.size(HertzDimensions.IconSize).rotate(rotation),
                 )
             }
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(HertzMotion.containerSpec()),
-            exit = fadeOut(HertzMotion.overlayExitSpec()),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = HertzDimensions.GridLarge, top = HertzDimensions.Grid),
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(HertzMotion.containerSpec()),
+                exit = fadeOut(HertzMotion.overlayExitSpec()),
             ) {
-                entries.forEach { entry ->
-                    GerinProfileActionCard(
-                        title = stringResource(entry.titleResource),
-                        onClick = { onOpenFeature(entry.feature) },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = HertzDimensions.Grid),
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    entries.forEach { entry ->
+                        GlassDivider(modifier = Modifier.padding(horizontal = HertzDimensions.CardPadding))
+                        GerinProfileActionRow(
+                            title = stringResource(entry.titleResource),
+                            onClick = { onOpenFeature(entry.feature) },
+                        )
+                    }
                 }
             }
         }
@@ -448,19 +448,18 @@ private fun GerinProfileTile(
 }
 
 @Composable
-private fun GerinProfileActionCard(
+private fun GerinProfileActionRow(
     title: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    AppCard(modifier = modifier, onClick = onClick) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = HertzDimensions.TouchTarget)
-                .padding(horizontal = HertzDimensions.CardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = HertzDimensions.TouchTarget)
+            .clickable(onClick = onClick)
+            .padding(horizontal = HertzDimensions.CardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -477,6 +476,5 @@ private fun GerinProfileActionCard(
                     .padding(start = HertzDimensions.GridMedium)
                     .size(HertzDimensions.IconSize),
             )
-        }
     }
 }

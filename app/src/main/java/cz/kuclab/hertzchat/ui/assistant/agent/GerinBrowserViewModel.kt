@@ -1,8 +1,10 @@
 package cz.kuclab.hertzchat.ui.assistant.agent
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.lifecycle.ViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.data.agent.features.GerinBrowserRepository
 import cz.kuclab.hertzchat.data.agent.features.HandoverInactiveException
@@ -40,9 +42,15 @@ data class GerinBrowserTakeoverState(
 @HiltViewModel
 class GerinBrowserViewModel @Inject constructor(
     private val repository: GerinBrowserRepository,
+    @ApplicationContext context: Context,
 ) : ViewModel() {
+    private val finishedPrefs = context.getSharedPreferences(FINISHED_PREFS, Context.MODE_PRIVATE)
     private val _manualHandover = MutableStateFlow<AgentHandover?>(null)
     val manualHandover: StateFlow<AgentHandover?> = _manualHandover.asStateFlow()
+    private val _liveHandoverKnown = MutableStateFlow(false)
+    val liveHandoverKnown: StateFlow<Boolean> = _liveHandoverKnown.asStateFlow()
+    private val _finishedHandoverIds = MutableStateFlow(readFinishedIds())
+    val finishedHandoverIds: StateFlow<Set<String>> = _finishedHandoverIds.asStateFlow()
 
     private val _takeover = MutableStateFlow(GerinBrowserTakeoverState())
     val takeover: StateFlow<GerinBrowserTakeoverState> = _takeover.asStateFlow()
@@ -52,10 +60,23 @@ class GerinBrowserViewModel @Inject constructor(
 
     fun refreshManualHandover() {
         viewModelScope.launch {
-            val handover = runCatching { repository.loadHandover() }.getOrNull()
-            _manualHandover.value = handover
+            val result = runCatching { repository.loadHandover() }
+            if (result.isSuccess) {
+                _liveHandoverKnown.value = true
+                _manualHandover.value = result.getOrNull()
+            }
         }
     }
+
+    fun rememberFinishedHandover(requestId: String) {
+        if (requestId.isBlank()) return
+        val next = (_finishedHandoverIds.value + requestId).toList().takeLast(50).toSet()
+        _finishedHandoverIds.value = next
+        finishedPrefs.edit().putStringSet(FINISHED_KEY, next).apply()
+    }
+
+    private fun readFinishedIds(): Set<String> =
+        finishedPrefs.getStringSet(FINISHED_KEY, emptySet())?.toSet().orEmpty()
 
     fun open(handover: AgentHandover) {
         pollJob?.cancel()
@@ -160,12 +181,18 @@ class GerinBrowserViewModel @Inject constructor(
                 val requestId = resolveFinishRequestId(handover)
                 if (requestId != null) {
                     repository.finish(requestId, action)
+                    rememberFinishedHandover(requestId)
+                } else {
+                    handover.id.takeIf { it.isNotBlank() }?.let(::rememberFinishedHandover)
                 }
                 _manualHandover.value = null
+                _liveHandoverKnown.value = true
                 closeLocal()
                 onClosed()
             } catch (_: HandoverInactiveException) {
+                handover.id.takeIf { it.isNotBlank() }?.let(::rememberFinishedHandover)
                 _manualHandover.value = null
+                _liveHandoverKnown.value = true
                 closeLocal()
                 onClosed()
             } catch (error: CancellationException) {
@@ -252,5 +279,7 @@ class GerinBrowserViewModel @Inject constructor(
 
     companion object {
         const val PREVIEW_INTERVAL_MS = 500L
+        private const val FINISHED_PREFS = "gerin_handover_finished"
+        private const val FINISHED_KEY = "ids"
     }
 }

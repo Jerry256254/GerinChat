@@ -1402,7 +1402,6 @@ internal fun AccountTimeZoneFeature(
         busy = state.busy,
         errorCode = state.errorCode,
         noticeCode = noticeCode,
-        compact = true,
     ) {
         item(key = "current") {
             AppCard(

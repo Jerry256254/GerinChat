@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,7 +63,7 @@ internal fun TodosFeature(
         title = stringResource(R.string.gerin_todos_title),
         subtitle = stringResource(R.string.gerin_todos_subtitle),
         onBack = onBack,
-        busy = state.busy,
+        busy = state.busy && state.data == null,
         errorCode = state.errorCode,
         noticeCode = noticeCode,
     ) {
@@ -241,19 +242,42 @@ private fun TodoTaskRow(item: AccountTodoItem, completed: Boolean) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val meta = buildList {
-                    if (!item.due.isNullOrBlank()) add(stringResource(R.string.gerin_todos_due, item.due))
-                    if (!item.note.isNullOrBlank()) add(item.note)
-                }
-                meta.forEach { line ->
+                if (!item.due.isNullOrBlank()) {
                     Text(
-                        text = line,
+                        text = stringResource(R.string.gerin_todos_due, item.due),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = HertzDimensions.Grid),
                     )
+                }
+                val note = item.note?.trim().orEmpty()
+                if (note.isNotEmpty()) {
+                    var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+                    var canExpand by remember(item.id, note) { mutableStateOf(false) }
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { layout ->
+                            if (!expanded && layout.hasVisualOverflow) canExpand = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = HertzDimensions.Grid),
+                    )
+                    if (canExpand || expanded) {
+                        GlassTextButton(
+                            text = stringResource(
+                                if (expanded) R.string.gerin_todos_collapse_note else R.string.gerin_todos_expand_note,
+                            ),
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier.padding(top = HertzDimensions.Grid),
+                        )
+                    }
                 }
             }
         }

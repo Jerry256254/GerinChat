@@ -80,7 +80,7 @@ class GerinMemorySoulRepository internal constructor(
 
     /** GET /memory. ready=false means the agent is still preparing. */
     suspend fun loadMemory() = memoryMutex.withLock {
-        _memoryState.update { it.copy(busy = true, errorCode = null) }
+        _memoryState.update { it.copy(busy = !it.ready, errorCode = null) }
         try {
             val document = sessionRunner.run { session ->
                 requireScope(session, GerinMemorySoulContract.READ_SCOPE)
@@ -136,7 +136,7 @@ class GerinMemorySoulRepository internal constructor(
 
     /** GET /soul. Read-only feature: no save method exists. ready=false means preparing. */
     suspend fun loadSoul() = soulMutex.withLock {
-        _soulState.update { it.copy(busy = true, errorCode = null) }
+        _soulState.update { it.copy(busy = !it.ready, errorCode = null) }
         try {
             val document = sessionRunner.run { session ->
                 requireScope(session, GerinMemorySoulContract.READ_SCOPE)
