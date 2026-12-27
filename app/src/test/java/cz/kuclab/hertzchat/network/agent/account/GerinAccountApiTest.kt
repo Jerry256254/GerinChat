@@ -219,6 +219,8 @@ class GerinAccountApiTest {
         listClient.getCalendarEvents("access-token", "2026-12-01", "2026-12-31")
         assertTrue(captured[0].query!!.contains("from=2026-12-01"))
         assertTrue(captured[0].query!!.contains("to=2026-12-31"))
+        assertTrue(captured[0].query!!.contains("limit=500"))
+        assertTrue(captured[0].query!!.contains("offset=0"))
 
         val createClient = api(status = 201, body = """{"event":$event}""") { captured += it }
         val input = AccountCalendarEventInput(

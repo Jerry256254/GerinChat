@@ -201,18 +201,22 @@ object GerinAccountJson {
 
     fun parseCalendarEvents(body: String): AccountCalendarEventPage {
         val root = objectBody(body)
-        val array = root.array("events") ?: throw AgentContractException("events is missing")
+        val array = root.arrayAny("events", "entries")
+            ?: throw AgentContractException("events is missing")
         if (array.size > GerinAccountContract.MAX_CALENDAR_EVENTS) {
             throw AgentContractException("Too many calendar events")
         }
         val events = array.map { element -> parseCalendarEvent(element.asObject("calendar event")) }
+            .filter { it.status != "deleted" }
         if (events.map { it.id }.distinct().size != events.size) {
             throw AgentContractException("Duplicate calendar event id")
         }
-        val total = root.requiredNonNegativeLong("total")
-        val limit = root.requiredNonNegativeLong("limit")
-        val offset = root.requiredNonNegativeLong("offset")
-        if (limit <= 0L || limit > GerinAccountContract.MAX_CALENDAR_EVENTS || offset > Int.MAX_VALUE) {
+        val total = root.optionalNonNegativeLong("total") ?: events.size.toLong()
+        val rawLimit = root.optionalNonNegativeLong("limit")
+            ?: events.size.toLong().coerceAtLeast(1L)
+        val limit = if (rawLimit <= 0L) events.size.toLong().coerceAtLeast(1L) else rawLimit
+        val offset = root.optionalNonNegativeLong("offset") ?: 0L
+        if (limit > GerinAccountContract.MAX_CALENDAR_EVENTS || offset > Int.MAX_VALUE) {
             throw AgentContractException("Invalid calendar pagination")
         }
         return AccountCalendarEventPage(
@@ -220,13 +224,13 @@ object GerinAccountJson {
             total = total,
             limit = limit.toInt(),
             offset = offset.toInt(),
-            hasMore = root.requiredBool("hasMore"),
+            hasMore = root.optionalBool("hasMore") ?: (total > offset + events.size.toLong()),
         )
     }
 
     fun parseCalendarEventMutation(body: String, expectedId: String? = null): AccountCalendarEvent {
         val root = objectBody(body)
-        val event = parseCalendarEvent(root.obj("event") ?: root)
+        val event = parseCalendarEvent(root.obj("event") ?: root.obj("entry") ?: root)
         if (expectedId != null && event.id != expectedId) {
             throw AgentContractException("Calendar event id mismatch")
         }
@@ -248,49 +252,58 @@ object GerinAccountJson {
 
     private fun parseCalendarEvent(root: JsonObject): AccountCalendarEvent {
         val id = root.requiredString("id", 128)
-        if (!isValidCalendarEventId(id)) throw AgentContractException("Invalid calendar event id")
-        val revision = root.requiredNonNegativeLong("revision")
-        if (revision <= 0L) throw AgentContractException("Invalid calendar event revision")
-        val date = root.requiredString("date", 10)
-        if (!isValidCalendarDate(date)) throw AgentContractException("Invalid calendar event date")
-        val endDate = root.optionalString("endDate", 10)
-        if (endDate != null && (!isValidCalendarDate(endDate) || endDate < date)) {
-            throw AgentContractException("Invalid calendar event endDate")
-        }
-        val time = root.optionalString("time", 5)
-        val endTime = root.optionalString("endTime", 5)
-        if (time != null && !isValidCalendarTime(time)) throw AgentContractException("Invalid calendar event time")
-        if (endTime != null && (time == null || !isValidCalendarTime(endTime))) {
-            throw AgentContractException("Invalid calendar event endTime")
-        }
-        val allDay = root.optionalBool("allDay") ?: (time == null)
-        if (allDay != (time == null)) throw AgentContractException("Inconsistent calendar allDay/time")
-        val timeZone = root.requiredString("timeZone", GerinAccountContract.MAX_TIMEZONE_CHARS)
-        if (!isValidIanaTimeZone(timeZone)) throw AgentContractException("Invalid calendar event timeZone")
-        val status = root.requiredString("status", 32)
-        if (status !in setOf("scheduled", "done", "deleted")) {
-            throw AgentContractException("Invalid calendar event status")
-        }
+        if (!isValidCalendarEventDisplayId(id)) throw AgentContractException("Invalid calendar event id")
+        val revision = root.optionalNonNegativeLong("revision") ?: 1L
+        val date = normalizeCalendarDate(root.requiredString("date", 32))
+            ?: throw AgentContractException("Invalid calendar event date")
+        val endDate = root.blankAsNull("endDate", 32)?.let { normalizeCalendarDate(it) }
+            ?.takeIf { it >= date }
+            ?: date
+        val time = normalizeCalendarTime(root.blankAsNull("time", 8))
+        val endTime = normalizeCalendarTime(root.blankAsNull("endTime", 8))
+            ?.takeIf { time != null }
+        val allDay = time == null
+        val rawZone = root.blankAsNull("timeZone", GerinAccountContract.MAX_TIMEZONE_CHARS)
+        val timeZone = rawZone?.takeIf { isValidIanaTimeZone(it) } ?: "UTC"
+        val done = root.optionalBool("done") ?: false
+        val status = root.blankAsNull("status", 32)?.takeIf { it in setOf("scheduled", "done", "deleted") }
+            ?: if (done) "done" else "scheduled"
+        val title = root.optionalString("title", GerinAccountContract.MAX_CALENDAR_TITLE_CHARS).orEmpty()
         return AccountCalendarEvent(
             id = id,
             revision = revision,
-            title = root.requiredString("title", GerinAccountContract.MAX_CALENDAR_TITLE_CHARS),
+            title = title,
             date = date,
             endDate = endDate,
             time = time,
             endTime = endTime,
             allDay = allDay,
             timeZone = timeZone,
-            kind = root.optionalString("kind", 64),
-            calendar = root.optionalString("calendar", 64),
-            notes = root.optionalString("notes", GerinAccountContract.MAX_CALENDAR_NOTES_CHARS),
-            description = root.optionalString("description", GerinAccountContract.MAX_CALENDAR_NOTES_CHARS),
-            done = root.optionalBool("done") ?: (status == "done"),
+            kind = root.blankAsNull("kind", 64),
+            calendar = root.blankAsNull("calendar", 64),
+            notes = root.blankAsNull("notes", GerinAccountContract.MAX_CALENDAR_NOTES_CHARS),
+            description = root.blankAsNull("description", GerinAccountContract.MAX_CALENDAR_NOTES_CHARS),
+            done = done || status == "done",
             status = status,
             createdAtEpochMs = root.optionalTimestamp("createdAt"),
             updatedAtEpochMs = root.optionalTimestamp("updatedAt"),
             deletedAtEpochMs = root.optionalTimestamp("deletedAt"),
+            system = root.optionalBool("system") == true,
         )
+    }
+
+    private fun JsonObject.blankAsNull(key: String, maxChars: Int): String? =
+        optionalString(key, maxChars)?.takeIf { it.isNotBlank() }
+
+    private fun normalizeCalendarDate(value: String): String? {
+        val day = if (value.length >= 10) value.take(10) else value
+        return day.takeIf { isValidCalendarDate(it) }
+    }
+
+    private fun normalizeCalendarTime(value: String?): String? {
+        if (value == null) return null
+        val trimmed = if (value.length >= 5) value.take(5) else value
+        return trimmed.takeIf { isValidCalendarTime(it) }
     }
 
     // ---------- GET /account/schedules ----------

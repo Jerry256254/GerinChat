@@ -473,32 +473,34 @@ private fun CalendarEventRow(
                 modifier = Modifier.padding(top = HertzDimensions.Grid),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlassTextButton(
-                text = stringResource(R.string.gerin_feature_edit),
-                onClick = onEdit,
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-            )
-            GlassTextButton(
-                text = stringResource(
-                    if (event.done) R.string.gerin_calendar_reopen else R.string.gerin_calendar_mark_done,
-                ),
-                onClick = onToggleDone,
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-            )
-            GlassTextButton(
-                text = stringResource(R.string.common_delete),
-                onClick = onDelete,
-                enabled = !busy,
-                destructive = true,
-                modifier = Modifier.weight(1f),
-            )
+        if (!event.readOnly) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassTextButton(
+                    text = stringResource(R.string.gerin_feature_edit),
+                    onClick = onEdit,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassTextButton(
+                    text = stringResource(
+                        if (event.done) R.string.gerin_calendar_reopen else R.string.gerin_calendar_mark_done,
+                    ),
+                    onClick = onToggleDone,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassTextButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = onDelete,
+                    enabled = !busy,
+                    destructive = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

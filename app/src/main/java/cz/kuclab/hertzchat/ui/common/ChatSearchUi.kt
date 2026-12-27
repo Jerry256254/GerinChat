@@ -63,6 +63,8 @@ fun ChatSearchBar(
                 icon = HertzIcons.Close,
                 contentDescription = stringResource(R.string.chat_search_close),
                 onClick = onClose,
+                visualSize = HertzDimensions.ControlVisualSize,
+                iconSize = HertzDimensions.ControlIconSize,
             )
             BasicTextField(
                 value = query,
@@ -96,11 +98,15 @@ fun ChatSearchBar(
                     icon = HertzIcons.ScrollUp,
                     contentDescription = stringResource(R.string.chat_search_previous),
                     onClick = onPrev,
+                    visualSize = HertzDimensions.ControlVisualSize,
+                    iconSize = HertzDimensions.ControlIconSize,
                 )
                 GlassCircleButton(
                     icon = HertzIcons.ScrollDown,
                     contentDescription = stringResource(R.string.chat_search_next),
                     onClick = onNext,
+                    visualSize = HertzDimensions.ControlVisualSize,
+                    iconSize = HertzDimensions.ControlIconSize,
                 )
             }
         }

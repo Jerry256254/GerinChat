@@ -75,6 +75,14 @@ class GerinToolsPickerTest {
             HertzIcons.Office,
             HertzIcons.Video,
             HertzIcons.Plus,
+            HertzIcons.Soul,
+            HertzIcons.Memory,
+            HertzIcons.Calendar,
+            HertzIcons.Checklist,
+            HertzIcons.Agent,
+            HertzIcons.Connectors,
+            HertzIcons.Account,
+            HertzIcons.File,
         ).forEach { assertNotNull(it) }
     }
 }

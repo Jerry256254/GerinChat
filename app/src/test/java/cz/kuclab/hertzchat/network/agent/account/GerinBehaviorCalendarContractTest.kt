@@ -75,16 +75,15 @@ class GerinBehaviorCalendarContractTest {
                 ),
             ),
         )
-        expectFailure {
-            GerinAccountJson.parseCalendarEventMutation(
-                eventBody.replace("\"allDay\":false", "\"allDay\":true"),
-            )
-        }
-        expectFailure {
-            GerinAccountJson.parseCalendarEventMutation(
-                """{"event":${eventBody.replace("\"revision\":1", "\"revision\":0")}}""",
-            )
-        }
+        val inconsistentAllDay = GerinAccountJson.parseCalendarEventMutation(
+            eventBody.replace("\"allDay\":false", "\"allDay\":true"),
+        )
+        assertFalse(inconsistentAllDay.allDay)
+        val unsaved = GerinAccountJson.parseCalendarEventMutation(
+            """{"event":${eventBody.replace("\"revision\":1", "\"revision\":0")}}""",
+        )
+        assertEquals(0L, unsaved.revision)
+        assertTrue(unsaved.readOnly)
         expectFailure {
             GerinAccountJson.parseCalendarDeleteAck("""{"deleted":false}""", eventId)
         }
@@ -92,6 +91,28 @@ class GerinBehaviorCalendarContractTest {
             GerinAccountJson.parseCalendarDeleteAck("""{"event":$eventBody,"deleted":false}""", eventId)
         }
         GerinAccountJson.parseCalendarDeleteAck("""{"deleted":true}""", eventId)
+    }
+
+    @Test
+    fun `calendar accepts the live entries payload with blank times`() {
+        val page = GerinAccountJson.parseCalendarEvents(
+            """{"entries":[{"id":"$eventId","revision":2,"title":"Note","date":"2026-12-27","endDate":"2026-12-27","time":"","endTime":"","timeZone":"Europe/Prague","kind":"note","notes":"","done":false}]}""",
+        )
+        assertEquals(1, page.events.size)
+        assertTrue(page.events.single().allDay)
+        assertEquals("Note", page.events.single().title)
+        assertFalse(page.hasMore)
+        val system = GerinAccountJson.parseCalendarEvents(
+            """{"entries":[{"id":"todo-deadline-1","revision":0,"title":"Due","date":"2026-12-28","time":"","timeZone":"Europe/Prague","system":true,"done":false}]}""",
+        )
+        assertTrue(system.events.single().readOnly)
+        assertEquals("todo-deadline-1", system.events.single().id)
+        val stamped = GerinAccountJson.parseCalendarEvents(
+            """{"entries":[{"id":"$eventId","title":"Stamped","date":"2026-12-27T00:00:00.000Z","time":"09:30:00","timeZone":"Europe/Prague","kind":"event"}]}""",
+        )
+        assertEquals("2026-12-27", stamped.events.single().date)
+        assertEquals("09:30", stamped.events.single().time)
+        assertFalse(stamped.hasMore)
     }
 
     private fun expectFailure(block: () -> Unit) {

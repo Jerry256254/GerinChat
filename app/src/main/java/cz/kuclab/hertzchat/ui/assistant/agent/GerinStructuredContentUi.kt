@@ -80,7 +80,22 @@ fun GerinStructuredSpaceCard(
         Row(
             modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(HertzDimensions.ControlVisualSize)
+                    .clip(HertzShapes.Control)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), HertzShapes.Control),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    HertzIcons.Spaces,
+                    contentDescription = null,
+                    tint = HertzGlass.accentText(),
+                    modifier = Modifier.size(HertzDimensions.IconSize),
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = labels.spaceSection,
@@ -103,7 +118,21 @@ fun GerinStructuredSpaceCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
+                    modifier = Modifier
+                        .padding(top = HertzDimensions.GridMedium)
+                        .clip(HertzShapes.Pill)
+                        .background(
+                            if (space.isPublic) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                            },
+                            HertzShapes.Pill,
+                        )
+                        .padding(
+                            horizontal = HertzDimensions.GridMedium,
+                            vertical = HertzDimensions.Grid,
+                        ),
                 )
             }
             if (actionable) {
@@ -111,9 +140,7 @@ fun GerinStructuredSpaceCard(
                     HertzIcons.ChevronRight,
                     contentDescription = labels.openSpace,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = HertzDimensions.GridMedium)
-                        .size(HertzDimensions.IconSize),
+                    modifier = Modifier.size(HertzDimensions.IconSize),
                 )
             }
         }

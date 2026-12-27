@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -425,7 +423,7 @@ private fun SpacesFeature(
                 text = stringResource(R.string.gerin_spaces_create_title),
                 onClick = { editor = SpaceEditor(null, "") },
                 enabled = !busy && pagination.total < GerinSpacesGalleryContract.MAX_SPACES_PER_ACCOUNT,
-                icon = Icons.Filled.Add,
+                icon = HertzIcons.Plus,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

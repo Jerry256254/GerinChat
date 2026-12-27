@@ -94,8 +94,9 @@ object GerinAccountContract {
     const val MAX_CONNECTOR_CREDENTIAL_FIELDS = 32
     const val MAX_TIMEZONE_CHARS = 64
     const val MAX_CALENDAR_EVENTS = 2000
+    const val CALENDAR_PAGE_SIZE = 500
     const val MAX_CALENDAR_TITLE_CHARS = 500
-    const val MAX_CALENDAR_NOTES_CHARS = 10000
+    const val MAX_CALENDAR_NOTES_CHARS = 12000
 
     val WATCH_MODES = setOf("zmena", "obsahuje", "neobsahuje")
     val SCHEDULE_ACTIONS = setOf("pause", "resume", "delete")
@@ -361,7 +362,10 @@ data class AccountCalendarEvent(
     val createdAtEpochMs: Long?,
     val updatedAtEpochMs: Long?,
     val deletedAtEpochMs: Long?,
-)
+    val system: Boolean = false,
+) {
+    val readOnly: Boolean get() = system || revision <= 0L
+}
 
 data class AccountCalendarEventPage(
     val events: List<AccountCalendarEvent>,
@@ -430,6 +434,10 @@ fun isValidBehaviorOption(value: String): Boolean = value in GerinAccountContrac
 fun isValidBehaviorVersion(value: String): Boolean = BEHAVIOR_VERSION_REGEX.matches(value)
 
 fun isValidCalendarEventId(value: String): Boolean = SCHEDULE_TASK_ID_REGEX.matches(value)
+
+/** Display ids may be UUIDs or the bounded ids used by TODO system events. */
+fun isValidCalendarEventDisplayId(value: String): Boolean =
+    isValidCalendarEventId(value.lowercase()) || isValidAccountId(value)
 
 fun isValidCalendarDate(value: String): Boolean =
     value.length == 10 && runCatching { LocalDate.parse(value).toString() == value }.getOrDefault(false)

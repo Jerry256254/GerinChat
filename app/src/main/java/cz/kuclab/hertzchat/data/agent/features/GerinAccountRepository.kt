@@ -236,7 +236,7 @@ class GerinAccountRepository internal constructor(
                     session.accessToken,
                     from,
                     to,
-                    limit = GerinAccountContract.MAX_CALENDAR_EVENTS,
+                    limit = GerinAccountContract.CALENDAR_PAGE_SIZE,
                     offset = offset,
                 )
                 if (page.offset != offset) throw AgentContractException("Calendar page offset mismatch")

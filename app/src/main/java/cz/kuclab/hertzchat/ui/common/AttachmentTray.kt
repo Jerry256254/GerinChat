@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,12 +88,12 @@ fun PendingAttachmentsTray(
                         )
                         PayloadKind.VIDEO -> {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
-                                Icon(Icons.Filled.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(HertzIcons.Video, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                         else -> {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
-                                Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                Icon(HertzIcons.Files, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             }
                         }
                     }

@@ -16,13 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -629,14 +622,6 @@ fun FileBubble(
     val interactionSource = remember { MutableInteractionSource() }
     val press = glassPressAlpha(interactionSource)
     val kind = filePreviewKind(message.mediaMimeType, name)
-    val typeIcon = when (kind) {
-        FilePreviewKind.IMAGE -> Icons.Filled.Image
-        FilePreviewKind.VIDEO -> Icons.Filled.PlayArrow
-        FilePreviewKind.AUDIO -> Icons.Filled.AudioFile
-        FilePreviewKind.PDF -> Icons.Filled.PictureAsPdf
-        FilePreviewKind.TEXT, FilePreviewKind.OFFICE -> Icons.Filled.Description
-        FilePreviewKind.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
-    }
     Row(
         modifier = Modifier
             .background(onSurface.copy(alpha = 0.08f * press), HertzShapes.Small)
@@ -652,11 +637,21 @@ fun FileBubble(
     ) {
         Box(
             modifier = Modifier
-                .size(HertzDimensions.MediaActionIconSize)
-                .background(onSurface.copy(alpha = 0.12f), HertzShapes.Small),
+                .size(HertzDimensions.ControlVisualSize)
+                .background(onSurface.copy(alpha = 0.12f), HertzShapes.Control),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(typeIcon, contentDescription = null, tint = onSurface, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
+            Icon(
+                when (kind) {
+                    FilePreviewKind.IMAGE -> HertzIcons.Photos
+                    FilePreviewKind.VIDEO -> HertzIcons.Video
+                    FilePreviewKind.OFFICE, FilePreviewKind.TEXT, FilePreviewKind.PDF -> HertzIcons.Office
+                    else -> HertzIcons.File
+                },
+                contentDescription = null,
+                tint = onSurface,
+                modifier = Modifier.size(HertzDimensions.IconSize),
+            )
         }
         Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
             Text(
@@ -680,12 +675,27 @@ fun FileBubble(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(HertzDimensions.TouchTarget)
-                .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) })
-                .glassEdge(HertzShapes.Pill, downloadInteraction),
+                .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) }),
         ) {
-            Icon(HertzIcons.Download, contentDescription = stringResource(R.string.media_download_file), tint = onSurface, modifier = Modifier.size(HertzDimensions.IconSizeSmall))
-            if (downloadPress > 0f) {
-                Box(Modifier.matchParentSize().background(onSurface.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(HertzDimensions.ControlVisualSize)
+                    .background(onSurface.copy(alpha = 0.12f), HertzShapes.Pill)
+                    .then(
+                        if (downloadPress > 0f) {
+                            Modifier.background(onSurface.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Icon(
+                    HertzIcons.Download,
+                    contentDescription = stringResource(R.string.media_download_file),
+                    tint = onSurface,
+                    modifier = Modifier.size(HertzDimensions.ControlIconSize),
+                )
             }
         }
     }

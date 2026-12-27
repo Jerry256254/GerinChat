@@ -76,7 +76,7 @@ class GerinAccountApi internal constructor(
         accessToken: String,
         from: String,
         to: String,
-        limit: Int = 500,
+        limit: Int = GerinAccountContract.CALENDAR_PAGE_SIZE,
         offset: Int = 0,
         includeDeleted: Boolean = false,
     ): AccountCalendarEventPage {

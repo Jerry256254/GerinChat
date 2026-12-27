@@ -1256,7 +1256,22 @@ private fun GerinMessageSpaceCard(
         Row(
             modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(HertzDimensions.ControlVisualSize)
+                    .clip(HertzShapes.Control)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), HertzShapes.Control),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    HertzIcons.Spaces,
+                    contentDescription = null,
+                    tint = HertzGlass.accentText(),
+                    modifier = Modifier.size(HertzDimensions.IconSize),
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.gerin_agent_spaces),
@@ -1276,9 +1291,7 @@ private fun GerinMessageSpaceCard(
                 HertzIcons.ChevronRight,
                 contentDescription = stringResource(R.string.gerin_feature_open),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = HertzDimensions.GridMedium)
-                    .size(HertzDimensions.IconSize),
+                modifier = Modifier.size(HertzDimensions.IconSize),
             )
         }
     }
@@ -1497,18 +1510,34 @@ private fun AgentReadOnlyToolChips(
             tools.forEach { tool ->
                 GlassSurface(
                     shape = HertzShapes.Pill,
-                    fill = HertzGlass.fill(),
+                    fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                     shadowElevation = HertzDimensions.NoElevation,
                 ) {
-                    Text(
-                        text = tool.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HertzGlass.contentOnGlass().copy(alpha = 0.8f),
+                    Row(
                         modifier = Modifier.padding(
                             horizontal = HertzDimensions.GridLarge,
-                            vertical = HertzDimensions.Grid,
+                            vertical = HertzDimensions.GridMedium,
                         ),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
+                    ) {
+                        Icon(
+                            imageVector = when (tool.type) {
+                                "space" -> HertzIcons.Spaces
+                                "office" -> HertzIcons.Office
+                                "video" -> HertzIcons.Video
+                                else -> HertzIcons.MiniApps
+                            },
+                            contentDescription = null,
+                            tint = HertzGlass.contentOnGlass(),
+                            modifier = Modifier.size(HertzDimensions.ControlIconSize),
+                        )
+                        Text(
+                            text = tool.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HertzGlass.contentOnGlass(),
+                        )
+                    }
                 }
             }
         }

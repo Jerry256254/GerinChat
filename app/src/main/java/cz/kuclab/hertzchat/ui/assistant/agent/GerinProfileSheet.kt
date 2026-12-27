@@ -118,6 +118,7 @@ internal fun GerinProfileContent(
             GerinProfileTile(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.gerin_agent_soul),
+                icon = HertzIcons.Soul,
                 startColor = GerinPalette.SoulTileStart,
                 endColor = GerinPalette.SoulTileEnd,
                 onClick = { onOpenFeature(GerinFeature.SOUL) },
@@ -125,6 +126,7 @@ internal fun GerinProfileContent(
             GerinProfileTile(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.gerin_agent_memory),
+                icon = HertzIcons.Memory,
                 startColor = GerinPalette.MemoryTileStart,
                 endColor = GerinPalette.MemoryTileEnd,
                 onClick = { onOpenFeature(GerinFeature.MEMORY) },
@@ -162,7 +164,7 @@ internal fun GerinProfileContent(
         ProfileDrawer(
             drawer = ProfileDrawer.AGENT,
             title = stringResource(R.string.gerin_profile_drawer_agent),
-            icon = HertzIcons.Settings,
+            icon = HertzIcons.Agent,
             entries = listOf(
                 ProfileEntry(GerinFeature.BRAIN, R.string.gerin_account_brain_title),
                 ProfileEntry(GerinFeature.SKILLS, R.string.gerin_account_skills_title),
@@ -197,7 +199,7 @@ internal fun GerinProfileContent(
         ProfileDrawer(
             drawer = ProfileDrawer.CONNECTORS,
             title = stringResource(R.string.gerin_profile_drawer_connectors),
-            icon = HertzIcons.MiniApps,
+            icon = HertzIcons.Connectors,
             entries = listOf(
                 ProfileEntry(GerinFeature.CONNECTORS, R.string.gerin_profile_apps),
                 ProfileEntry(GerinFeature.GMAIL, R.string.gerin_account_gmail_title),
@@ -217,7 +219,7 @@ internal fun GerinProfileContent(
         ProfileDrawer(
             drawer = ProfileDrawer.ACCOUNT,
             title = stringResource(R.string.gerin_profile_drawer_account),
-            icon = HertzIcons.Heart,
+            icon = HertzIcons.Account,
             entries = listOf(
                 ProfileEntry(GerinFeature.USAGE, R.string.gerin_account_usage_title),
                 ProfileEntry(GerinFeature.DEVICES, R.string.gerin_devices_title),
@@ -399,6 +401,7 @@ private fun GerinUsageBar(
 private fun GerinProfileTile(
     modifier: Modifier = Modifier,
     title: String,
+    icon: ImageVector,
     startColor: Long,
     endColor: Long,
     onClick: () -> Unit,
@@ -421,6 +424,14 @@ private fun GerinProfileTile(
             modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = tileColor,
+                modifier = Modifier
+                    .padding(end = HertzDimensions.GridMedium)
+                    .size(HertzDimensions.IconSize),
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,

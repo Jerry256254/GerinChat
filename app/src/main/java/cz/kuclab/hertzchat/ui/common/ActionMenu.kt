@@ -47,6 +47,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
+import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
 import cz.kuclab.hertzchat.ui.theme.HertzShapes
 
@@ -326,10 +327,26 @@ fun AttachmentMenu(
         ),
     ) {
         if (onTakePhoto != null) {
-            GlassMenuItem(text = stringResource(R.string.common_take_photo), onClick = { onDismissRequest(); onTakePhoto() })
+            GlassMenuItem(
+                text = stringResource(R.string.common_take_photo),
+                icon = HertzIcons.Camera,
+                onClick = { onDismissRequest(); onTakePhoto() },
+            )
         }
-        GlassMenuItem(text = stringResource(R.string.common_image), onClick = { onDismissRequest(); onPickImage() })
-        GlassMenuItem(text = stringResource(R.string.common_video), onClick = { onDismissRequest(); onPickVideo() })
-        GlassMenuItem(text = stringResource(R.string.common_file), onClick = { onDismissRequest(); onPickFile() })
+        GlassMenuItem(
+            text = stringResource(R.string.common_image),
+            icon = HertzIcons.Photos,
+            onClick = { onDismissRequest(); onPickImage() },
+        )
+        GlassMenuItem(
+            text = stringResource(R.string.common_video),
+            icon = HertzIcons.Video,
+            onClick = { onDismissRequest(); onPickVideo() },
+        )
+        GlassMenuItem(
+            text = stringResource(R.string.common_file),
+            icon = HertzIcons.Files,
+            onClick = { onDismissRequest(); onPickFile() },
+        )
     }
 }
