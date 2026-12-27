@@ -31,8 +31,8 @@ import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
 import cz.kuclab.hertzchat.network.agent.isValidOutgoingAgentTool
 import cz.kuclab.hertzchat.ui.common.GlassMenuItem
-import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
+import cz.kuclab.hertzchat.ui.common.HertzCompactPill
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
@@ -367,41 +367,15 @@ fun GerinSelectedToolChips(
 
 @Composable
 private fun SelectedToolChip(tool: AgentTool, onRemove: (AgentTool) -> Unit) {
-    GlassSurface(
+    HertzCompactPill(
+        text = tool.name,
+        leadingIcon = toolIcon(tool),
+        trailingIcon = HertzIcons.Close,
+        trailingDescription = stringResource(R.string.gerin_tools_remove),
+        onTrailingClick = { onRemove(tool) },
         onClick = { onRemove(tool) },
-        shape = HertzShapes.Pill,
-        fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-        shadowElevation = HertzDimensions.NoElevation,
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                start = HertzDimensions.GridMedium,
-                end = HertzDimensions.GridMedium,
-                top = HertzDimensions.GridMedium,
-                bottom = HertzDimensions.GridMedium,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-        ) {
-            Icon(
-                imageVector = toolIcon(tool),
-                contentDescription = null,
-                tint = HertzGlass.contentOnGlass(),
-                modifier = Modifier.size(HertzDimensions.ControlIconSize),
-            )
-            Text(
-                text = tool.name,
-                style = MaterialTheme.typography.labelLarge,
-                color = HertzGlass.contentOnGlass(),
-            )
-            Icon(
-                imageVector = HertzIcons.Close,
-                contentDescription = stringResource(R.string.gerin_tools_remove),
-                tint = HertzGlass.contentOnGlass(),
-                modifier = Modifier.size(HertzDimensions.IconSizeSmall),
-            )
-        }
-    }
+        fill = HertzGlass.fillPinned(),
+    )
 }
 
 private fun toolIcon(tool: AgentTool): ImageVector = when (tool.type) {

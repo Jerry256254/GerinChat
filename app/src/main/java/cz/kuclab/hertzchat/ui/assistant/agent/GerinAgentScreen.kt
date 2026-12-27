@@ -111,6 +111,7 @@ import cz.kuclab.hertzchat.ui.common.MarkdownText
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.GlassTextButton
 import cz.kuclab.hertzchat.ui.common.HertzAlertDialog
+import cz.kuclab.hertzchat.ui.common.HertzCompactPill
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.PendingAttachment
 import cz.kuclab.hertzchat.ui.common.ChatInputAttachButton
@@ -1099,6 +1100,7 @@ private fun LiveAnswerSlot(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AgentMessageRow(
     row: GerinAgentMessageRow,
@@ -1171,30 +1173,32 @@ private fun AgentMessageRow(
                 },
             )
         }
-        row.spaceCards.forEach { space ->
-            GerinMessageSpaceCard(
-                space = space,
-                onClick = { onOpenSpace(space) },
+        if (row.spaceCards.isNotEmpty() || row.structuredSpaces.isNotEmpty()) {
+            FlowRow(
                 modifier = Modifier
                     .align(Alignment.Start)
-                    .fillMaxWidth(0.88f)
                     .padding(top = HertzDimensions.GridMedium),
-            )
-        }
-        row.structuredSpaces.forEach { space ->
-            GerinStructuredSpaceCard(
-                space = space,
-                labels = widgetLabels,
-                onOpen = if (space.canOpen) {
-                    { onOpenStructuredSpace(space) }
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .align(Alignment.Start)
-                    .fillMaxWidth(0.88f)
-                    .padding(top = HertzDimensions.GridMedium),
-            )
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+            ) {
+                row.spaceCards.forEach { space ->
+                    GerinMessageSpaceCard(
+                        space = space,
+                        onClick = { onOpenSpace(space) },
+                    )
+                }
+                row.structuredSpaces.forEach { space ->
+                    GerinStructuredSpaceCard(
+                        space = space,
+                        labels = widgetLabels,
+                        onOpen = if (space.canOpen) {
+                            { onOpenStructuredSpace(space) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
         }
         if (message.tools.isNotEmpty()) {
             AgentReadOnlyToolChips(
@@ -1252,49 +1256,15 @@ private fun GerinMessageSpaceCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AppCard(modifier = modifier, onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(HertzDimensions.ControlVisualSize)
-                    .clip(HertzShapes.Control)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), HertzShapes.Control),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    HertzIcons.Spaces,
-                    contentDescription = null,
-                    tint = HertzGlass.accentText(),
-                    modifier = Modifier.size(HertzDimensions.IconSize),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.gerin_agent_spaces),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = space.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-            }
-            Icon(
-                HertzIcons.ChevronRight,
-                contentDescription = stringResource(R.string.gerin_feature_open),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(HertzDimensions.IconSize),
-            )
-        }
-    }
+    HertzCompactPill(
+        text = space.name,
+        modifier = modifier,
+        leadingIcon = HertzIcons.Spaces,
+        trailingIcon = HertzIcons.ChevronRight,
+        trailingDescription = stringResource(R.string.gerin_feature_open),
+        onClick = onClick,
+        fill = HertzGlass.fill(),
+    )
 }
 
 @Composable
@@ -1508,37 +1478,16 @@ private fun AgentReadOnlyToolChips(
             modifier = Modifier.padding(top = HertzDimensions.Grid),
         ) {
             tools.forEach { tool ->
-                GlassSurface(
-                    shape = HertzShapes.Pill,
-                    fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                    shadowElevation = HertzDimensions.NoElevation,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = HertzDimensions.GridLarge,
-                            vertical = HertzDimensions.GridMedium,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-                    ) {
-                        Icon(
-                            imageVector = when (tool.type) {
-                                "space" -> HertzIcons.Spaces
-                                "office" -> HertzIcons.Office
-                                "video" -> HertzIcons.Video
-                                else -> HertzIcons.MiniApps
-                            },
-                            contentDescription = null,
-                            tint = HertzGlass.contentOnGlass(),
-                            modifier = Modifier.size(HertzDimensions.ControlIconSize),
-                        )
-                        Text(
-                            text = tool.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = HertzGlass.contentOnGlass(),
-                        )
-                    }
-                }
+                HertzCompactPill(
+                    text = tool.name,
+                    leadingIcon = when (tool.type) {
+                        "space" -> HertzIcons.Spaces
+                        "office" -> HertzIcons.Office
+                        "video" -> HertzIcons.Video
+                        else -> HertzIcons.MiniApps
+                    },
+                    fill = HertzGlass.fill(),
+                )
             }
         }
     }

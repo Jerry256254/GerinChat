@@ -1,8 +1,11 @@
 package cz.kuclab.hertzchat.ui.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,6 +109,7 @@ fun LogicalMessageBubble(
                         onOpenFile = onOpenFile,
                         onLongClick = onLongClick,
                         textRenderer = textRenderer,
+                        fromMe = fromMe,
                     )
                 } else {
                     SingleBubble(
@@ -183,21 +187,18 @@ private fun SingleBubble(
         ) {
             VoiceBubble(message, onSurface = textColor, accent = textColor, onDownload = onDownload)
         }
-        MessageType.FILE -> GlassSurface(
-            shape = shape,
+        MessageType.FILE -> FileBubble(
+            message = message,
+            onSurface = textColor,
+            onOpenFile = onOpenFile,
+            onDownload = onDownload,
             fill = fill,
-            shadowElevation = HertzDimensions.NoElevation,
-            modifier = Modifier.widthIn(
-                min = singleBubbleMinWidth(message.type),
-                max = HertzDimensions.MessageBubbleMaxWidth,
-            ),
-        ) {
-            FileBubble(message, onSurface = textColor, onOpenFile = onOpenFile, onDownload = onDownload)
-        }
+            onLongClick = onLongClick,
+        )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun BatchBubble(
     items: List<MessageEntity>,
@@ -209,12 +210,27 @@ private fun BatchBubble(
     onOpenFile: (MessageEntity) -> Unit,
     onLongClick: (() -> Unit)? = null,
     textRenderer: (@Composable (MessageEntity) -> Unit)? = null,
+    fromMe: Boolean = false,
 ) {
     val media = items.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
     val textItems = items.filter {
         it.type == MessageType.TEXT && (textRenderer != null || !it.text.isNullOrBlank())
     }
-    val other = items.filter { it.type == MessageType.VOICE || it.type == MessageType.FILE }
+    val files = items.filter { it.type == MessageType.FILE }
+    val voices = items.filter { it.type == MessageType.VOICE }
+    val filesOnly = media.isEmpty() && textItems.isEmpty() && voices.isEmpty() && files.isNotEmpty()
+    if (filesOnly) {
+        FilePillRow(
+            files = files,
+            fill = fill,
+            textColor = textColor,
+            fromMe = fromMe,
+            onDownload = onDownload,
+            onOpenFile = onOpenFile,
+            onLongClick = onLongClick,
+        )
+        return
+    }
     GlassSurface(
         shape = shape,
         fill = fill,
@@ -224,7 +240,7 @@ private fun BatchBubble(
             min = batchBubbleMinWidth(
                 hasMedia = media.isNotEmpty(),
                 hasText = textItems.isNotEmpty(),
-                hasAttachments = other.isNotEmpty(),
+                hasAttachments = files.isNotEmpty() || voices.isNotEmpty(),
             ),
             max = HertzDimensions.MessageBubbleMaxWidth,
         ),
@@ -285,19 +301,60 @@ private fun BatchBubble(
                     Text(highlightQuery(message.text.orEmpty(), searchQuery), color = textColor, modifier = pad)
                 }
             }
-            other.forEach { message ->
-                when (message.type) {
-                    MessageType.VOICE -> VoiceBubble(message, textColor, textColor, onDownload)
-                    MessageType.FILE -> FileBubble(message, textColor, onOpenFile, onDownload)
-                    else -> Unit
-                }
+            voices.forEach { message ->
+                VoiceBubble(message, textColor, textColor, onDownload)
+            }
+            if (files.isNotEmpty()) {
+                FilePillRow(
+                    files = files,
+                    fill = textColor.copy(alpha = 0.12f),
+                    textColor = textColor,
+                    fromMe = fromMe,
+                    onDownload = onDownload,
+                    onOpenFile = onOpenFile,
+                    onLongClick = onLongClick,
+                    modifier = Modifier.padding(HertzDimensions.GridMedium),
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilePillRow(
+    files: List<MessageEntity>,
+    fill: Color,
+    textColor: Color,
+    fromMe: Boolean,
+    onDownload: (MessageEntity) -> Unit,
+    onOpenFile: (MessageEntity) -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.widthIn(max = HertzDimensions.MessageBubbleMaxWidth),
+        horizontalArrangement = Arrangement.spacedBy(
+            HertzDimensions.ControlGap,
+            if (fromMe) Alignment.End else Alignment.Start,
+        ),
+        verticalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+    ) {
+        files.forEach { message ->
+            FileBubble(
+                message = message,
+                onSurface = textColor,
+                onOpenFile = onOpenFile,
+                onDownload = onDownload,
+                fill = fill,
+                onLongClick = onLongClick,
+            )
+        }
+    }
+}
+
 internal fun singleBubbleMinWidth(type: MessageType): Dp =
-    if (type == MessageType.VOICE || type == MessageType.FILE) {
+    if (type == MessageType.VOICE) {
         HertzDimensions.AttachmentBubbleMinWidth
     } else {
         HertzDimensions.MessageBubbleMinWidth
@@ -305,7 +362,7 @@ internal fun singleBubbleMinWidth(type: MessageType): Dp =
 
 internal fun batchBubbleMinWidth(hasMedia: Boolean, hasText: Boolean, hasAttachments: Boolean): Dp =
     if (!hasMedia && !hasText && hasAttachments) {
-        HertzDimensions.AttachmentBubbleMinWidth
+        HertzDimensions.MessageBubbleMinWidth
     } else {
         HertzDimensions.MessageBubbleMinWidth
     }

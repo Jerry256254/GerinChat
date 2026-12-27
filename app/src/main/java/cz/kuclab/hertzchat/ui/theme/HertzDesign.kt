@@ -147,6 +147,11 @@ object HertzDimensions {
     val MediaActionIconSize = 36.dp
     val MediaActionContainerSize = 64.dp
     val AttachmentThumbnailSize = 72.dp
+    /** Compact attachment, tool and Space pills: short enough to sit side by side. */
+    val CompactPillHeight = 32.dp
+    val CompactPillIcon = 16.dp
+    val CompactPillThumb = 20.dp
+    val CompactPillMaxWidth = 196.dp
     val ViewfinderStrokeWidth = 5.dp
     val StrokeWidthThin = 2.dp
     val QrCodeSizeSmall = 180.dp
@@ -154,8 +159,8 @@ object HertzDimensions {
     val QrCodeSize = 220.dp
     val QrCodeSizeLarge = 240.dp
     val ComposerFallbackHeight = 72.dp
-    val ComposerAttachmentsFallback = 84.dp
-    val ComposerFallbackMaxHeight = 156.dp
+    val ComposerAttachmentsFallback = 40.dp
+    val ComposerFallbackMaxHeight = 120.dp
     val ComposerBarHeight = 56.dp
     val ComposerControlVisualSize = ControlVisualSize
     val ComposerIconSize = ControlIconSize

@@ -9,7 +9,7 @@ class MessageBubbleGeometryTest {
     @Test
     fun `text bubbles stay compact while attachment bubbles keep their usable minimum`() {
         assertEquals(HertzDimensions.MessageBubbleMinWidth, singleBubbleMinWidth(MessageType.TEXT))
-        assertEquals(HertzDimensions.AttachmentBubbleMinWidth, singleBubbleMinWidth(MessageType.FILE))
+        assertEquals(HertzDimensions.MessageBubbleMinWidth, singleBubbleMinWidth(MessageType.FILE))
         assertEquals(HertzDimensions.AttachmentBubbleMinWidth, singleBubbleMinWidth(MessageType.VOICE))
     }
 
@@ -24,7 +24,7 @@ class MessageBubbleGeometryTest {
             batchBubbleMinWidth(hasMedia = true, hasText = false, hasAttachments = true),
         )
         assertEquals(
-            HertzDimensions.AttachmentBubbleMinWidth,
+            HertzDimensions.MessageBubbleMinWidth,
             batchBubbleMinWidth(hasMedia = false, hasText = false, hasAttachments = true),
         )
     }

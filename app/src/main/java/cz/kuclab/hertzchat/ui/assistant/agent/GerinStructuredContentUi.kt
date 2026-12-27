@@ -34,8 +34,8 @@ import cz.kuclab.hertzchat.network.agent.features.AgentStructuredContent
 import cz.kuclab.hertzchat.network.agent.features.AgentWidget
 import cz.kuclab.hertzchat.network.agent.features.gerinContentFromMarkdown
 import cz.kuclab.hertzchat.network.agent.features.sanitizeGerinDisplayText
-import cz.kuclab.hertzchat.ui.common.AppCard
 import cz.kuclab.hertzchat.ui.common.GlassSurface
+import cz.kuclab.hertzchat.ui.common.HertzCompactPill
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.MarkdownText
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
@@ -73,78 +73,16 @@ fun GerinStructuredSpaceCard(
     modifier: Modifier = Modifier,
 ) {
     val actionable = space.canOpen && onOpen != null
-    AppCard(
+    HertzCompactPill(
+        text = space.name,
         modifier = modifier,
+        leadingIcon = HertzIcons.Spaces,
+        trailingIcon = if (actionable) HertzIcons.ChevronRight else null,
+        trailingDescription = if (actionable) labels.openSpace else null,
         onClick = if (actionable) { { onOpen?.invoke(space) } } else null,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(HertzDimensions.ControlVisualSize)
-                    .clip(HertzShapes.Control)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), HertzShapes.Control),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    HertzIcons.Spaces,
-                    contentDescription = null,
-                    tint = HertzGlass.accentText(),
-                    modifier = Modifier.size(HertzDimensions.IconSize),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = labels.spaceSection,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = space.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = HertzDimensions.Grid),
-                )
-                Text(
-                    text = if (space.isPublic) labels.spacePublic else labels.spacePrivate,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (space.isPublic) {
-                        HertzGlass.accentText()
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .padding(top = HertzDimensions.GridMedium)
-                        .clip(HertzShapes.Pill)
-                        .background(
-                            if (space.isPublic) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                            },
-                            HertzShapes.Pill,
-                        )
-                        .padding(
-                            horizontal = HertzDimensions.GridMedium,
-                            vertical = HertzDimensions.Grid,
-                        ),
-                )
-            }
-            if (actionable) {
-                Icon(
-                    HertzIcons.ChevronRight,
-                    contentDescription = labels.openSpace,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(HertzDimensions.IconSize),
-                )
-            }
-        }
-    }
+        enabled = actionable,
+        fill = HertzGlass.fill(),
+    )
 }
 
 /**

@@ -5,16 +5,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.data.model.PayloadKind
@@ -45,7 +41,8 @@ data class PendingAttachment(
     val fileName: String?,
 )
 
-/** Horizontal staged attachments with an unclipped, 48 dp remove target. */
+/** Staged attachments as compact pills that wrap onto the next row when needed. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PendingAttachmentsTray(
     attachments: List<PendingAttachment>,
@@ -63,94 +60,51 @@ fun PendingAttachmentsTray(
         exit = fadeOut(animationSpec = HertzMotion.overlayExitSpec()) +
             shrinkVertically(animationSpec = HertzMotion.overlayExitSpec(), shrinkTowards = Alignment.Bottom),
     ) {
-    HertzListHost {
-    androidx.compose.foundation.lazy.LazyRow(
-        modifier = modifier.fillMaxWidth().padding(horizontal = HertzDimensions.BarHorizontalPadding),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(HertzDimensions.ControlGap),
-    ) {
-        items(shown, key = { it.file.absolutePath }) { attachment ->
-            Box(modifier = hertzAnimateItem()) {
-            HertzListAppear {
-            Box(modifier = Modifier.size(HertzDimensions.AttachmentThumbnailSize)) {
-                // Only the thumbnail is clipped. The remove control is a sibling,
-                // so the rounded image frame can never cut off its icon or hit box.
-                GlassSurface(
-                    modifier = Modifier.matchParentSize(),
-                    shape = HertzShapes.Media,
-                    shadowElevation = HertzDimensions.NoElevation,
-                ) {
-                    when (attachment.kind) {
-                        PayloadKind.IMAGE -> AsyncImage(
-                            model = attachment.file,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().clip(HertzShapes.Media),
-                        )
-                        PayloadKind.VIDEO -> {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
-                                Icon(HertzIcons.Video, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        else -> {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
-                                Icon(HertzIcons.Files, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                    }
-                    if (attachment.kind == PayloadKind.VIDEO) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
-                            Icon(HertzIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                    if (attachment.kind != PayloadKind.IMAGE) {
-                        Text(
-                            attachment.fileName?.take(10) ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = HertzDimensions.Grid),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+        HertzListHost {
+            FlowRow(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HertzDimensions.BarHorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+                verticalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+            ) {
+                shown.forEach { attachment ->
+                    HertzListAppear {
+                        HertzCompactPill(
+                            text = attachment.fileName?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.common_file),
+                            leading = {
+                                when (attachment.kind) {
+                                    PayloadKind.IMAGE -> AsyncImage(
+                                        model = attachment.file,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(HertzDimensions.CompactPillThumb)
+                                            .clip(HertzShapes.Pill),
+                                    )
+                                    PayloadKind.VIDEO -> Icon(
+                                        HertzIcons.Video,
+                                        contentDescription = null,
+                                        tint = HertzGlass.contentOnGlass(),
+                                        modifier = Modifier.size(HertzDimensions.CompactPillIcon),
+                                    )
+                                    else -> Icon(
+                                        HertzIcons.Files,
+                                        contentDescription = null,
+                                        tint = HertzGlass.contentOnGlass(),
+                                        modifier = Modifier.size(HertzDimensions.CompactPillIcon),
+                                    )
+                                }
+                            },
+                            trailingIcon = HertzIcons.Close,
+                            trailingDescription = stringResource(R.string.attachment_remove),
+                            onTrailingClick = { onRemove(attachment) },
+                            fill = HertzGlass.fillPinned(),
                         )
                     }
                 }
-
-                val removeInteraction = remember { MutableInteractionSource() }
-                val removePress = glassPressAlpha(removeInteraction)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(HertzDimensions.TouchTarget)
-                        .glassClickable(
-                            interactionSource = removeInteraction,
-                            onClick = { onRemove(attachment) },
-                        ),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(HertzDimensions.Grid)
-                            .size(HertzDimensions.GridXXLarge)
-                            .clip(HertzShapes.Pill)
-                            .background(MaterialTheme.colorScheme.error)
-                            .background(
-                                HertzGlass.contentOnGlass().copy(alpha = 0.15f * removePress),
-                                HertzShapes.Pill,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            HertzIcons.Close,
-                            contentDescription = stringResource(R.string.attachment_remove),
-                            tint = MaterialTheme.colorScheme.onError,
-                            modifier = Modifier.size(HertzDimensions.IconSizeSmall),
-                        )
-                    }
-                }
-            }
-            }
             }
         }
-    }
-    }
     }
 }

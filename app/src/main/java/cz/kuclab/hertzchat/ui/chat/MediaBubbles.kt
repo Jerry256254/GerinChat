@@ -59,6 +59,7 @@ import cz.kuclab.hertzchat.ui.common.ExternalChromeBar
 import cz.kuclab.hertzchat.ui.common.GlassAmbientBackground
 import cz.kuclab.hertzchat.ui.common.GlassCircleButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
+import cz.kuclab.hertzchat.ui.common.HertzCompactPill
 import cz.kuclab.hertzchat.ui.common.HertzGlass
 import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.common.MediaViewerNoticeBus
@@ -604,6 +605,8 @@ fun FileBubble(
     onSurface: Color,
     onOpenFile: (MessageEntity) -> Unit = {},
     onDownload: (MessageEntity) -> Unit = {},
+    fill: Color = HertzGlass.fill(),
+    onLongClick: (() -> Unit)? = null,
 ) {
     val file = message.mediaPath?.let { File(it) }
     val name = message.mediaFileName ?: file?.name ?: stringResource(R.string.common_file)
@@ -617,88 +620,24 @@ fun FileBubble(
         }
     }
 
-    // Same feedback language as the GlassMenuItem rows: no ripple, a short tint
-    // while held and an instant focus ring; the viewer still opens on release.
-    val interactionSource = remember { MutableInteractionSource() }
-    val press = glassPressAlpha(interactionSource)
     val kind = filePreviewKind(message.mediaMimeType, name)
-    Row(
-        modifier = Modifier
-            .background(onSurface.copy(alpha = 0.08f * press), HertzShapes.Small)
-            .glassClickable(interactionSource = interactionSource, onClick = { onOpenFile(message) })
-            .glassEdge(HertzShapes.Small, interactionSource)
-            .padding(
-                start = HertzDimensions.GridLarge,
-                end = HertzDimensions.GridMedium,
-                top = HertzDimensions.GridMedium,
-                bottom = HertzDimensions.GridMedium,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(HertzDimensions.ControlVisualSize)
-                .background(onSurface.copy(alpha = 0.12f), HertzShapes.Control),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                when (kind) {
-                    FilePreviewKind.IMAGE -> HertzIcons.Photos
-                    FilePreviewKind.VIDEO -> HertzIcons.Video
-                    FilePreviewKind.OFFICE, FilePreviewKind.TEXT, FilePreviewKind.PDF -> HertzIcons.Office
-                    else -> HertzIcons.File
-                },
-                contentDescription = null,
-                tint = onSurface,
-                modifier = Modifier.size(HertzDimensions.IconSize),
-            )
-        }
-        Column(modifier = Modifier.padding(horizontal = HertzDimensions.GridMedium).weight(1f)) {
-            Text(
-                name,
-                color = onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            fileSize?.let { bytes ->
-                Text(
-                    formatFileSize(bytes),
-                    color = onSurface.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
-        val downloadInteraction = remember { MutableInteractionSource() }
-        val downloadPress = glassPressAlpha(downloadInteraction)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(HertzDimensions.TouchTarget)
-                .glassClickable(interactionSource = downloadInteraction, onClick = { onDownload(message) }),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(HertzDimensions.ControlVisualSize)
-                    .background(onSurface.copy(alpha = 0.12f), HertzShapes.Pill)
-                    .then(
-                        if (downloadPress > 0f) {
-                            Modifier.background(onSurface.copy(alpha = 0.10f * downloadPress), HertzShapes.Pill)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                Icon(
-                    HertzIcons.Download,
-                    contentDescription = stringResource(R.string.media_download_file),
-                    tint = onSurface,
-                    modifier = Modifier.size(HertzDimensions.ControlIconSize),
-                )
-            }
-        }
-    }
+    val label = fileSize?.let { "$name · ${formatFileSize(it)}" } ?: name
+    HertzCompactPill(
+        text = label,
+        leadingIcon = when (kind) {
+            FilePreviewKind.IMAGE -> HertzIcons.Photos
+            FilePreviewKind.VIDEO -> HertzIcons.Video
+            FilePreviewKind.OFFICE, FilePreviewKind.TEXT, FilePreviewKind.PDF -> HertzIcons.Office
+            else -> HertzIcons.File
+        },
+        trailingIcon = HertzIcons.Download,
+        trailingDescription = stringResource(R.string.media_download_file),
+        onTrailingClick = { onDownload(message) },
+        onClick = { onOpenFile(message) },
+        onLongClick = onLongClick,
+        fill = fill,
+        contentColor = onSurface,
+    )
 }
 
 private fun formatFileSize(bytes: Long): String = when {
