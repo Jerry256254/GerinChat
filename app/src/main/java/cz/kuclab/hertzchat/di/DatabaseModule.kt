@@ -22,6 +22,7 @@ import cz.kuclab.hertzchat.data.db.MIGRATION_16_17
 import cz.kuclab.hertzchat.data.db.MIGRATION_17_18
 import cz.kuclab.hertzchat.data.db.MIGRATION_18_19
 import cz.kuclab.hertzchat.data.db.MIGRATION_19_20
+import cz.kuclab.hertzchat.data.db.MIGRATION_20_21
 import cz.kuclab.hertzchat.data.db.MIGRATION_9_10
 import dagger.Module
 import dagger.Provides
@@ -79,7 +80,7 @@ object DatabaseModule {
         val factory = SupportFactory(dbPassphrase(context))
         return Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_13, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_13, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
             // Never silently wipe chats, contacts or Signal prekeys on an unplanned
             // schema bump. Every supported upgrade needs an explicit Migration.
             .build()

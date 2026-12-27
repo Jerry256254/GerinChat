@@ -19,6 +19,7 @@ import cz.kuclab.hertzchat.network.agent.account.AccountScheduleTask
 import cz.kuclab.hertzchat.network.agent.account.AccountSkillDetail
 import cz.kuclab.hertzchat.network.agent.account.AccountSkillsList
 import cz.kuclab.hertzchat.network.agent.account.AccountTimeZone
+import cz.kuclab.hertzchat.network.agent.account.AccountTodos
 import cz.kuclab.hertzchat.network.agent.account.AccountUsage
 import cz.kuclab.hertzchat.network.agent.account.AccountWatch
 import cz.kuclab.hertzchat.network.agent.account.GerinAccountApi
@@ -181,10 +182,17 @@ class GerinAccountRepository internal constructor(
     private val _timeZone = MutableStateFlow<GerinAccountSectionState<AccountTimeZone>>(GerinAccountSectionState())
     val timeZone: StateFlow<GerinAccountSectionState<AccountTimeZone>> = _timeZone.asStateFlow()
 
+    private val _todos = MutableStateFlow<GerinAccountSectionState<AccountTodos>>(GerinAccountSectionState())
+    val todos: StateFlow<GerinAccountSectionState<AccountTodos>> = _todos.asStateFlow()
+
     // ---------- loads (gerin.agent.read) ----------
 
     suspend fun loadUsage() = loadSection(_usage, GerinAccountContract.SCOPE_READ) { session ->
         api.getUsage(session.accessToken)
+    }
+
+    suspend fun loadTodos() = loadSection(_todos, GerinAccountContract.SCOPE_READ) { session ->
+        api.getTodos(session.accessToken)
     }
 
     suspend fun loadConnectors(expectedResetGeneration: Long? = null) =
@@ -579,6 +587,7 @@ class GerinAccountRepository internal constructor(
         _dreams.value = GerinAccountSectionState()
         _dreamFile.value = GerinAccountSectionState()
         _timeZone.value = GerinAccountSectionState()
+        _todos.value = GerinAccountSectionState()
     }
 
     fun clearBrainNode() = synchronized(stateLock) {

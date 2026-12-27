@@ -389,6 +389,11 @@ object GerinAgentJson {
             } else {
                 "[]"
             },
+            handoverJson = if (type == "agent.message") {
+                GerinHandoverJson.parseFromMessage(messageSource)?.let(GerinHandoverJson::encode)
+            } else {
+                null
+            },
             isFinal = type == "user.message" || finalValue == true,
         )
         return AgentMessageEvent(

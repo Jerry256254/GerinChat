@@ -939,6 +939,7 @@ class GerinAgentRepository @Inject constructor(
                                 tools = decodedTools.tools,
                                 contentJson = insert.history.content?.toString(),
                                 spacesJson = insert.history.spaces?.toString() ?: "[]",
+                                handoverJson = insert.history.handoverJson,
                             )
                             // This is a new message row only. Sync state, retention
                             // and notification cursors are deliberately untouched.
@@ -2555,6 +2556,7 @@ class GerinAgentRepository @Inject constructor(
             ?: localEcho?.let { AgentToolCodec.decode(it.toolsJson) }
             ?: emptyList()
         val mergedTools = message.tools.ifEmpty { localTools }
+        val mergedHandover = message.handoverJson ?: existing?.handoverJson ?: localEcho?.handoverJson
         val canonicalMessage = if (localAttachments != null &&
             localAttachments.size == message.attachments.size
         ) {
@@ -2562,9 +2564,9 @@ class GerinAgentRepository @Inject constructor(
             // metadata still wins and the message remains deliverable.
             val merged = runCatching { mergeReceiptAttachments(message.attachments, localAttachments) }
                 .getOrDefault(message.attachments)
-            message.copy(attachments = merged, tools = mergedTools)
+            message.copy(attachments = merged, tools = mergedTools, handoverJson = mergedHandover)
         } else {
-            message.copy(tools = mergedTools)
+            message.copy(tools = mergedTools, handoverJson = mergedHandover)
         }
         dao.upsertMessage(
             canonicalMessage.copy(

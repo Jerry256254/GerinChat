@@ -261,3 +261,10 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
         db.execSQL("ALTER TABLE agent_messages ADD COLUMN spacesJson TEXT NOT NULL DEFAULT '[]'")
     }
 }
+
+/** Browser takeover cards survive process restarts with the local transcript. */
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE agent_messages ADD COLUMN handoverJson TEXT")
+    }
+}

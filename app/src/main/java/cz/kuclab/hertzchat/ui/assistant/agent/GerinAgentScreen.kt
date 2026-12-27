@@ -127,6 +127,7 @@ fun GerinAgentScreen(
     onOAuthCallbackHandled: () -> Unit = {},
     viewModel: GerinAgentViewModel = hiltViewModel(),
     featureViewModel: GerinFeaturesViewModel = hiltViewModel(),
+    browserViewModel: GerinBrowserViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -147,6 +148,7 @@ fun GerinAgentScreen(
     val spaces by featureViewModel.spaces.collectAsState()
     val spacesBusy by featureViewModel.spacesBusy.collectAsState()
     val spacesError by featureViewModel.spacesError.collectAsState()
+    val manualHandover by browserViewModel.manualHandover.collectAsState()
     val rows = rememberGerinAgentMessageRows(messages, spaces)
     val stopUnconfirmed = state.activeJobs.currentStopJob()?.stopUnconfirmed == true
     val channelActive = state.networkOnline && state.status == GerinAgentStatus.CONNECTED &&
@@ -237,6 +239,7 @@ fun GerinAgentScreen(
     var confirmRevoke by remember { mutableStateOf(false) }
     var confirmResync by remember { mutableStateOf(false) }
     var previewTarget by remember { mutableStateOf<AgentPreviewTarget?>(null) }
+    var takeoverHandover by remember { mutableStateOf<cz.kuclab.hertzchat.network.agent.AgentHandover?>(null) }
     var localViewer by remember { mutableStateOf<GerinAgentDownload?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -280,6 +283,9 @@ fun GerinAgentScreen(
             viewModel.cancelPairing()
         }
         viewModel.authorizationLaunched()
+    }
+    LaunchedEffect(viewModel) {
+        browserViewModel.refreshManualHandover()
     }
     LaunchedEffect(viewModel) {
         viewModel.noticeCodes.collect { code ->
@@ -326,6 +332,8 @@ fun GerinAgentScreen(
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.startForeground()
                     featureViewModel.ensureSpacesLoaded()
+                    featureViewModel.refreshActive()
+                    browserViewModel.refreshManualHandover()
                 }
                 Lifecycle.Event.ON_PAUSE -> viewModel.stopForeground()
                 else -> Unit
@@ -405,6 +413,7 @@ fun GerinAgentScreen(
                                         viewModel.notifyAttachmentOpenFailed()
                                     }
                                 },
+                                onTakeOver = { handover -> takeoverHandover = handover },
                             )
                         }
                     }
@@ -434,7 +443,18 @@ fun GerinAgentScreen(
                                     viewModel.notifyAttachmentOpenFailed()
                                 }
                             },
+                            onTakeOver = { handover -> takeoverHandover = handover },
                         )
+                    }
+                    val bannerHandover = manualHandover
+                    if (bannerHandover != null && takeoverHandover == null) {
+                        item(key = "handover-banner") {
+                            GerinHandoverCard(
+                                reason = bannerHandover.reason,
+                                url = bannerHandover.url,
+                                onTakeOver = { takeoverHandover = bannerHandover },
+                            )
+                        }
                     }
                     if (state.hasLink && messages.isEmpty() && rows.isEmpty() && state.status == GerinAgentStatus.CONNECTED) {
                         item(key = "agent-empty") {
@@ -653,6 +673,18 @@ fun GerinAgentScreen(
         CalendarAgendaFeature(
             viewModel = featureViewModel,
             onBack = featureViewModel::close,
+        )
+    }
+
+    takeoverHandover?.let { handover ->
+        LaunchedEffect(handover) { browserViewModel.open(handover) }
+        GerinBrowserTakeoverScreen(
+            viewModel = browserViewModel,
+            onClosed = {
+                takeoverHandover = null
+                browserViewModel.closeLocal()
+                browserViewModel.refreshManualHandover()
+            },
         )
     }
 
@@ -984,6 +1016,7 @@ private fun LiveAnswerSlot(
     onRetryOutbox: () -> Unit,
     onOpenSpace: (GerinSpaceCard) -> Unit,
     onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
+    onTakeOver: (cz.kuclab.hertzchat.network.agent.AgentHandover) -> Unit = {},
 ) {
     val draftRow = remember(draft) {
         draft?.let {
@@ -1018,6 +1051,7 @@ private fun LiveAnswerSlot(
         onRetryOutbox = if (showingFinal) onRetryOutbox else ({}),
         onOpenSpace = if (showingFinal) onOpenSpace else ({}),
         onOpenStructuredSpace = if (showingFinal) onOpenStructuredSpace else ({}),
+        onTakeOver = if (showingFinal) onTakeOver else ({}),
     )
 }
 
@@ -1030,6 +1064,7 @@ private fun AgentMessageRow(
     onRetryOutbox: () -> Unit,
     onOpenSpace: (GerinSpaceCard) -> Unit,
     onOpenStructuredSpace: (AgentSpaceAttachment) -> Unit,
+    onTakeOver: (cz.kuclab.hertzchat.network.agent.AgentHandover) -> Unit = {},
 ) {
     val message = row.message
     val structuredContent = row.structuredContent
@@ -1118,6 +1153,20 @@ private fun AgentMessageRow(
                 tools = message.tools,
                 modifier = Modifier
                     .align(Alignment.Start)
+                    .padding(top = HertzDimensions.GridMedium),
+            )
+        }
+        val handover = remember(message.handoverJson) {
+            cz.kuclab.hertzchat.network.agent.GerinHandoverJson.decode(message.handoverJson)
+        }
+        if (handover != null && !message.fromMe && !message.deleted) {
+            GerinHandoverCard(
+                reason = handover.reason,
+                url = handover.url,
+                onTakeOver = { onTakeOver(handover) },
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .fillMaxWidth(0.88f)
                     .padding(top = HertzDimensions.GridMedium),
             )
         }

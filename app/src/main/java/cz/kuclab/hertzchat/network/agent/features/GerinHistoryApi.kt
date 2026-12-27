@@ -9,10 +9,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Standalone channel-v1 history backfill and message-deletion client.
+ * Standalone channel-v1 history backfill client.
  * Bearer tokens stay in headers; redirects are disabled. History rows never
- * carry event seq values and deletion final state arrives via the
- * message.deleted broadcast, not via a locally invented event.
+ * carry event seq values. Individual message deletion is not offered: the
+ * server no longer exposes DELETE for a single message.
  */
 class GerinHistoryApi internal constructor(
     baseUrl: String,
@@ -51,21 +51,6 @@ class GerinHistoryApi internal constructor(
         val response = executeFeatureJson(client, authorized(path, accessToken))
         if (response.code != 200) throw AgentContractException("History expected HTTP 200")
         return GerinHistoryJson.parseHistoryPage(response.body, expectedLimit = limit)
-    }
-
-    /**
-     * DELETE /messages/<messageId> with gerin.agent.write; main conversation only.
-     * E_MESSAGE_BUSY (409) and E_MESSAGE_NOT_FOUND (404) surface as
-     * AgentApiException for [agentDeleteErrorAction]. The server emits the
-     * message.deleted broadcast; no local event seq is invented here.
-     */
-    suspend fun deleteMessage(accessToken: String, messageId: String): AgentMessageDeleteResult {
-        require(isValidHistoryMessageId(messageId)) { "Invalid message id" }
-        val path = GerinHistoryContract.MESSAGES_PATH + "/" + encode(messageId)
-        val request = authorized(path, accessToken).newBuilder().delete().build()
-        val response = executeFeatureJson(client, request)
-        if (response.code != 200) throw AgentContractException("Delete message expected HTTP 200")
-        return GerinHistoryJson.parseDeleteResult(response.body, expectedMessageId = messageId)
     }
 
     private fun authorized(path: String, token: String): Request = Request.Builder()

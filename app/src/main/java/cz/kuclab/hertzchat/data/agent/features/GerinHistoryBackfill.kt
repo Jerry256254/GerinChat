@@ -97,6 +97,7 @@ fun agentHistoryMessageToLocal(message: AgentHistoryMessage, linkId: String): Ag
         attachments = message.attachments,
         isFinal = true,
         sourceLinkId = message.appLinkId,
+        handoverJson = message.handoverJson,
     )
 
 /** DAO message ordering: timestamp ASC, seq ASC, messageId ASC. */

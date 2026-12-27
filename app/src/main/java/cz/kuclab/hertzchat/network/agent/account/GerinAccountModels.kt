@@ -35,6 +35,13 @@ object GerinAccountContract {
     const val CALENDAR_EVENTS_PATH = "$ACCOUNT_PATH/calendar"
     const val DREAMS_PATH = "$ACCOUNT_PATH/dreams"
     const val TIMEZONE_PATH = "$ACCOUNT_PATH/timezone"
+    const val TODOS_PATH = "$ACCOUNT_PATH/todos"
+    const val BROWSER_PATH = "$ACCOUNT_PATH/browser"
+    const val BROWSER_HANDOVER_PATH = "$BROWSER_PATH/handover"
+    const val BROWSER_INPUT_PATH = "$BROWSER_PATH/input"
+    const val E_HANDOVER_INACTIVE = "E_HANDOVER_INACTIVE"
+    const val MAX_BROWSER_PREVIEW_BYTES = 4L * 1024L * 1024L
+    const val MAX_BROWSER_INPUT_CHARS = 2_000
 
     const val SCOPE_READ = "gerin.agent.read"
     const val SCOPE_WRITE = "gerin.agent.write"

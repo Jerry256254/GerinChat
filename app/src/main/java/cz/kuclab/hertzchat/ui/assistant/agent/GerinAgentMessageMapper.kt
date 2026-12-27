@@ -171,6 +171,7 @@ private fun agentMessageStamp(message: AgentMessage): Int = listOf(
     message.deliveryState,
     message.contentJson,
     message.spacesJson,
+    message.handoverJson,
     message.attachments.map { it.attachmentId to it.localPath },
     message.retryAvailable,
 ).hashCode()

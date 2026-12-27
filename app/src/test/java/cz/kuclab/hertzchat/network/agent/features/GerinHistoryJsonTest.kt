@@ -341,31 +341,14 @@ class GerinHistoryJsonTest {
     }
 
     @Test
-    fun `delete result validates confirmation identity and origin`() {
-        val result = GerinHistoryJson.parseDeleteResult(
-            """{"deleted":true,"messageId":"m1","origin":"app"}""",
-            expectedMessageId = "m1",
-        )
-        assertEquals(true, result.deleted)
-        assertEquals("m1", result.messageId)
-        assertEquals("app", result.origin)
-    }
-
-    @Test
-    fun `delete result rejects unconfirmed mismatched and invalid origins`() {
-        for (body in listOf(
-            """{"deleted":false,"messageId":"m1","origin":"app"}""",
-            """{"deleted":true,"messageId":"m2","origin":"app"}""",
-            """{"deleted":true,"messageId":"m1","origin":"nowhere"}""",
-            """{"deleted":true,"messageId":"../bad","origin":"app"}""",
-            """{"messageId":"m1","origin":"app"}""",
-        )) {
-            try {
-                GerinHistoryJson.parseDeleteResult(body, expectedMessageId = "m1")
-                throw AssertionError("accepted invalid delete result: $body")
-            } catch (expected: AgentContractException) {
-                // expected
-            }
-        }
+    fun `assistant history keeps a browser handover card`() {
+        val body = assistantJson("m1", "2026-12-22T10:00:00Z")
+            .replace(
+                "\"replyToOrigin\":null",
+                "\"replyToOrigin\":null,\"handover\":true,\"handoverReason\":\"login\",\"handoverUrl\":\"https://example.test\",\"handoverSession\":\"main\"",
+            )
+        val message = GerinHistoryJson.parseHistoryPage(pageJson(body)).messages.single()
+        assertTrue(message.handoverJson!!.contains("\"session\":\"main\""))
+        assertTrue(message.handoverJson!!.contains("login"))
     }
 }

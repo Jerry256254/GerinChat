@@ -184,6 +184,7 @@ object AgentLocalCodec {
         tools = AgentToolCodec.decode(toolsJson),
         contentJson = contentJson,
         spacesJson = spacesJson,
+        handoverJson = handoverJson,
         isFinal = isFinal,
     )
 
@@ -205,6 +206,7 @@ object AgentLocalCodec {
         toolsJson = AgentToolCodec.encode(tools),
         contentJson = contentJson,
         spacesJson = spacesJson,
+        handoverJson = handoverJson,
         isFinal = isFinal,
     )
 

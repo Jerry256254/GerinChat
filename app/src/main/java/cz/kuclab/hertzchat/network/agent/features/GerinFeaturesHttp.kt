@@ -21,6 +21,12 @@ private const val MAX_ERROR_BYTES = 64L * 1024L
 
 internal data class FeatureJsonResponse(val code: Int, val body: String)
 
+internal data class FeatureBinaryResponse(
+    val code: Int,
+    val body: ByteArray,
+    val contentType: String?,
+)
+
 /** Shared client defaults: bounded timeouts, never follow redirects with a Bearer token. */
 internal fun defaultFeatureHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(15L, TimeUnit.SECONDS)
@@ -70,6 +76,44 @@ internal fun Response.featureError(body: String): AgentApiException {
         retryable = retryable,
         requestId = parsed?.requestId ?: header("X-Request-Id"),
     )
+}
+
+/** Binary GET used by the live browser preview. HTTP 204 is a valid empty frame. */
+internal suspend fun executeFeatureBinary(
+    client: OkHttpClient,
+    request: Request,
+    maxBytes: Long,
+): FeatureBinaryResponse = withContext(Dispatchers.IO) {
+    val call = client.newCall(request)
+    val completion = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+    try {
+        call.execute().use { response ->
+            if (response.code == 204) {
+                return@withContext FeatureBinaryResponse(204, ByteArray(0), response.header("Content-Type"))
+            }
+            val max = if (response.isSuccessful) maxBytes else MAX_ERROR_BYTES
+            val bytes = readFeatureLimitedBytes(response.body?.source(), max)
+            if (!response.isSuccessful) {
+                throw response.featureError(bytes.toString(Charsets.UTF_8))
+            }
+            FeatureBinaryResponse(response.code, bytes, response.header("Content-Type"))
+        }
+    } finally {
+        completion?.dispose()
+    }
+}
+
+internal fun readFeatureLimitedBytes(source: okio.Source?, maxBytes: Long): ByteArray {
+    if (source == null) return ByteArray(0)
+    val buffer = Buffer()
+    var total = 0L
+    while (total <= maxBytes) {
+        val read = source.read(buffer, maxBytes + 1L - total)
+        if (read < 0L) break
+        total += read
+    }
+    if (total > maxBytes) throw AgentContractException("API response is too large")
+    return buffer.readByteArray()
 }
 
 internal fun readFeatureLimited(source: okio.Source?, maxBytes: Long): String {

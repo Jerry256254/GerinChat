@@ -307,4 +307,53 @@ class GerinAccountApiTest {
             assertEquals("req-1", expected.requestId)
         }
     }
+
+    @Test
+    fun `todos uses GET account todos with bearer and read scope path`() = runBlocking {
+        lateinit var captured: Captured
+        val result = api(
+            body = """{"lists":[{"id":"user","items":[{"id":"u1","text":"mine","status":"open"}]},{"id":"agent","items":[]}]}""",
+        ) { captured = it }.getTodos("access-token")
+        assertEquals("GET", captured.method)
+        assertEquals("/app/api/agent/channel/v1/account/todos", captured.path)
+        assertEquals("Bearer access-token", captured.authorization)
+        assertEquals("mine", result.user.items.single().text)
+        assertTrue(result.agent.items.isEmpty())
+    }
+
+    @Test
+    fun `browser preview status tabs input and handover use the documented paths`() = runBlocking {
+        val captured = mutableListOf<Captured>()
+        val jpegClient = api(body = "jpeg-bytes") { captured += it }
+        // The interceptor always returns JSON content-type; preview still records the query.
+        jpegClient.getBrowserPreview("access-token", "main")
+        assertEquals("/app/api/agent/channel/v1/account/browser", captured.last().path)
+        assertEquals("session=main", captured.last().query)
+
+        api(body = """{"active":true,"url":"https://example.test","session":"main","pendingLogin":false,"status":"ok"}""") { captured += it }
+            .getBrowserStatus("access-token", "main")
+        assertEquals("session=main&status=1", captured.last().query)
+
+        api(body = """{"tabs":[{"title":"One"}],"activeIndex":0}""") { captured += it }
+            .getBrowserTabs("access-token", "main")
+        assertEquals("session=main&tabs=1", captured.last().query)
+
+        api(body = """{"handover":null}""") { captured += it }.getBrowserHandover("access-token")
+        assertEquals("/app/api/agent/channel/v1/account/browser/handover", captured.last().path)
+
+        api { captured += it }.postBrowserInput(
+            "access-token",
+            """{"type":"click","x":0.5,"y":0.25,"session":"main"}""",
+        )
+        assertEquals("POST", captured.last().method)
+        assertEquals("/app/api/agent/channel/v1/account/browser/input", captured.last().path)
+
+        api { captured += it }.postBrowserHandover("access-token", "h1", "done")
+        assertEquals("POST", captured.last().method)
+        assertTrue(captured.last().body.contains("\"action\":\"done\""))
+
+        api { captured += it }.postBrowserTab("access-token", "select_tab", 0, "main")
+        assertEquals("/app/api/agent/channel/v1/account/browser", captured.last().path)
+        assertTrue(captured.last().body.contains("select_tab"))
+    }
 }

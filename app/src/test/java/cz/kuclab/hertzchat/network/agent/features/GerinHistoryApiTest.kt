@@ -1,7 +1,6 @@
 package cz.kuclab.hertzchat.network.agent.features
 
 import cz.kuclab.hertzchat.network.agent.AgentApiException
-import cz.kuclab.hertzchat.network.agent.AgentContractException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -88,64 +87,6 @@ class GerinHistoryApiTest {
     }
 
     @Test
-    fun `delete uses DELETE on the message path and validates identity`() = runBlocking {
-        lateinit var captured: Captured
-        val result = api(200, """{"deleted":true,"messageId":"m1","origin":"app"}""") { captured = it }
-            .deleteMessage("access-token", "m1")
-        assertEquals("DELETE", captured.method)
-        assertEquals("/app/api/agent/channel/v1/messages/m1", captured.path)
-        assertEquals("Bearer access-token", captured.authorization)
-        assertEquals(true, result.deleted)
-        assertEquals("app", result.origin)
-    }
-
-    @Test
-    fun `delete response for a different message is rejected`() = runBlocking {
-        val api = api(200, """{"deleted":true,"messageId":"m2","origin":"app"}""")
-        try {
-            api.deleteMessage("access-token", "m1")
-            throw AssertionError("accepted mismatched delete response")
-        } catch (expected: AgentContractException) {
-            // expected
-        }
-    }
-
-    @Test
-    fun `unsafe message ids never reach transport`() = runBlocking {
-        var calls = 0
-        val api = api(200, """{"deleted":true,"messageId":"m1","origin":"app"}""") { calls += 1 }
-        try {
-            api.deleteMessage("access-token", "../private")
-            throw AssertionError("accepted unsafe message id")
-        } catch (expected: IllegalArgumentException) {
-            // expected
-        }
-        assertEquals(0, calls)
-    }
-
-    @Test
-    fun `busy and missing errors keep their server codes`() = runBlocking {
-        val busy = api(409, """{"error":{"code":"E_MESSAGE_BUSY","retryable":false}}""")
-        try {
-            busy.deleteMessage("access-token", "m1")
-            throw AssertionError("accepted busy delete")
-        } catch (expected: AgentApiException) {
-            assertEquals(409, expected.httpStatus)
-            assertEquals("E_MESSAGE_BUSY", expected.code)
-            assertEquals(AgentDeleteErrorAction.MESSAGE_BUSY, agentDeleteErrorAction(expected))
-        }
-        val missing = api(404, """{"error":{"code":"E_MESSAGE_NOT_FOUND","retryable":false}}""")
-        try {
-            missing.deleteMessage("access-token", "m1")
-            throw AssertionError("accepted missing delete")
-        } catch (expected: AgentApiException) {
-            assertEquals(404, expected.httpStatus)
-            assertEquals("E_MESSAGE_NOT_FOUND", expected.code)
-            assertEquals(AgentDeleteErrorAction.MESSAGE_NOT_FOUND, agentDeleteErrorAction(expected))
-        }
-    }
-
-    @Test
     fun `invalid before on the server surfaces E_INVALID_REQUEST`() = runBlocking {
         val api = api(400, """{"error":{"code":"E_INVALID_REQUEST","retryable":false}}""")
         try {
@@ -154,7 +95,6 @@ class GerinHistoryApiTest {
         } catch (expected: AgentApiException) {
             assertEquals(400, expected.httpStatus)
             assertEquals("E_INVALID_REQUEST", expected.code)
-            assertEquals(AgentDeleteErrorAction.FAIL, agentDeleteErrorAction(expected))
         }
     }
 

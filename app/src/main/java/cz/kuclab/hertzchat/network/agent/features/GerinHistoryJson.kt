@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Strict JSON boundary for channel-v1 history backfill and message deletion.
+ * Strict JSON boundary for channel-v1 history backfill.
  * History payloads carry no server seq: a seq field on a history message is a
  * contract mismatch and is rejected. Backfill later maps rows to the documented
  * LOCAL negative sentinel (see GerinHistoryBackfill.kt); no nonzero server seq is
@@ -75,25 +75,6 @@ object GerinHistoryJson {
             hasMore = hasMore,
             limit = limit,
         )
-    }
-
-    fun parseDeleteResult(body: String, expectedMessageId: String): AgentMessageDeleteResult {
-        val root = objectBody(body)
-        if (requiredBool(root, "deleted") != true) {
-            throw AgentContractException("Message delete was not confirmed")
-        }
-        val messageId = requiredString(root, "messageId")
-        if (!isValidHistoryMessageId(messageId)) {
-            throw AgentContractException("Invalid delete message id")
-        }
-        if (messageId != expectedMessageId) {
-            throw AgentContractException("Delete response messageId mismatch")
-        }
-        val origin = requiredString(root, "origin")
-        if (origin !in GerinHistoryContract.ORIGINS) {
-            throw AgentContractException("Invalid delete origin")
-        }
-        return AgentMessageDeleteResult(deleted = true, messageId = messageId, origin = origin)
     }
 
     private fun parseMessage(root: JsonObject): AgentHistoryMessage {
@@ -161,6 +142,9 @@ object GerinHistoryJson {
                 content = optionalRawField(root, "content"),
                 spaces = optionalRawField(root, "spaces"),
                 replyToOrigin = replyToOrigin,
+                handoverJson = cz.kuclab.hertzchat.network.agent.GerinHandoverJson
+                    .parseFromMessage(root)
+                    ?.let(cz.kuclab.hertzchat.network.agent.GerinHandoverJson::encode),
             )
         }
     }

@@ -293,4 +293,11 @@ object HertzIcons {
             "M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01",
         )
     }
+    val Checklist: ImageVector by lazy {
+        strokeIcon(
+            "HertzChecklist",
+            "M9 6h11M9 12h11M9 18h11",
+            "M4 6h.01M4 12h.01M4 18h.01",
+        )
+    }
 }

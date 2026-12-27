@@ -1,9 +1,12 @@
 package cz.kuclab.hertzchat.network.agent.account
 
 import cz.kuclab.hertzchat.network.agent.AgentContractException
+import cz.kuclab.hertzchat.network.agent.AgentHandover
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
+import cz.kuclab.hertzchat.network.agent.GerinHandoverJson
 import cz.kuclab.hertzchat.network.agent.features.GerinVaultContract
 import cz.kuclab.hertzchat.network.agent.features.defaultFeatureHttpClient
+import cz.kuclab.hertzchat.network.agent.features.executeFeatureBinary
 import cz.kuclab.hertzchat.network.agent.features.executeFeatureJson
 import cz.kuclab.hertzchat.network.agent.features.jsonRequestBody
 import javax.inject.Inject
@@ -436,6 +439,97 @@ class GerinAccountApi internal constructor(
             .build()
         val response = executeFeatureJson(client, request, allowEmpty = true)
         if (response.body.isNotBlank()) GerinAccountJson.parseMutationAck(response.body)
+    }
+
+    /** GET /account/todos -> 200. Read-only; requires gerin.agent.read. */
+    suspend fun getTodos(accessToken: String): AccountTodos {
+        val response = executeFeatureJson(client, authorizedGet(GerinAccountContract.TODOS_PATH, accessToken))
+        if (response.code != 200) throw AgentContractException("Get todos expected HTTP 200")
+        return GerinTodosJson.parseTodos(response.body)
+    }
+
+    /** GET /account/browser/handover -> {handover} or {handover:null}. */
+    suspend fun getBrowserHandover(accessToken: String): AgentHandover? {
+        val response = executeFeatureJson(
+            client,
+            authorizedGet(GerinAccountContract.BROWSER_HANDOVER_PATH, accessToken),
+            allowEmpty = true,
+        )
+        if (response.body.isBlank()) return null
+        return GerinHandoverJson.parseHandoverResponse(response.body)
+    }
+
+    /** GET /account/browser?session=... returns a JPEG frame, or 204 when no browser is open. */
+    suspend fun getBrowserPreview(accessToken: String, session: String): ByteArray? {
+        require(GerinHandoverJson.isValidHandoverSession(session)) { "Invalid browser session" }
+        val request = authorized(
+            GerinAccountContract.BROWSER_PATH,
+            accessToken,
+            query = mapOf("session" to session),
+        ).header("Accept", "image/jpeg").get().build()
+        val response = executeFeatureBinary(client, request, GerinAccountContract.MAX_BROWSER_PREVIEW_BYTES)
+        if (response.code == 204 || response.body.isEmpty()) return null
+        if (response.body.firstOrNull() == '{'.code.toByte()) {
+            return GerinBrowserJson.parseJpegFromJson(response.body.toString(Charsets.UTF_8))
+        }
+        return response.body
+    }
+
+    /** GET /account/browser?session=...&status=1 */
+    suspend fun getBrowserStatus(accessToken: String, session: String): AccountBrowserStatus {
+        require(GerinHandoverJson.isValidHandoverSession(session)) { "Invalid browser session" }
+        val response = executeFeatureJson(
+            client,
+            authorizedGet(
+                GerinAccountContract.BROWSER_PATH,
+                accessToken,
+                query = mapOf("session" to session, "status" to "1"),
+            ),
+        )
+        return GerinBrowserJson.parseStatus(response.body)
+    }
+
+    /** GET /account/browser?session=...&tabs=1 */
+    suspend fun getBrowserTabs(accessToken: String, session: String): AccountBrowserTabs {
+        require(GerinHandoverJson.isValidHandoverSession(session)) { "Invalid browser session" }
+        val response = executeFeatureJson(
+            client,
+            authorizedGet(
+                GerinAccountContract.BROWSER_PATH,
+                accessToken,
+                query = mapOf("session" to session, "tabs" to "1"),
+            ),
+        )
+        return GerinBrowserJson.parseTabs(response.body)
+    }
+
+    /** POST /account/browser/input. Requires gerin.agent.write. */
+    suspend fun postBrowserInput(accessToken: String, body: String) {
+        val request = authorized(GerinAccountContract.BROWSER_INPUT_PATH, accessToken)
+            .post(body.jsonRequestBody())
+            .build()
+        executeFeatureJson(client, request, allowEmpty = true)
+    }
+
+    /** POST /account/browser/handover {request, action: done|cancel}. */
+    suspend fun postBrowserHandover(accessToken: String, requestId: String, action: String) {
+        require(GerinHandoverJson.isValidHandoverId(requestId)) { "Invalid handover id" }
+        require(action == "done" || action == "cancel") { "Invalid handover action" }
+        val request = authorized(GerinAccountContract.BROWSER_HANDOVER_PATH, accessToken)
+            .post(GerinBrowserJson.handoverBody(requestId, action).jsonRequestBody())
+            .build()
+        executeFeatureJson(client, request, allowEmpty = true)
+    }
+
+    /** POST /account/browser {action, index, session}. */
+    suspend fun postBrowserTab(accessToken: String, action: String, index: Int, session: String) {
+        require(action == "select_tab" || action == "close_tab") { "Invalid tab action" }
+        require(index >= 0) { "Invalid tab index" }
+        require(GerinHandoverJson.isValidHandoverSession(session)) { "Invalid browser session" }
+        val request = authorized(GerinAccountContract.BROWSER_PATH, accessToken)
+            .post(GerinBrowserJson.tabBody(action, index, session).jsonRequestBody())
+            .build()
+        executeFeatureJson(client, request, allowEmpty = true)
     }
 
     // ---------- request plumbing ----------

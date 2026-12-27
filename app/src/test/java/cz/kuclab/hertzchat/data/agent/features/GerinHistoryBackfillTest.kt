@@ -1,17 +1,14 @@
 package cz.kuclab.hertzchat.data.agent.features
 
 import cz.kuclab.hertzchat.data.agent.dedupeConversationMessages
-import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.AgentDeliveryState
 import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.AgentTool
 import cz.kuclab.hertzchat.network.agent.advancedAgentNotificationCursor
-import cz.kuclab.hertzchat.network.agent.features.AgentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.features.AgentHistoryMessage
 import cz.kuclab.hertzchat.network.agent.features.AgentHistoryPage
 import cz.kuclab.hertzchat.network.agent.features.GerinHistoryContract
-import cz.kuclab.hertzchat.network.agent.features.agentDeleteErrorAction
 import cz.kuclab.hertzchat.network.agent.shouldApplyAgentMessageRevision
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -491,31 +488,4 @@ class GerinHistoryBackfillTest {
         }
     }
 
-    @Test
-    fun `delete error mapping covers busy missing and everything else`() {
-        assertEquals(
-            AgentDeleteErrorAction.MESSAGE_BUSY,
-            agentDeleteErrorAction(AgentApiException(httpStatus = 409, code = "E_MESSAGE_BUSY")),
-        )
-        assertEquals(
-            AgentDeleteErrorAction.MESSAGE_NOT_FOUND,
-            agentDeleteErrorAction(AgentApiException(httpStatus = 404, code = "E_MESSAGE_NOT_FOUND")),
-        )
-        assertEquals(
-            AgentDeleteErrorAction.FAIL,
-            agentDeleteErrorAction(AgentApiException(httpStatus = 409, code = "E_OTHER")),
-        )
-        assertEquals(
-            AgentDeleteErrorAction.FAIL,
-            agentDeleteErrorAction(AgentApiException(httpStatus = 404, code = "E_OTHER")),
-        )
-        assertEquals(
-            AgentDeleteErrorAction.FAIL,
-            agentDeleteErrorAction(AgentApiException(httpStatus = 403, code = "E_MESSAGE_BUSY")),
-        )
-        assertEquals(
-            AgentDeleteErrorAction.FAIL,
-            agentDeleteErrorAction(AgentApiException(httpStatus = 500, code = "E_UNKNOWN", retryable = true)),
-        )
-    }
 }

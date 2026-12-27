@@ -20,11 +20,11 @@ class AgentRoomMigrationTest {
     private fun roomDatabase(context: android.content.Context, dbName: String) =
         Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .openHelperFactory(newFactory())
-            .addMigrations(MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+            .addMigrations(MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
             .build()
 
     private fun rawHelper(context: android.content.Context, dbName: String): SupportSQLiteOpenHelper {
-        val callback = object : SupportSQLiteOpenHelper.Callback(20) {
+        val callback = object : SupportSQLiteOpenHelper.Callback(21) {
             override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
             override fun onUpgrade(
                 db: androidx.sqlite.db.SupportSQLiteDatabase,
@@ -62,7 +62,7 @@ class AgentRoomMigrationTest {
             createCurrentSchema(context, dbName)
             val helper = rawHelper(context, dbName).also { rawHelper = it }
             val raw = helper.writableDatabase
-            check(raw.version == 20)
+            check(raw.version == 21)
             listOf("agent_outbox", "agent_messages", "agent_sync_state", "agent_links").forEach {
                 raw.execSQL("DROP TABLE IF EXISTS $it")
             }
@@ -73,7 +73,7 @@ class AgentRoomMigrationTest {
             val migratedDb = roomDatabase(context, dbName)
             migrated = migratedDb
             val db = migratedDb.openHelper.writableDatabase
-            assertEquals(20, db.version)
+            assertEquals(21, db.version)
             val tables = mutableSetOf<String>()
             db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'agent_%'").use { cursor ->
                 while (cursor.moveToNext()) tables += cursor.getString(0)
@@ -132,7 +132,7 @@ class AgentRoomMigrationTest {
             createCurrentSchema(context, dbName)
             val helper = rawHelper(context, dbName).also { rawHelper = it }
             val raw = helper.writableDatabase
-            check(raw.version == 20)
+            check(raw.version == 21)
             raw.execSQL("DROP TABLE IF EXISTS agent_messages")
             raw.execSQL(
                 """
@@ -168,7 +168,7 @@ class AgentRoomMigrationTest {
             val migratedDb = roomDatabase(context, dbName)
             migrated = migratedDb
             val db = migratedDb.openHelper.writableDatabase
-            assertEquals(20, db.version)
+            assertEquals(21, db.version)
             runBlocking {
                 val message = migratedDb.agentDao().findMessage("link", "message")
                 assertEquals("keep me", message?.text)

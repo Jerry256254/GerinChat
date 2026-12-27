@@ -89,6 +89,8 @@ data class AgentMessageEntity(
     /** Raw structured Space cards; '[]' on legacy messages. */
     @ColumnInfo(defaultValue = "[]")
     val spacesJson: String = "[]",
+    /** Encoded browser takeover for this message; NULL when none. */
+    val handoverJson: String? = null,
 )
 
 @Entity(
@@ -219,10 +221,10 @@ interface AgentDao {
         state: String,
     )
 
-    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', toolsJson = '[]', contentJson = NULL, spacesJson = '[]', replyToOrigin = NULL WHERE linkId = :linkId AND messageId = :messageId")
+    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', toolsJson = '[]', contentJson = NULL, spacesJson = '[]', handoverJson = NULL, replyToOrigin = NULL WHERE linkId = :linkId AND messageId = :messageId")
     suspend fun tombstoneMessage(linkId: String, messageId: String)
 
-    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', toolsJson = '[]', contentJson = NULL, spacesJson = '[]', replyToOrigin = NULL WHERE messageId = :messageId AND linkId IN (SELECT linkId FROM agent_links WHERE conversationId = :conversationId)")
+    @Query("UPDATE agent_messages SET deleted = 1, text = '', attachmentsJson = '[]', toolsJson = '[]', contentJson = NULL, spacesJson = '[]', handoverJson = NULL, replyToOrigin = NULL WHERE messageId = :messageId AND linkId IN (SELECT linkId FROM agent_links WHERE conversationId = :conversationId)")
     suspend fun tombstoneMessageInConversation(conversationId: String, messageId: String)
 
     @Query("UPDATE agent_messages SET archived = 1 WHERE linkId = :linkId")

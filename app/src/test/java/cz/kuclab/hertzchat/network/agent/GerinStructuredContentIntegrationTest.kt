@@ -21,6 +21,7 @@ class GerinStructuredContentIntegrationTest {
         assertNotNull(event.message.contentJson)
         assertTrue(event.message.contentJson!!.contains("github-flavored-markdown"))
         assertTrue(event.message.spacesJson.contains("Aircraft Register"))
+        assertNull(event.message.handoverJson)
         val content = GerinStructuredContentJson.parseContent(
             GerinStructuredContentJson.parseElement(event.message.contentJson),
         )

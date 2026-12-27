@@ -49,4 +49,13 @@ class AgentStructuredContentMigrationTest {
         assertFalse(sql.contains("DELETE FROM"))
         assertFalse(sql.contains("ALTER TABLE agent_outbox"))
     }
+
+    @Test
+    fun `handover migration spans versions 20 to 21`() {
+        assertEquals(20, MIGRATION_20_21.startVersion)
+        assertEquals(21, MIGRATION_20_21.endVersion)
+        val sql = recordSql(MIGRATION_20_21).joinToString("\n")
+        assertTrue(sql.contains("ALTER TABLE agent_messages ADD COLUMN handoverJson TEXT"))
+        assertFalse(sql.contains("DROP TABLE"))
+    }
 }

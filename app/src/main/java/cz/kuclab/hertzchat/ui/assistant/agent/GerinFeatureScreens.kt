@@ -96,6 +96,7 @@ fun GerinFeatureContent(
         GerinFeature.BEHAVIOR -> AccountBehaviorFeature(viewModel, noticeCode, onBack)
         GerinFeature.DREAMS -> AccountDreamsFeature(viewModel, noticeCode, onBack)
         GerinFeature.TIMEZONE -> AccountTimeZoneFeature(viewModel, noticeCode, onBack)
+        GerinFeature.TODOS -> TodosFeature(viewModel, noticeCode, onBack)
     }
 }
 

@@ -134,13 +134,25 @@ internal fun GerinProfileContent(
             modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridXLarge),
         )
 
-        GlassPillButton(
-            text = stringResource(R.string.gerin_profile_open_calendar),
-            icon = HertzIcons.Calendar,
-            onClick = { onOpenFeature(GerinFeature.AGENDA) },
-            filled = false,
+        Row(
             modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridLarge),
-        )
+            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+        ) {
+            GlassPillButton(
+                text = stringResource(R.string.gerin_profile_open_calendar),
+                icon = HertzIcons.Calendar,
+                onClick = { onOpenFeature(GerinFeature.AGENDA) },
+                filled = false,
+                modifier = Modifier.weight(1f),
+            )
+            GlassPillButton(
+                text = stringResource(R.string.gerin_profile_open_todos),
+                icon = HertzIcons.Checklist,
+                onClick = { onOpenFeature(GerinFeature.TODOS) },
+                filled = false,
+                modifier = Modifier.weight(1f),
+            )
+        }
 
         ProfileDrawer(
             drawer = ProfileDrawer.AGENT,

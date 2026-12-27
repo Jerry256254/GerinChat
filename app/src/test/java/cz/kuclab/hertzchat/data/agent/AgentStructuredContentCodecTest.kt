@@ -26,4 +26,22 @@ class AgentStructuredContentCodecTest {
         assertEquals(content, restored.contentJson)
         assertEquals(spaces, restored.spacesJson)
     }
+
+    @Test
+    fun `handover JSON survives Room codec round trip`() {
+        val handover = """{"id":"h1","session":"main","reason":"login"}"""
+        val message = AgentMessage(
+            linkId = "link",
+            messageId = "message",
+            seq = 4L,
+            fromMe = false,
+            text = "hello",
+            createdAtEpochMs = 1234L,
+            handoverJson = handover,
+        )
+        val entity = with(AgentLocalCodec) { message.toEntity() }
+        assertEquals(handover, entity.handoverJson)
+        val restored = with(AgentLocalCodec) { entity.toModel() }
+        assertEquals(handover, restored.handoverJson)
+    }
 }

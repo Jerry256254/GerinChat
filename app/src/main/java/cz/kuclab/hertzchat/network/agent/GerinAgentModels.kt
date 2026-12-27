@@ -171,6 +171,8 @@ data class AgentMessage(
     val contentJson: String? = null,
     /** Raw structured Space cards; '[]' on legacy payloads. */
     val spacesJson: String = "[]",
+    /** Encoded browser takeover, if this assistant message requested one. */
+    val handoverJson: String? = null,
 )
 
 data class AgentMessageEvent(

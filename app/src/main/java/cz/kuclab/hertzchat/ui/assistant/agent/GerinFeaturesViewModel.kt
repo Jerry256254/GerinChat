@@ -32,6 +32,7 @@ import cz.kuclab.hertzchat.network.agent.account.AccountScheduleTask
 import cz.kuclab.hertzchat.network.agent.account.AccountSkillDetail
 import cz.kuclab.hertzchat.network.agent.account.AccountSkillsList
 import cz.kuclab.hertzchat.network.agent.account.AccountTimeZone
+import cz.kuclab.hertzchat.network.agent.account.AccountTodos
 import cz.kuclab.hertzchat.network.agent.account.AccountUsage
 import cz.kuclab.hertzchat.network.agent.features.AgentFileMeta
 import cz.kuclab.hertzchat.network.agent.features.AgentGallerySpace
@@ -69,6 +70,7 @@ enum class GerinFeature {
     BEHAVIOR,
     DREAMS,
     TIMEZONE,
+    TODOS,
 }
 
 @HiltViewModel
@@ -131,6 +133,7 @@ class GerinFeaturesViewModel @Inject constructor(
     val accountDreams: StateFlow<GerinAccountSectionState<AccountDreamsList>> = accountRepository.dreams
     val accountDreamFile: StateFlow<GerinAccountSectionState<AccountDreamFileContent>> = accountRepository.dreamFile
     val accountTimeZone: StateFlow<GerinAccountSectionState<AccountTimeZone>> = accountRepository.timeZone
+    val accountTodos: StateFlow<GerinAccountSectionState<AccountTodos>> = accountRepository.todos
 
     private var resetJob: Job? = null
     private var lifecycleGeneration = 0L
@@ -244,6 +247,7 @@ class GerinFeaturesViewModel @Inject constructor(
             GerinFeature.BEHAVIOR -> accountRepository.loadBehavior()
             GerinFeature.DREAMS -> accountRepository.loadDreams()
             GerinFeature.TIMEZONE -> accountRepository.loadTimeZone()
+            GerinFeature.TODOS -> accountRepository.loadTodos()
         }
     }
 

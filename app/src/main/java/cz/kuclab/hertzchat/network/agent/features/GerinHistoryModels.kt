@@ -1,25 +1,20 @@
 package cz.kuclab.hertzchat.network.agent.features
 
-import cz.kuclab.hertzchat.network.agent.AgentApiException
 import cz.kuclab.hertzchat.network.agent.AgentAttachment
 import cz.kuclab.hertzchat.network.agent.GerinAgentContract
 import cz.kuclab.hertzchat.network.agent.isValidAgentAttachmentId
 import cz.kuclab.hertzchat.network.agent.isValidAgentLinkId
 import kotlinx.serialization.json.JsonElement
 
-/** Live channel-v1 history backfill and message-deletion contract. */
+/** Live channel-v1 history backfill contract. Individual messages are not deleted. */
 object GerinHistoryContract {
     const val HISTORY_PATH = GerinAgentContract.CHANNEL_BASE_PATH + "/history"
-    const val MESSAGES_PATH = GerinAgentContract.CHANNEL_BASE_PATH + "/messages"
     const val SCOPE_READ = "gerin.agent.read"
-    const val SCOPE_WRITE = "gerin.agent.write"
     const val DEFAULT_LIMIT = 100
     const val MIN_LIMIT = 1
     const val MAX_LIMIT = 200
     const val MAX_PAGES = 50
     const val ERROR_INVALID_REQUEST = "E_INVALID_REQUEST"
-    const val ERROR_MESSAGE_BUSY = "E_MESSAGE_BUSY"
-    const val ERROR_MESSAGE_NOT_FOUND = "E_MESSAGE_NOT_FOUND"
     /** Strict bound for one raw structured field (tools/content/spaces), UTF-8 bytes. */
     const val MAX_RAW_FIELD_BYTES = 64 * 1024
 
@@ -62,6 +57,8 @@ data class AgentHistoryMessage(
     val content: JsonElement? = null,
     val spaces: JsonElement? = null,
     val replyToOrigin: String? = null,
+    /** Encoded browser takeover; assistant messages only. */
+    val handoverJson: String? = null,
 ) {
     val fromMe: Boolean
         get() = role == GerinHistoryContract.ROLE_USER
@@ -74,24 +71,6 @@ data class AgentHistoryPage(
     val hasMore: Boolean,
     val limit: Int,
 )
-
-/** Confirmation returned by DELETE /messages/<messageId>. */
-data class AgentMessageDeleteResult(
-    val deleted: Boolean,
-    val messageId: String,
-    val origin: String,
-)
-
-enum class AgentDeleteErrorAction { MESSAGE_BUSY, MESSAGE_NOT_FOUND, FAIL }
-
-/** Maps DELETE /messages failures to UI actions; anything unknown stays a generic failure. */
-fun agentDeleteErrorAction(error: AgentApiException): AgentDeleteErrorAction = when {
-    error.httpStatus == 409 && error.code == GerinHistoryContract.ERROR_MESSAGE_BUSY ->
-        AgentDeleteErrorAction.MESSAGE_BUSY
-    error.httpStatus == 404 && error.code == GerinHistoryContract.ERROR_MESSAGE_NOT_FOUND ->
-        AgentDeleteErrorAction.MESSAGE_NOT_FOUND
-    else -> AgentDeleteErrorAction.FAIL
-}
 
 fun isValidHistoryMessageId(value: String): Boolean = isValidAgentAttachmentId(value)
 
