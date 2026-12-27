@@ -151,7 +151,7 @@ object HertzDimensions {
     val CompactPillHeight = 32.dp
     val CompactPillIcon = 16.dp
     val CompactPillThumb = 20.dp
-    val CompactPillMaxWidth = 196.dp
+    val CompactPillMaxWidth = 168.dp
     val ViewfinderStrokeWidth = 5.dp
     val StrokeWidthThin = 2.dp
     val QrCodeSizeSmall = 180.dp

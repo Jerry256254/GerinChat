@@ -73,7 +73,6 @@ fun LogicalMessageBubble(
         else -> HertzGlass.contentOnGlass()
     }
     val bubbleShape = if (fromMe) HertzShapes.BubbleMine else HertzShapes.BubbleTheirs
-    val isBatch = first.batchId != null || items.size > 1
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -98,22 +97,21 @@ fun LogicalMessageBubble(
                         modifier = Modifier.padding(bottom = HertzDimensions.Grid),
                     )
                 }
-                if (isBatch) {
-                    BatchBubble(
-                        items = items,
+                val files = items.filter { it.type == MessageType.FILE }
+                val rest = items.filter { it.type != MessageType.FILE }
+                when {
+                    rest.size > 1 -> BatchBubble(
+                        items = rest,
                         fill = bubbleFill,
                         shape = bubbleShape,
                         textColor = textColor,
                         searchQuery = searchQuery,
                         onDownload = onDownload,
-                        onOpenFile = onOpenFile,
                         onLongClick = onLongClick,
                         textRenderer = textRenderer,
-                        fromMe = fromMe,
                     )
-                } else {
-                    SingleBubble(
-                        message = first,
+                    rest.size == 1 -> SingleBubble(
+                        message = rest.first(),
                         fill = bubbleFill,
                         shape = bubbleShape,
                         textColor = textColor,
@@ -123,6 +121,20 @@ fun LogicalMessageBubble(
                         onOpenFile = onOpenFile,
                         onLongClick = onLongClick,
                         textRenderer = textRenderer,
+                    )
+                }
+                if (files.isNotEmpty()) {
+                    FilePillRow(
+                        files = files,
+                        fill = bubbleFill,
+                        textColor = textColor,
+                        fromMe = fromMe,
+                        onDownload = onDownload,
+                        onOpenFile = onOpenFile,
+                        onLongClick = onLongClick,
+                        modifier = Modifier.padding(
+                            top = if (rest.isNotEmpty()) HertzDimensions.Grid else HertzDimensions.NoSpace,
+                        ),
                     )
                 }
             }
@@ -207,30 +219,14 @@ private fun BatchBubble(
     textColor: Color,
     searchQuery: String,
     onDownload: (MessageEntity) -> Unit,
-    onOpenFile: (MessageEntity) -> Unit,
     onLongClick: (() -> Unit)? = null,
     textRenderer: (@Composable (MessageEntity) -> Unit)? = null,
-    fromMe: Boolean = false,
 ) {
     val media = items.filter { it.type == MessageType.IMAGE || it.type == MessageType.VIDEO }
     val textItems = items.filter {
         it.type == MessageType.TEXT && (textRenderer != null || !it.text.isNullOrBlank())
     }
-    val files = items.filter { it.type == MessageType.FILE }
     val voices = items.filter { it.type == MessageType.VOICE }
-    val filesOnly = media.isEmpty() && textItems.isEmpty() && voices.isEmpty() && files.isNotEmpty()
-    if (filesOnly) {
-        FilePillRow(
-            files = files,
-            fill = fill,
-            textColor = textColor,
-            fromMe = fromMe,
-            onDownload = onDownload,
-            onOpenFile = onOpenFile,
-            onLongClick = onLongClick,
-        )
-        return
-    }
     GlassSurface(
         shape = shape,
         fill = fill,
@@ -240,7 +236,7 @@ private fun BatchBubble(
             min = batchBubbleMinWidth(
                 hasMedia = media.isNotEmpty(),
                 hasText = textItems.isNotEmpty(),
-                hasAttachments = files.isNotEmpty() || voices.isNotEmpty(),
+                hasAttachments = voices.isNotEmpty(),
             ),
             max = HertzDimensions.MessageBubbleMaxWidth,
         ),
@@ -303,18 +299,6 @@ private fun BatchBubble(
             }
             voices.forEach { message ->
                 VoiceBubble(message, textColor, textColor, onDownload)
-            }
-            if (files.isNotEmpty()) {
-                FilePillRow(
-                    files = files,
-                    fill = textColor.copy(alpha = 0.12f),
-                    textColor = textColor,
-                    fromMe = fromMe,
-                    onDownload = onDownload,
-                    onOpenFile = onOpenFile,
-                    onLongClick = onLongClick,
-                    modifier = Modifier.padding(HertzDimensions.GridMedium),
-                )
             }
         }
     }

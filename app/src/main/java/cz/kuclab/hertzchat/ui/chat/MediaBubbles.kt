@@ -610,20 +610,9 @@ fun FileBubble(
 ) {
     val file = message.mediaPath?.let { File(it) }
     val name = message.mediaFileName ?: file?.name ?: stringResource(R.string.common_file)
-    val fileSize by produceState<Long?>(
-        initialValue = null,
-        key1 = message.messageId,
-        key2 = message.mediaPath,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            file?.takeIf { it.exists() }?.length()
-        }
-    }
-
     val kind = filePreviewKind(message.mediaMimeType, name)
-    val label = fileSize?.let { "$name · ${formatFileSize(it)}" } ?: name
     HertzCompactPill(
-        text = label,
+        text = name,
         leadingIcon = when (kind) {
             FilePreviewKind.IMAGE -> HertzIcons.Photos
             FilePreviewKind.VIDEO -> HertzIcons.Video
@@ -638,13 +627,6 @@ fun FileBubble(
         fill = fill,
         contentColor = onSurface,
     )
-}
-
-private fun formatFileSize(bytes: Long): String = when {
-    bytes >= 1024L * 1024 * 1024 -> String.format("%.1f GB", bytes / (1024.0 * 1024 * 1024))
-    bytes >= 1024L * 1024 -> String.format("%.1f MB", bytes / (1024.0 * 1024))
-    bytes >= 1024L -> String.format("%.0f kB", bytes / 1024.0)
-    else -> "$bytes B"
 }
 
 private fun formatVoiceDuration(ms: Long): String {
