@@ -275,6 +275,23 @@ class GerinAgentViewModel @Inject constructor(
     fun download(message: AgentMessage, attachment: AgentAttachment, openWhenReady: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                // A file already on disk opens immediately. The checksum pass in
+                // downloadAttachment still runs afterwards and repairs a bad cache.
+                val cached = if (openWhenReady) repository.cachedLocalAttachment(attachment) else null
+                if (cached != null &&
+                    agentAttachmentKind(attachment.fileName, attachment.mimeType) == AgentAttachmentKind.FILE
+                ) {
+                    _downloads.emit(
+                        GerinAgentDownload(
+                            cached,
+                            attachment.mimeType,
+                            attachment.fileName,
+                            true,
+                        ),
+                    )
+                    runCatching { repository.downloadAttachment(message, attachment) }
+                    return@launch
+                }
                 val download = repository.downloadAttachment(message, attachment)
                 val previewKind = agentAttachmentKind(attachment.fileName, download.mimeType)
                 if (openWhenReady && previewKind == AgentAttachmentKind.FILE) {

@@ -60,6 +60,18 @@ class MessageGroupingTest {
         assertFalse(hasPendingOutgoingMessages(incomingPending))
     }
 
+    @Test
+    fun `cheap first paint keeps every message and newest first`() {
+        val rows = cz.kuclab.hertzchat.ui.chat.cheapDisplayMessageGroups(
+            listOf(
+                message("old", timestamp = 1),
+                message("new", timestamp = 2),
+            ),
+        )
+        assertEquals(listOf("new", "old"), rows.map { it.key })
+        assertEquals(1, rows.first().items.size)
+    }
+
     private fun message(
         id: String,
         batchId: String? = null,

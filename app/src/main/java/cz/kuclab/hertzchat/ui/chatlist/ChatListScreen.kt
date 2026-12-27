@@ -98,9 +98,6 @@ fun ChatListScreen(
 ) {
     val items by viewModel.items.collectAsState()
     val i2pState by viewModel.i2pState.collectAsState()
-    val bootstrapPercent by viewModel.bootstrapPercent.collectAsState()
-    val bootstrapLabel by viewModel.bootstrapLabel.collectAsState()
-    val i2pError by viewModel.i2pError.collectAsState()
     val requests by viewModel.incomingRequests.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val myAvatarPath by viewModel.myAvatarPath.collectAsState()
@@ -289,12 +286,11 @@ fun ChatListScreen(
                 exit = fadeOut(animationSpec = HertzMotion.overlayExitSpec()),
             ) {
                 Box(modifier = Modifier.onSizeChanged { connectionBannerHeightPx = it.height }) {
-                    I2pConnectBanner(
+                    // Percent ticks used to recompose the whole home list, and the
+                    // haze source with it, about eight times a second while I2P started.
+                    I2pConnectBannerHost(
                         state = i2pState,
-                        percent = bootstrapPercent,
-                        label = bootstrapLabel,
-                        error = i2pError,
-                        onRetry = viewModel::retryI2p,
+                        viewModel = viewModel,
                         hazeState = hazeState,
                     )
                 }
@@ -570,6 +566,25 @@ private fun FriendRequestMenuRow(
  * while I2P is still bootstrapping this banner shows the live progress, and the
  * moment the router connects it fades away on its own.
  */
+@Composable
+private fun I2pConnectBannerHost(
+    state: I2pState?,
+    viewModel: ChatListViewModel,
+    hazeState: HazeState,
+) {
+    val percent by viewModel.bootstrapPercent.collectAsState()
+    val label by viewModel.bootstrapLabel.collectAsState()
+    val error by viewModel.i2pError.collectAsState()
+    I2pConnectBanner(
+        state = state,
+        percent = percent,
+        label = label,
+        error = error,
+        onRetry = viewModel::retryI2p,
+        hazeState = hazeState,
+    )
+}
+
 @Composable
 private fun I2pConnectBanner(
     state: I2pState?,

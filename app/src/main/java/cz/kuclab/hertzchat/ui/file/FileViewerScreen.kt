@@ -67,7 +67,6 @@ import cz.kuclab.hertzchat.ui.common.GlassPillButton
 import cz.kuclab.hertzchat.ui.common.GlassSnackbarHost
 import cz.kuclab.hertzchat.ui.common.GlassSurface
 import cz.kuclab.hertzchat.ui.common.HertzGlass
-import cz.kuclab.hertzchat.ui.common.HertzScreenAppear
 import cz.kuclab.hertzchat.ui.theme.HertzDimensions
 import cz.kuclab.hertzchat.ui.theme.HertzIcons
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
@@ -139,16 +138,19 @@ fun FileViewerScreen(onBack: () -> Unit, viewModel: FileViewerViewModel = hiltVi
 
     val path = message?.mediaPath
     val probe = rememberFileProbe(path)
-    val file = probe?.file
+    // Paint the local file on the first frame. The probe only replaces it when
+    // the path is actually gone, instead of holding a spinner for the disk check.
+    val optimistic = remember(path) { path?.let(::File) }
+    val file = if (probe != null) probe.file else optimistic
     val name = message?.mediaFileName ?: path?.let { File(it).name } ?: stringResource(R.string.file_default_name)
     val mime = message?.mediaMimeType
-    val missing = message != null && probe != null && file == null
+    val missing = message != null && (path == null || (probe != null && probe.file == null))
 
     LocalFileViewerScaffold(
         name = name,
         file = file,
         mime = mime,
-        waiting = message == null || probe == null,
+        waiting = message == null,
         missing = missing,
         snackbar = snackbar,
         onBack = onBack,
@@ -164,18 +166,16 @@ fun LocalFileViewerOverlay(
     onBack: () -> Unit,
     onDownload: (() -> Unit)?,
 ) {
-    HertzScreenAppear(Modifier.fillMaxSize()) {
-        LocalFileViewerScaffold(
-            name = name,
-            file = file,
-            mime = mime,
-            waiting = false,
-            missing = false,
-            snackbar = remember { SnackbarHostState() },
-            onBack = onBack,
-            onDownload = onDownload,
-        )
-    }
+    LocalFileViewerScaffold(
+        name = name,
+        file = file,
+        mime = mime,
+        waiting = false,
+        missing = false,
+        snackbar = remember { SnackbarHostState() },
+        onBack = onBack,
+        onDownload = onDownload,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -355,11 +355,20 @@ private fun TextPreview(file: File, overrideText: String? = null) {
             AtomSpinner(color = MaterialTheme.colorScheme.primary, size = HertzDimensions.SpinnerSizeLarge)
         }
     } else {
-        // Pinch scales the text; the lazy content padding keeps the first frame
-        // below the bar while subsequent scrolling really passes underneath it.
+        // One item per line so the first screen lays out the visible rows only.
+        // A single 128 KiB Text used to measure the whole document before anything
+        // appeared. Pinch still scales the column.
+        val lines = remember(content) { previewTextLines(content) }
         var textScale by remember(file) { mutableFloatStateOf(1f) }
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(scaleX = textScale, scaleY = textScale)
+                .pointerInput(file) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        textScale = (textScale * zoom).coerceIn(1f, 4f)
+                    }
+                },
             contentPadding = PaddingValues(
                 start = HertzDimensions.GridXLarge,
                 end = HertzDimensions.GridXLarge,
@@ -377,24 +386,21 @@ private fun TextPreview(file: File, overrideText: String? = null) {
                     )
                 }
             }
-            item {
+            items(lines.size) { index ->
                 Text(
-                    content,
+                    lines[index],
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer(scaleX = textScale, scaleY = textScale)
-                        .pointerInput(file) {
-                            detectTransformGestures { _, _, zoom, _ ->
-                                textScale = (textScale * zoom).coerceIn(1f, 4f)
-                            }
-                        },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
     }
 }
+
+/** Splits a preview into lines without dropping blank rows. */
+internal fun previewTextLines(text: String): List<String> =
+    if (text.isEmpty()) listOf("") else text.split('\n')
 
 /**
  * Every PdfRenderer native call (open, page render, close) is funneled through this

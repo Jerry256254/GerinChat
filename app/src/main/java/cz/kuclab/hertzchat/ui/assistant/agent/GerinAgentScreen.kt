@@ -565,13 +565,16 @@ fun GerinAgentScreen(
                         activityPhase == "done" -> stringResource(R.string.gerin_agent_activity_done)
                         else -> null
                     }
-                    // Gerin and the short activity stay left as requested; the
-                    // transparent mascot sits slightly in from the right edge.
+                    // The name sits in from the pill curve so it is not cramped
+                    // against the left edge. The mascot stays inset on the right.
                     Row(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth()
-                            .padding(horizontal = HertzDimensions.BarAvatarInset),
+                            .padding(
+                                start = HertzDimensions.CardPadding,
+                                end = HertzDimensions.BarAvatarInset,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

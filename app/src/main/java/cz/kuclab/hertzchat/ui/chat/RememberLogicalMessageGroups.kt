@@ -16,7 +16,7 @@ fun rememberDisplayMessageGroups(messages: List<MessageEntity>): List<LogicalMes
     val groups = remember {
         mutableStateOf(
             cachedDisplayMessageGroups(messages)
-                ?: groupLogicalMessages(messages).asReversed(),
+                ?: cheapDisplayMessageGroups(messages),
         )
     }
     LaunchedEffect(messages) {
@@ -28,9 +28,15 @@ fun rememberDisplayMessageGroups(messages: List<MessageEntity>): List<LogicalMes
         groups.value = mapped
     }
     return groups.value.ifEmpty {
-        cachedDisplayMessageGroups(messages) ?: groups.value
+        cachedDisplayMessageGroups(messages) ?: cheapDisplayMessageGroups(messages)
     }
 }
+
+/** One row per message so the first chat frame never groups history on the UI thread. */
+internal fun cheapDisplayMessageGroups(messages: List<MessageEntity>): List<LogicalMessageGroup> =
+    messages.asReversed().map { message ->
+        LogicalMessageGroup(key = message.messageId, items = listOf(message))
+    }
 
 @Volatile
 private var lastDisplayMessages: List<MessageEntity>? = null

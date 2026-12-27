@@ -328,7 +328,10 @@ fun ChatScreen(
                             animatePending = true,
                             pendingAngle = sharedPendingAngle,
                             onDownload = viewModel::downloadMessage,
-                            onOpenFile = { onOpenFile(it.messageId) },
+                            onOpenFile = {
+                                cz.kuclab.hertzchat.ui.file.FileViewerLaunch.offer(it)
+                                onOpenFile(it.messageId)
+                            },
                         )
                     }
                 }

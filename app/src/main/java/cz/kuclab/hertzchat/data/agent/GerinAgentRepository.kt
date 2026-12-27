@@ -1271,6 +1271,19 @@ class GerinAgentRepository @Inject constructor(
         scope.launch { runCatching { File(attachment.path).delete() } }
     }
 
+    /**
+     * Local file already saved for this attachment, if the path is still present
+     * and the byte length matches. Opening the viewer uses this and leaves the
+     * checksum verification to [downloadAttachment].
+     */
+    fun cachedLocalAttachment(attachment: AgentAttachment): File? {
+        val path = attachment.localPath ?: return null
+        val file = File(path)
+        if (!file.isFile) return null
+        if (attachment.sizeBytes > 0L && file.length() != attachment.sizeBytes) return null
+        return file
+    }
+
     suspend fun downloadAttachment(
         message: AgentMessage,
         attachment: AgentAttachment,

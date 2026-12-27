@@ -53,7 +53,16 @@ fun extractOfficePreviewText(file: File, name: String): String? {
                 else -> emptyList()
             }
             val text = targets.joinToString("\n\n") { path ->
-                zip.getInputStream(zip.getEntry(path)).bufferedReader().use { it.readText() }
+                zip.getInputStream(zip.getEntry(path)).bufferedReader().use { reader ->
+                    val buf = CharArray(8_192)
+                    val out = StringBuilder()
+                    while (out.length < 48_000) {
+                        val n = reader.read(buf)
+                        if (n < 0) break
+                        out.append(buf, 0, n)
+                    }
+                    out.toString()
+                }
                     .replace(Regex("<[^>]+>"), " ")
                     .replace(Regex("\\s+"), " ")
                     .trim()

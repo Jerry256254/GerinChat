@@ -36,7 +36,12 @@ class FileViewerViewModel @Inject constructor(
     val notice: SharedFlow<String> = _notice
 
     init {
-        viewModelScope.launch { _message.value = messageDao.find(messageId) }
+        // The chat already has this row. Showing it immediately skips the spinner
+        // that used to cover the database round trip and the existence probe.
+        FileViewerLaunch.take(messageId)?.let { _message.value = it }
+        viewModelScope.launch(Dispatchers.IO) {
+            messageDao.find(messageId)?.let { _message.value = it }
+        }
     }
 
     fun download() {
