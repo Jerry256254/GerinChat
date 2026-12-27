@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -194,7 +195,11 @@ fun ThreadInputBar(
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = HertzGlass.contentOnGlass(),
                         ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        // Keep the empty focused composer identical to its resting
+                        // placeholder. A visible caret appears only after typing.
+                        cursorBrush = SolidColor(
+                            if (draft.isEmpty()) Color.Transparent else HertzGlass.contentOnGlass(),
+                        ),
                         maxLines = 5,
                         interactionSource = fieldInteractionSource,
                         decorationBox = { innerTextField ->

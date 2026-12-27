@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -76,7 +77,9 @@ fun ChatSearchBar(
                     .padding(horizontal = HertzDimensions.GridMedium),
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(color = HertzGlass.contentOnGlass()),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                cursorBrush = SolidColor(
+                    if (query.isEmpty()) Color.Transparent else HertzGlass.contentOnGlass(),
+                ),
                 interactionSource = fieldInteractionSource,
                 decorationBox = { inner ->
                     if (query.isEmpty()) {

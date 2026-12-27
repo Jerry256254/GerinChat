@@ -6,6 +6,8 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.ripple.LocalRippleTheme
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material.ripple.RippleTheme
@@ -142,8 +144,17 @@ fun HertzChatTheme(
             colorScheme = GerinDarkColors,
             typography = HertzTypography,
             shapes = HertzThemeShapes,
-            content = content,
-        )
+        ) {
+            // MaterialTheme installs primary selection handles. Override them so a
+            // focused field does not pick up the accent as leftover focus chrome.
+            CompositionLocalProvider(
+                LocalTextSelectionColors provides TextSelectionColors(
+                    handleColor = GerinDarkColors.onSurface,
+                    backgroundColor = GerinDarkColors.onSurface.copy(alpha = 0.24f),
+                ),
+                content = content,
+            )
+        }
     }
 }
 

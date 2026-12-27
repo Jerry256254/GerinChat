@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
@@ -111,7 +112,13 @@ fun HertzTextField(
                     enabled = enabled,
                     readOnly = readOnly,
                     textStyle = textStyle.copy(color = contentColor.copy(alpha = disabledAlpha)),
-                    cursorBrush = SolidColor(if (isError) scheme.error else scheme.primary),
+                    cursorBrush = SolidColor(
+                        when {
+                            value.isEmpty() -> Color.Transparent
+                            isError -> scheme.error
+                            else -> contentColor
+                        },
+                    ),
                     visualTransformation = visualTransformation,
                     keyboardOptions = keyboardOptions,
                     keyboardActions = keyboardActions,
