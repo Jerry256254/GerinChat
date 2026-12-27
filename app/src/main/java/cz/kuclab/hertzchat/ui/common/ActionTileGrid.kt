@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,29 +49,29 @@ fun ActionTileGrid(
     val columns = HertzDimensions.ActionTileColumns
     val gap = HertzDimensions.GridMedium
     val gridWidth = HertzDimensions.MenuMaxWidth - HertzDimensions.GridMedium * 2
-    BoxWithConstraints(modifier = modifier.width(gridWidth)) {
-        val tileWidth = (maxWidth - gap) / columns
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            tiles.chunked(columns).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (row.size == 1) {
-                        Arrangement.Center
-                    } else {
-                        Arrangement.spacedBy(gap)
-                    },
-                ) {
-                    row.forEach { tile ->
-                        ActionTileView(
-                            tile = tile,
-                            modifier = Modifier
-                                .width(tileWidth)
-                                .height(HertzDimensions.ActionTileHeight),
-                        )
-                    }
+    // GlassMenu measures its content with width(IntrinsicSize.Max). Keep this grid
+    // on ordinary layouts so that intrinsic pass can finish. The menu width is fixed.
+    val tileWidth = (gridWidth - gap) / columns
+    Column(
+        modifier = modifier.width(gridWidth),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        tiles.chunked(columns).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (row.size == 1) {
+                    Arrangement.Center
+                } else {
+                    Arrangement.spacedBy(gap)
+                },
+            ) {
+                row.forEach { tile ->
+                    ActionTileView(
+                        tile = tile,
+                        modifier = Modifier
+                            .width(tileWidth)
+                            .height(HertzDimensions.ActionTileHeight),
+                    )
                 }
             }
         }
