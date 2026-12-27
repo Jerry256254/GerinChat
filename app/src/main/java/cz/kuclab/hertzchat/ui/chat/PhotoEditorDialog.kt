@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -325,23 +328,25 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
     Dialog(onDismissRequest = { cancelEditor() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         ClearDialogWindowEffects()
         HertzScreenAppear(Modifier.fillMaxSize()) {
-        GlassSurface(
+        // Full-screen like the media viewer and avatar crop: chrome sits on the
+        // same 16 dp grid as every other screen, without a nested dialog frame.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(HertzDimensions.ScreenPadding),
-            shape = HertzShapes.Dialog,
-            fill = HertzGlass.dialogFill(),
-            shadowElevation = HertzDimensions.FloatingElevation,
-            internalBlur = true,
+                .background(HertzScrim),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-            // The app's floating glass bar, not a plain icon row - same chrome
-            // and neutral material as every viewer, above the blurred dialog.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(bottom = HertzDimensions.ScreenPadding),
+            ) {
             ExternalChromeBar(
                 title = stringResource(R.string.editor_title),
                 onBack = { cancelEditor() },
                 backContentDescription = stringResource(R.string.common_cancel),
-                onScrim = false,
+                onScrim = true,
                 actions = {
                     if (exporting) {
                         GlassSurface(
@@ -373,7 +378,13 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                     stringResource(R.string.editor_export_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().padding(top = HertzDimensions.GridMedium),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = HertzDimensions.BarHorizontalPadding,
+                            end = HertzDimensions.BarHorizontalPadding,
+                            top = HertzDimensions.GridMedium,
+                        ),
                 )
             }
 
@@ -403,7 +414,10 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                         cropAspect = selectedAspect,
                         onCropRectChange = { cropRectBmp = it },
                         cropEnabled = !exporting && !rotationInFlight,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(HertzDimensions.ScreenPadding),
                     )
                 }
 
@@ -415,51 +429,65 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = HertzDimensions.GridMedium),
+                                .padding(
+                                    start = HertzDimensions.BarHorizontalPadding,
+                                    end = HertzDimensions.BarHorizontalPadding,
+                                    bottom = HertzDimensions.GridMedium,
+                                ),
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(vertical = HertzDimensions.GridMedium),
-                        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
-                    ) {
-                        aspectOptions.forEach { option ->
-                            val selected = selectedAspect == option.ratio
-                            GlassSurface(
-                                onClick = {
-                                    if (!exporting && !rotationInFlight) {
-                                        selectedAspect = option.ratio
-                                        cropRectBmp = defaultEditorCropRect(
-                                            rotated.width,
-                                            rotated.height,
-                                            option.ratio,
-                                        )
-                                    }
-                                },
-                                enabled = !exporting && !rotationInFlight,
-                                shape = HertzShapes.Pill,
-                                fill = if (selected) HertzGlass.fillRaised() else HertzGlass.fill(),
-                                shadowElevation = HertzDimensions.NoElevation,
-                                modifier = Modifier.defaultMinSize(
-                                    minWidth = HertzDimensions.TouchTarget,
-                                    minHeight = HertzDimensions.TouchTarget,
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .widthIn(min = maxWidth)
+                                .padding(
+                                    horizontal = HertzDimensions.BarHorizontalPadding,
+                                    vertical = HertzDimensions.GridMedium,
                                 ),
-                            ) {
-                                Text(
-                                    option.label,
-                                    color = if (selected) HertzGlass.accentText() else HertzOnScrim,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = HertzDimensions.GridLarge),
-                                )
+                            horizontalArrangement = Arrangement.spacedBy(
+                                HertzDimensions.ControlGap,
+                                Alignment.CenterHorizontally,
+                            ),
+                        ) {
+                            aspectOptions.forEach { option ->
+                                val selected = selectedAspect == option.ratio
+                                GlassSurface(
+                                    onClick = {
+                                        if (!exporting && !rotationInFlight) {
+                                            selectedAspect = option.ratio
+                                            cropRectBmp = defaultEditorCropRect(
+                                                rotated.width,
+                                                rotated.height,
+                                                option.ratio,
+                                            )
+                                        }
+                                    },
+                                    enabled = !exporting && !rotationInFlight,
+                                    shape = HertzShapes.Pill,
+                                    fill = if (selected) HertzGlass.fillRaised() else HertzGlass.fill(),
+                                    shadowElevation = HertzDimensions.NoElevation,
+                                    modifier = Modifier.defaultMinSize(
+                                        minWidth = HertzDimensions.TouchTarget,
+                                        minHeight = HertzDimensions.TouchTarget,
+                                    ),
+                                ) {
+                                    Text(
+                                        option.label,
+                                        color = if (selected) HertzGlass.accentText() else HertzOnScrim,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .padding(horizontal = HertzDimensions.GridLarge),
+                                    )
+                                }
                             }
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HertzDimensions.BarHorizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(
                             HertzDimensions.ControlGap,
                             Alignment.CenterHorizontally,
@@ -473,7 +501,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 rotationDegrees -= 90f
                             },
                             enabled = !exporting,
-                            onScrim = false,
+                            onScrim = true,
                         )
                         GlassCircleButton(
                             icon = Icons.AutoMirrored.Filled.RotateRight,
@@ -483,7 +511,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 rotationDegrees += 90f
                             },
                             enabled = !exporting,
-                            onScrim = false,
+                            onScrim = true,
                         )
                     }
                 } else {
@@ -492,7 +520,10 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(vertical = HertzDimensions.GridMedium),
+                                .padding(
+                                    horizontal = HertzDimensions.BarHorizontalPadding,
+                                    vertical = HertzDimensions.GridMedium,
+                                ),
                             horizontalArrangement = Arrangement.spacedBy(
                                 HertzDimensions.ControlGap,
                                 Alignment.CenterHorizontally,
@@ -522,7 +553,9 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HertzDimensions.BarHorizontalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
                     ) {
@@ -567,7 +600,7 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
                                 }
                             },
                             enabled = strokes.isNotEmpty() && !exporting,
-                            onScrim = false,
+                            onScrim = true,
                         )
                     }
                 }
@@ -578,7 +611,11 @@ fun PhotoEditorDialog(source: PhotoSource, jpegQuality: Int = 70, onCancel: () -
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = HertzDimensions.GridMedium),
+                    .padding(
+                        start = HertzDimensions.BarHorizontalPadding,
+                        end = HertzDimensions.BarHorizontalPadding,
+                        top = HertzDimensions.GridMedium,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(

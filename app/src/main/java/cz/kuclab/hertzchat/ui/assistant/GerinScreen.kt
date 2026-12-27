@@ -139,7 +139,7 @@ fun GerinScreen(controller: GerinWebViewController, onBack: () -> Unit) {
                 }
                 if (error != null) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(HertzDimensions.DialogPadding),
+                        modifier = Modifier.fillMaxSize().padding(HertzDimensions.ScreenPadding),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

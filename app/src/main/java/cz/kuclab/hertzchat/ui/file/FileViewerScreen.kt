@@ -604,9 +604,9 @@ private fun UnsupportedContent(name: String, reason: String, onOpenExternal: (()
         modifier = Modifier
             .fillMaxSize()
             .padding(
-                start = HertzDimensions.DialogPadding,
-                end = HertzDimensions.DialogPadding,
-                bottom = HertzDimensions.DialogPadding,
+                start = HertzDimensions.ScreenPadding,
+                end = HertzDimensions.ScreenPadding,
+                bottom = HertzDimensions.ScreenPadding,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

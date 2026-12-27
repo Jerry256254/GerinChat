@@ -80,11 +80,11 @@ internal fun GerinProfileContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.86f)
+            .fillMaxHeight()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = HertzDimensions.ScreenPadding)
             .padding(top = HertzDimensions.ScreenPadding)
-            .padding(bottom = HertzDimensions.ScreenPadding),
+            .padding(bottom = HertzDimensions.SectionSpaceLarge + HertzDimensions.ScreenPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         GerinContactAvatar(

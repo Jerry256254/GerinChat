@@ -347,7 +347,6 @@ fun ChatScreen(
                         onPrev = { if (matchIds.isNotEmpty()) matchPos = (matchPos - 1 + matchIds.size) % matchIds.size },
                         onNext = { if (matchIds.isNotEmpty()) matchPos = (matchPos + 1) % matchIds.size },
                         onClose = { searchOpen = false; searchQuery = "" },
-                        modifier = Modifier.padding(top = HertzDimensions.Grid),
                         hazeState = hazeState,
                     )
                 } else {
@@ -573,7 +572,12 @@ private fun ContactDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(HertzDimensions.ScreenPadding)
+                .padding(horizontal = HertzDimensions.ScreenPadding)
+                .padding(
+                    top = HertzDimensions.ScreenPadding,
+                    // Extra bottom room so the QR clears the sheet's 28 dp corner.
+                    bottom = HertzDimensions.SectionSpaceLarge + HertzDimensions.ScreenPadding,
+                )
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {

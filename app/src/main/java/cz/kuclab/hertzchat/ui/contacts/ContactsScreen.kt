@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -409,7 +411,8 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
             modifier = Modifier
                 .fillMaxSize()
                 .background(HertzScrim)
-                .padding(vertical = HertzDimensions.GridXLarge),
+                .statusBarsPadding()
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ExternalChromeBar(
@@ -420,7 +423,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
             )
             if (!hasPermission) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(HertzDimensions.SectionSpaceLarge),
+                    modifier = Modifier.fillMaxSize().padding(HertzDimensions.ScreenPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -447,7 +450,8 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(HertzDimensions.GridXXLarge)
+                        .padding(horizontal = HertzDimensions.ScreenPadding)
+                        .padding(top = HertzDimensions.GridXLarge)
                         .clip(HertzShapes.Dialog),
                 ) {
                     AndroidView(
@@ -479,7 +483,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                         color = HertzGlass.accentText(),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.SectionSpaceLarge, vertical = HertzDimensions.GridMedium),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.ScreenPadding, vertical = HertzDimensions.GridMedium),
                     )
                 }
                 Text(
@@ -487,7 +491,10 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                     color = HertzOnScrim.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = HertzDimensions.SectionSpaceLarge),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = HertzDimensions.ScreenPadding,
+                        vertical = HertzDimensions.GridXLarge,
+                    ),
                 )
                 if (camera?.cameraInfo?.hasFlashUnit() == true) {
                     GlassPillButton(
@@ -497,7 +504,7 @@ private fun QrScannerDialog(onDismiss: () -> Unit, onScanned: (String) -> Unit) 
                             torchOn = !torchOn
                             camera?.cameraControl?.enableTorch(torchOn)
                         },
-                        modifier = Modifier.padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.GridMedium),
+                        modifier = Modifier.padding(top = HertzDimensions.GridLarge, bottom = HertzDimensions.ScreenPadding),
                     )
                 } else {
                     Spacer(modifier = Modifier.height(HertzDimensions.GridXLarge))

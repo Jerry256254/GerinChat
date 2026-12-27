@@ -117,7 +117,7 @@ internal fun FeaturePage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.86f),
+            .fillMaxHeight(),
     ) {
         GlassPillButton(
             text = stringResource(R.string.gerin_feature_back_to_profile),
@@ -137,7 +137,7 @@ internal fun FeaturePage(
             contentPadding = PaddingValues(
                 start = HertzDimensions.ScreenPadding,
                 end = HertzDimensions.ScreenPadding,
-                bottom = HertzDimensions.ScreenPadding,
+                bottom = HertzDimensions.SectionSpaceLarge,
             ),
             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
         ) {

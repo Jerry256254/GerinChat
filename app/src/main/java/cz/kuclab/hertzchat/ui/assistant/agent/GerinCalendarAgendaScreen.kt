@@ -320,6 +320,7 @@ private fun CalendarMonthGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = HertzDimensions.CalendarWeekdayMinHeight),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 model.weekdays.forEach { day ->

@@ -92,9 +92,13 @@ fun SettingsScreen(
         GlassAmbientBackground()
         HertzListHost {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = HertzDimensions.ScreenPadding),
+            // Clip the list under the floating bar so scrolled settings text
+            // cannot show through the gap beside the back button.
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = HertzDimensions.BarContentTop)
+                .padding(horizontal = HertzDimensions.ScreenPadding),
             contentPadding = PaddingValues(
-                top = HertzDimensions.BarContentTop,
                 bottom = HertzDimensions.SectionSpace,
             ),
         ) {

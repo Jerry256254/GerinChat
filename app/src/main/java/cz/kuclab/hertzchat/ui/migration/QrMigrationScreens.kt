@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -102,8 +103,11 @@ fun QrExportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(HertzDimensions.SectionSpace)
-                        .padding(top = HertzDimensions.BarContentTop),
+                        .padding(horizontal = HertzDimensions.ScreenPadding)
+                        .padding(
+                            top = HertzDimensions.BarContentTop,
+                            bottom = HertzDimensions.SectionSpace,
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
                 ) {
@@ -118,10 +122,16 @@ fun QrExportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                             textAlign = TextAlign.Center,
                         )
                     } else {
-                        AppCard {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
                             val bmp = bitmap
                             if (bmp == null) {
-                                Box(modifier = Modifier.padding(HertzDimensions.GridXLarge).size(HertzDimensions.QrCodeSizeLarge), contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(HertzDimensions.CardPadding)
+                                        .heightIn(min = HertzDimensions.QrCodeSizeLarge),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     if (qrGenerationFailed) {
                                         Text(
                                             stringResource(R.string.migration_qr_generation_failed),
@@ -145,11 +155,16 @@ fun QrExportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                                     }
                                 }
                             } else {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = stringResource(R.string.migration_qr_content_desc),
-                                    modifier = Modifier.padding(HertzDimensions.GridXLarge),
-                                )
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(HertzDimensions.CardPadding),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = stringResource(R.string.migration_qr_content_desc),
+                                        modifier = Modifier.size(HertzDimensions.QrCodeSizeLarge),
+                                    )
+                                }
                             }
                         }
                     }
@@ -220,7 +235,7 @@ fun QrImportScreen(onDone: () -> Unit, viewModel: QrMigrationViewModel = hiltVie
                         )
                     } else if (!hasPermission) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().weight(1f).padding(HertzDimensions.DialogPadding),
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(HertzDimensions.ScreenPadding),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {

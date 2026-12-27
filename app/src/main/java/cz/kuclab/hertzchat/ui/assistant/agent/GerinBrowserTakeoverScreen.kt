@@ -181,7 +181,7 @@ fun GerinBrowserTakeoverScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
             ) {
                 GlassTextButton(
                     stringResource(R.string.gerin_handover_scroll_up),
@@ -205,7 +205,7 @@ fun GerinBrowserTakeoverScreen(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
+                horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
             ) {
                 GlassPillButton(
                     text = stringResource(R.string.gerin_handover_send_text),

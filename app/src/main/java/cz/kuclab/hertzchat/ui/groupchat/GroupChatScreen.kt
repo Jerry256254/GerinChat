@@ -356,7 +356,6 @@ fun GroupChatScreen(
                         onPrev = { if (matchIds.isNotEmpty()) matchPos = (matchPos - 1 + matchIds.size) % matchIds.size },
                         onNext = { if (matchIds.isNotEmpty()) matchPos = (matchPos + 1) % matchIds.size },
                         onClose = { searchOpen = false; searchQuery = "" },
-                        modifier = Modifier.padding(top = HertzDimensions.Grid),
                         hazeState = hazeState,
                     )
                 } else {
@@ -532,7 +531,10 @@ fun GroupChatScreen(
                 if (isOwner) {
                     GlassPillButton(
                         text = stringResource(R.string.group_add_member),
-                        onClick = { addMembersOpen = true },
+                        onClick = {
+                            membersDialogOpen = false
+                            addMembersOpen = true
+                        },
                         filled = false,
                         icon = Icons.Filled.PersonAdd,
                     )
@@ -544,8 +546,12 @@ fun GroupChatScreen(
 
     if (addMembersOpen) {
         var selected by remember { mutableStateOf(setOf<String>()) }
+        fun closeAddMembers() {
+            addMembersOpen = false
+            membersDialogOpen = true
+        }
         HertzAlertDialog(
-            onDismissRequest = { addMembersOpen = false },
+            onDismissRequest = { closeAddMembers() },
             title = { Text(stringResource(R.string.group_add_member)) },
             text = {
                 if (addableContacts.isEmpty()) {
@@ -601,10 +607,13 @@ fun GroupChatScreen(
                 GlassTextButton(
                     text = stringResource(R.string.common_add),
                     enabled = selected.isNotEmpty(),
-                    onClick = { viewModel.addMembers(selected.toList()); addMembersOpen = false },
+                    onClick = {
+                        viewModel.addMembers(selected.toList())
+                        closeAddMembers()
+                    },
                 )
             },
-            dismissButton = { GlassTextButton(text = stringResource(R.string.common_cancel), onClick = { addMembersOpen = false }) },
+            dismissButton = { GlassTextButton(text = stringResource(R.string.common_cancel), onClick = { closeAddMembers() }) },
         )
     }
 

@@ -78,7 +78,7 @@ fun OnboardingScreen(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(HertzDimensions.SectionSpace),
+                .padding(HertzDimensions.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridXLarge),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(HertzDimensions.ItemSpacing)) {
@@ -172,8 +172,7 @@ fun OnboardingScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium)) {
-                    // Weighted so long translations wrap inside the buttons (maxLines/ellipsis
-                    // in the shared button) instead of overflowing the row on narrow screens.
+                    // Weighted so long translations wrap inside the buttons.
                     GlassTextButton(
                         text = stringResource(R.string.onboarding_show_terms),
                         onClick = { legalDocument = LegalDocument.TERMS },
