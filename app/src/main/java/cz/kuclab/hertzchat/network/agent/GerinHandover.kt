@@ -78,7 +78,10 @@ object GerinHandoverJson {
         if (handover == null || handover is JsonNull) {
             return if (root.containsKey("handover")) null else parseFromMessage(root)
         }
-        if (handover is JsonObject) return parseFromMessage(JsonObject(handover + root + mapOf("handover" to handover)))
+        if (handover is JsonObject) {
+            // Nested handover fields win over wrapper fields such as a top-level id.
+            return parseFromMessage(JsonObject(root + handover + mapOf("handover" to handover)))
+        }
         if (handover is JsonPrimitive && handover.isString && handover.content.isBlank()) return null
         return parseFromMessage(root)
     }

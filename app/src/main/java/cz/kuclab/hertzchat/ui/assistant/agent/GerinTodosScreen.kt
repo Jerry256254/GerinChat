@@ -212,10 +212,7 @@ private fun TodoTaskRow(item: AccountTodoItem, completed: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    horizontal = HertzDimensions.CardPadding,
-                    vertical = HertzDimensions.GridLarge,
-                ),
+                .padding(HertzDimensions.CardPadding),
             horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
             verticalAlignment = Alignment.Top,
         ) {
@@ -285,10 +282,7 @@ private fun CompletedToggle(
             color = HertzGlass.accentText(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    horizontal = HertzDimensions.CardPadding,
-                    vertical = HertzDimensions.GridLarge,
-                ),
+                .padding(HertzDimensions.CardPadding),
         )
     }
 }

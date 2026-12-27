@@ -51,10 +51,11 @@ object GerinBrowserJson {
         if (array.size > MAX_TABS) throw AgentContractException("Too many browser tabs")
         val tabs = array.mapIndexed { index, element ->
             val obj = element as? JsonObject
+            val primitiveUrl = (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
             AccountBrowserTab(
                 index = obj?.int("index") ?: index,
                 title = obj?.string("title", "name")?.take(MAX_TEXT),
-                url = obj?.string("url")?.take(MAX_TEXT),
+                url = (obj?.string("url") ?: primitiveUrl)?.take(MAX_TEXT),
             )
         }
         val active = root.int("activeIndex", "active_index") ?: 0

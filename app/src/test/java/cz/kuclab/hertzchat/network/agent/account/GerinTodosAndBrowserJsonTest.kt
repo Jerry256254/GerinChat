@@ -51,6 +51,37 @@ class GerinTodosAndBrowserJsonTest {
     }
 
     @Test
+    fun `message handover string is the finish request id`() {
+        val source = Json.parseToJsonElement(
+            """{"handover":"req-42","handoverReason":"login","handoverUrl":"https://example.test","handoverSession":"main"}""",
+        ) as JsonObject
+        val handover = GerinHandoverJson.parseFromMessage(source)
+        assertNotNull(handover)
+        assertEquals("req-42", handover!!.id)
+        assertEquals("main", handover.session)
+    }
+
+    @Test
+    fun `handover GET prefers the nested request over a wrapper id`() {
+        val handover = GerinHandoverJson.parseHandoverResponse(
+            """{"id":"wrapper","handover":{"request":"req-9","session":"main","reason":"login"}}""",
+        )
+        assertNotNull(handover)
+        assertEquals("req-9", handover!!.id)
+        assertEquals("login", handover.reason)
+        assertEquals("main", handover.session)
+    }
+
+    @Test
+    fun `handover GET accepts the request id as the handover value`() {
+        val handover = GerinHandoverJson.parseHandoverResponse(
+            """{"handover":"req-7","handoverSession":"main"}""",
+        )
+        assertEquals("req-7", handover!!.id)
+        assertEquals("main", handover.session)
+    }
+
+    @Test
     fun `browser status and tabs parse the documented fields`() {
         val status = GerinBrowserJson.parseStatus(
             """{"active":true,"url":"https://example.test","session":"main","lastUsed":"now","pendingLogin":true,"status":"waiting"}""",
@@ -60,5 +91,13 @@ class GerinTodosAndBrowserJsonTest {
         val tabs = GerinBrowserJson.parseTabs("""{"tabs":[{"title":"One","url":"https://a.test"}],"activeIndex":0}""")
         assertEquals(1, tabs.tabs.size)
         assertEquals(0, tabs.activeIndex)
+        val indexed = GerinBrowserJson.parseTabs(
+            """{"tabs":[{"index":2,"url":"https://b.test"},"https://c.test"],"activeIndex":2}""",
+        )
+        assertEquals(2, indexed.tabs[0].index)
+        assertEquals("https://c.test", indexed.tabs[1].url)
+        assertEquals(2, indexed.activeIndex)
+        assertTrue(GerinBrowserJson.handoverBody("req-9", "done").contains("\"request\":\"req-9\""))
+        assertTrue(GerinBrowserJson.tabBody("close_tab", 2, "main").contains("\"action\":\"close_tab\""))
     }
 }

@@ -286,6 +286,7 @@
     <string name="gerin_handover_preview">Живий перегляд браузера</string>
     <string name="gerin_handover_no_preview">Зараз у браузера немає перегляду.</string>
     <string name="gerin_handover_tab">Вкладка %1$d</string>
+    <string name="gerin_handover_close_tab">Закрити вкладку</string>
     <string name="gerin_handover_scroll_up">Прокрутити вгору</string>
     <string name="gerin_handover_scroll_down">Прокрутити вниз</string>
     <string name="gerin_handover_type_label">Текст для браузера</string>

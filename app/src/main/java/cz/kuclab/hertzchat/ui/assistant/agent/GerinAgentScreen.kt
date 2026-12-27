@@ -1070,7 +1070,7 @@ private fun AgentMessageRow(
     val structuredContent = row.structuredContent
     Column(modifier = Modifier.fillMaxWidth()) {
         val group = row.group
-        if (group == null) {
+        if (message.deleted || (group == null && message.handoverJson.isNullOrBlank())) {
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart,
@@ -1091,7 +1091,7 @@ private fun AgentMessageRow(
                     )
                 }
             }
-        } else {
+        } else if (group != null) {
             LogicalMessageBubble(
                 group = group,
                 threadMedia = group.items.filter {

@@ -286,6 +286,7 @@
     <string name="gerin_handover_preview">Aperçu en direct du navigateur</string>
     <string name="gerin_handover_no_preview">Le navigateur n’a pas d’aperçu pour le moment.</string>
     <string name="gerin_handover_tab">Onglet %1$d</string>
+    <string name="gerin_handover_close_tab">Fermer l’onglet</string>
     <string name="gerin_handover_scroll_up">Faire défiler vers le haut</string>
     <string name="gerin_handover_scroll_down">Faire défiler vers le bas</string>
     <string name="gerin_handover_type_label">Texte pour le navigateur</string>

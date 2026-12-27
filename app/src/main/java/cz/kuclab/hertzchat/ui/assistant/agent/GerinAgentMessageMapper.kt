@@ -230,7 +230,12 @@ private fun mapGerinAgentMessageRow(
             structuredSpaces.any { it.id == card.id }
         }
         val entities = mutableListOf<MessageEntity>()
-        val hasText = message.text.isNotEmpty() || message.attachments.isEmpty() || structuredContent != null
+        val handoverOnly = !message.handoverJson.isNullOrBlank() &&
+            message.text.isBlank() &&
+            structuredContent == null
+        val hasText = message.text.isNotBlank() ||
+            structuredContent != null ||
+            (message.attachments.isEmpty() && !handoverOnly)
         val batchId = if (message.attachments.size + (if (hasText) 1 else 0) > 1) message.messageId else null
         var index = 0
         val total = message.attachments.size + (if (hasText) 1 else 0)

@@ -350,10 +350,17 @@ class GerinAccountApiTest {
 
         api { captured += it }.postBrowserHandover("access-token", "h1", "done")
         assertEquals("POST", captured.last().method)
+        assertEquals("/app/api/agent/channel/v1/account/browser/handover", captured.last().path)
+        assertTrue(captured.last().body.contains("\"request\":\"h1\""))
         assertTrue(captured.last().body.contains("\"action\":\"done\""))
 
         api { captured += it }.postBrowserTab("access-token", "select_tab", 0, "main")
         assertEquals("/app/api/agent/channel/v1/account/browser", captured.last().path)
         assertTrue(captured.last().body.contains("select_tab"))
+        assertTrue(captured.last().body.contains("\"session\":\"main\""))
+
+        api { captured += it }.postBrowserTab("access-token", "close_tab", 1, "main")
+        assertTrue(captured.last().body.contains("\"action\":\"close_tab\""))
+        assertTrue(captured.last().body.contains("\"index\":1"))
     }
 }

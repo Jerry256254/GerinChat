@@ -286,6 +286,7 @@
     <string name="gerin_handover_preview">Live browser preview</string>
     <string name="gerin_handover_no_preview">The browser has no preview right now.</string>
     <string name="gerin_handover_tab">Tab %1$d</string>
+    <string name="gerin_handover_close_tab">Close tab</string>
     <string name="gerin_handover_scroll_up">Scroll up</string>
     <string name="gerin_handover_scroll_down">Scroll down</string>
     <string name="gerin_handover_type_label">Text for the browser</string>

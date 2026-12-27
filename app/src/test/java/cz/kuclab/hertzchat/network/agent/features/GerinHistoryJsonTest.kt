@@ -351,4 +351,15 @@ class GerinHistoryJsonTest {
         assertTrue(message.handoverJson!!.contains("\"session\":\"main\""))
         assertTrue(message.handoverJson!!.contains("login"))
     }
+
+    @Test
+    fun `assistant history keeps the handover request id`() {
+        val body = assistantJson("m2", "2026-12-22T10:00:00Z")
+            .replace(
+                "\"replyToOrigin\":null",
+                "\"replyToOrigin\":null,\"handover\":\"req-42\",\"handoverReason\":\"login\",\"handoverSession\":\"main\"",
+            )
+        val message = GerinHistoryJson.parseHistoryPage(pageJson(body)).messages.single()
+        assertTrue(message.handoverJson!!.contains("\"id\":\"req-42\""))
+    }
 }

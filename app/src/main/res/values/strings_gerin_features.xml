@@ -286,6 +286,7 @@
     <string name="gerin_handover_preview">Živý náhled prohlížeče</string>
     <string name="gerin_handover_no_preview">Prohlížeč teď nemá náhled.</string>
     <string name="gerin_handover_tab">Karta %1$d</string>
+    <string name="gerin_handover_close_tab">Zavřít kartu</string>
     <string name="gerin_handover_scroll_up">Posunout nahoru</string>
     <string name="gerin_handover_scroll_down">Posunout dolů</string>
     <string name="gerin_handover_type_label">Text do prohlížeče</string>

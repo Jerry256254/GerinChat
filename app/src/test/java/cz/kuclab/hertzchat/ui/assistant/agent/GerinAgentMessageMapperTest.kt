@@ -6,6 +6,7 @@ import cz.kuclab.hertzchat.network.agent.AgentMessage
 import cz.kuclab.hertzchat.network.agent.features.AgentSpace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,6 +70,27 @@ class GerinAgentMessageMapperTest {
         assertNotNull(row.structuredContent)
         assertEquals(1, row.structuredSpaces.size)
         assertTrue(row.spaceCards.isEmpty())
+    }
+
+    @Test
+    fun `handover-only messages do not create an empty text bubble`() {
+        val handover = message("", fromMe = false, final = true).copy(
+            handoverJson = """{"id":"req-1","session":"main","reason":"login"}""",
+        )
+        val row = gerinAgentMessageRows(listOf(handover)).single()
+        assertNull(row.group)
+        assertEquals(handover.handoverJson, row.message.handoverJson)
+        assertEquals(
+            0.5f to 0.5f,
+            previewTap(
+                offsetX = 50f,
+                offsetY = 50f,
+                box = androidx.compose.ui.unit.IntSize(100, 100),
+                imageWidth = 100,
+                imageHeight = 100,
+            ),
+        )
+        assertEquals("example.test", tabLabel("https://www.example.test/path"))
     }
 
     @Test

@@ -286,6 +286,7 @@
     <string name="gerin_handover_preview">Vista previa en vivo del navegador</string>
     <string name="gerin_handover_no_preview">El navegador no tiene vista previa ahora.</string>
     <string name="gerin_handover_tab">Pestaña %1$d</string>
+    <string name="gerin_handover_close_tab">Cerrar pestaña</string>
     <string name="gerin_handover_scroll_up">Desplazar arriba</string>
     <string name="gerin_handover_scroll_down">Desplazar abajo</string>
     <string name="gerin_handover_type_label">Texto para el navegador</string>
