@@ -276,6 +276,9 @@
     <string name="gerin_todos_status_open">Відкрите</string>
     <string name="gerin_todos_status_done">Готово</string>
     <string name="gerin_todos_due">Термін: %1$s</string>
+    <string name="gerin_todos_empty_open">Немає відкритих завдань.</string>
+    <string name="gerin_todos_show_done">Готові завдання (%1$d)</string>
+    <string name="gerin_todos_hide_done">Сховати готові завдання (%1$d)</string>
     <string name="gerin_handover_card_title">Передача браузера</string>
     <string name="gerin_handover_take_over">Взяти браузер</string>
     <string name="gerin_handover_title">Передача браузера</string>

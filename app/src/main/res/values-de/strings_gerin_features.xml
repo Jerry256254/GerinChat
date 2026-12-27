@@ -276,6 +276,9 @@
     <string name="gerin_todos_status_open">Offen</string>
     <string name="gerin_todos_status_done">Erledigt</string>
     <string name="gerin_todos_due">Fällig: %1$s</string>
+    <string name="gerin_todos_empty_open">Keine offenen Aufgaben.</string>
+    <string name="gerin_todos_show_done">Erledigte Aufgaben (%1$d)</string>
+    <string name="gerin_todos_hide_done">Erledigte Aufgaben ausblenden (%1$d)</string>
     <string name="gerin_handover_card_title">Browser-Übernahme</string>
     <string name="gerin_handover_take_over">Browser übernehmen</string>
     <string name="gerin_handover_title">Browser-Übernahme</string>
