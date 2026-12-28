@@ -1,17 +1,16 @@
 package cz.kuclab.hertzchat.data.agent
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import cz.kuclab.hertzchat.R
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.p2p.NtfyPing
+import cz.kuclab.hertzchat.p2p.ensureStatusChannel
+import cz.kuclab.hertzchat.p2p.startForegroundOrStop
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -62,11 +61,12 @@ class GerinNtfyFallbackService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var streamJob: Job? = null
     private var runningStreamKey: String? = null
+    private var foregroundStarted = false
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
-        startForeground(
+        ensureStatusChannel(NTFY_CHANNEL_ID, getString(R.string.gerin_ntfy_fallback_channel))
+        foregroundStarted = startForegroundOrStop(
             NTFY_NOTIFICATION_ID,
             NotificationCompat.Builder(this, NTFY_CHANNEL_ID)
                 .setContentTitle(getString(R.string.settings_section_assistant))
@@ -82,6 +82,7 @@ class GerinNtfyFallbackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!foregroundStarted) return START_NOT_STICKY
         scope.launch {
             val state = pushState()
             if (state == null || !state.enabled || state.unifiedPushRegistered || state.ntfyTopic == null) {
@@ -140,21 +141,6 @@ class GerinNtfyFallbackService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java)
-        val existing = manager.getNotificationChannel(NTFY_CHANNEL_ID)
-        if (existing?.importance == NotificationManager.IMPORTANCE_NONE) return
-        if (existing != null) manager.deleteNotificationChannel(NTFY_CHANNEL_ID)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                NTFY_CHANNEL_ID,
-                getString(R.string.gerin_ntfy_fallback_channel),
-                NotificationManager.IMPORTANCE_NONE,
-            ).apply { setShowBadge(false) },
-        )
-    }
 }
 
 @Singleton

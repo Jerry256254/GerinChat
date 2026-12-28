@@ -1,11 +1,8 @@
 package cz.kuclab.hertzchat.p2p
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -54,8 +51,8 @@ class P2pForegroundService : Service() {
         // startForegroundService() requires this call even when the identity gate
         // rejects the start. Calling stopSelf() first can otherwise crash the app
         // with RemoteServiceException instead of cleanly ignoring a stale start.
-        createChannelIfNeeded()
-        startForeground(NOTIFICATION_ID, buildNotification())
+        ensureStatusChannel(CHANNEL_ID, getString(R.string.service_channel_p2p))
+        if (!startForegroundOrStop(NOTIFICATION_ID, buildNotification())) return
         // Providers are intentional: field-injecting the service/notifier directly would
         // open the DB and protocol store before this identity gate could run.
         if (!identityKeyManager.hasIdentity) {
@@ -110,19 +107,4 @@ class P2pForegroundService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .build()
-
-    private fun createChannelIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java)
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        if (existing?.importance == NotificationManager.IMPORTANCE_NONE) return
-        if (existing != null) manager.deleteNotificationChannel(CHANNEL_ID)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.service_channel_p2p),
-                NotificationManager.IMPORTANCE_NONE,
-            ).apply { setShowBadge(false) },
-        )
-    }
 }
