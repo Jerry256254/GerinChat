@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
@@ -62,6 +63,7 @@ import cz.kuclab.hertzchat.ui.common.HertzLinearProgressIndicator
 import cz.kuclab.hertzchat.ui.common.HertzListHost
 import cz.kuclab.hertzchat.ui.common.HertzListRow
 import cz.kuclab.hertzchat.ui.common.LanguagePickerRow
+import cz.kuclab.hertzchat.ui.navigation.SpawnScreen
 import cz.kuclab.hertzchat.ui.common.glassClickable
 import cz.kuclab.hertzchat.ui.common.glassFocusRing
 import cz.kuclab.hertzchat.ui.common.glassPressAlpha
@@ -112,6 +114,15 @@ fun SettingsScreen(
                         onChange = viewModel::setLanguageCode,
                         showIcon = false,
                     )
+                }
+                }
+            }
+
+            item { HertzListRow { SectionTitle(Icons.Filled.Home, stringResource(R.string.settings_section_spawn)) } }
+            item {
+                HertzListRow {
+                SettingsCard {
+                    SpawnScreenRow(current = settings.spawnScreen, onChange = viewModel::setSpawnScreen)
                 }
                 }
             }
@@ -359,6 +370,46 @@ private fun SettingsSwitchRow(
             onCheckedChange = onCheckedChange,
             contentDescription = title,
         )
+    }
+}
+
+@Composable
+private fun SpawnScreenRow(current: String, onChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(
+        SpawnScreen.GERIN to stringResource(R.string.settings_spawn_gerin),
+        SpawnScreen.CHAT_LIST to stringResource(R.string.settings_spawn_chat_list),
+        SpawnScreen.CONTACTS to stringResource(R.string.settings_spawn_contacts),
+        SpawnScreen.PROFILE to stringResource(R.string.settings_spawn_profile),
+    )
+    val currentLabel = options.firstOrNull { it.first == current }?.second
+        ?: stringResource(R.string.settings_spawn_gerin)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridLarge),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_spawn_label), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.settings_spawn_subtitle),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box(contentAlignment = Alignment.CenterEnd) {
+            GlassTextButton(
+                text = currentLabel,
+                onClick = { expanded = true },
+                modifier = Modifier.wrapContentWidth(),
+            )
+            AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { (value, label) ->
+                    GlassMenuItem(text = label, onClick = { onChange(value); expanded = false })
+                }
+            }
+        }
     }
 }
 

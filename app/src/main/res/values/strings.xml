@@ -22,6 +22,13 @@
     <string name="settings_section_appearance">Vzhled</string>
     <string name="settings_section_language">Jazyk</string>
     <string name="settings_language_label">Jazyk appky</string>
+    <string name="settings_section_spawn">Spuštění</string>
+    <string name="settings_spawn_label">Startovní obrazovka</string>
+    <string name="settings_spawn_subtitle">Otevře se při studeném startu. Výchozí je chat s Gerinem.</string>
+    <string name="settings_spawn_gerin">Chat s Gerinem</string>
+    <string name="settings_spawn_chat_list">Seznam chatů</string>
+    <string name="settings_spawn_contacts">Kontakty</string>
+    <string name="settings_spawn_profile">Profil</string>
     <string name="settings_section_notifications">Oznámení</string>
     <string name="settings_notifications_title">Oznámení o nových zprávách</string>
     <string name="settings_notifications_subtitle">Vyskakovací upozornění, i když je appka zavřená (pokud má telefon internet)</string>

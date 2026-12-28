@@ -20,6 +20,13 @@
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_language">Language</string>
     <string name="settings_language_label">App language</string>
+    <string name="settings_section_spawn">Startup</string>
+    <string name="settings_spawn_label">Spawn screen</string>
+    <string name="settings_spawn_subtitle">Opens on a cold start. The default is Gerin chat.</string>
+    <string name="settings_spawn_gerin">Gerin chat</string>
+    <string name="settings_spawn_chat_list">Chat list</string>
+    <string name="settings_spawn_contacts">Contacts</string>
+    <string name="settings_spawn_profile">Profile</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_notifications_title">New message notifications</string>
     <string name="settings_notifications_subtitle">Pop-up alerts even when the app is closed (as long as the phone has internet)</string>

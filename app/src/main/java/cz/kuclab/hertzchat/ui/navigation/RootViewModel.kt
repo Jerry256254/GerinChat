@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.kuclab.hertzchat.crypto.IdentityKeyManager
 import cz.kuclab.hertzchat.data.agent.GerinAgentRepository
+import cz.kuclab.hertzchat.data.repository.SettingsRepository
 import cz.kuclab.hertzchat.ui.assistant.agent.warmGerinAgentMessageRows
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -18,10 +20,15 @@ class RootViewModel @Inject constructor(
     private val identityKeyManager: IdentityKeyManager,
     private val updateChecker: cz.kuclab.hertzchat.update.UpdateChecker,
     private val agentRepository: GerinAgentRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _startDestination = MutableStateFlow<String?>(null)
     val startDestination: StateFlow<String?> = _startDestination
+
+    /** Signed-in home used after onboarding. Cold start still reads this once. */
+    private val _homeDestination = MutableStateFlow(SpawnScreen.DEFAULT)
+    val homeDestination: StateFlow<String> = _homeDestination
 
     /** A newer release found by the cold-start check, if any - navigation offers the update once per launch. */
     private val _startupUpdate = MutableStateFlow<cz.kuclab.hertzchat.update.UpdateInfo?>(null)
@@ -39,7 +46,14 @@ class RootViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val hasIdentity = withContext(Dispatchers.IO) { identityKeyManager.hasIdentity }
-            _startDestination.value = signedInStartDestination(hasIdentity)
+            val spawnScreen = settingsRepository.settings.first().spawnScreen
+            _homeDestination.value = SpawnScreen.sanitize(spawnScreen)
+            _startDestination.value = signedInStartDestination(hasIdentity, spawnScreen)
+        }
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                _homeDestination.value = SpawnScreen.sanitize(settings.spawnScreen)
+            }
         }
         viewModelScope.launch {
             // Silent best-effort: a failed check (offline, rate-limited) just means
@@ -55,7 +69,3 @@ class RootViewModel @Inject constructor(
         }
     }
 }
-
-/** Cold start with an identity opens Gerin chat. A live process restores its own back stack. */
-internal fun signedInStartDestination(hasIdentity: Boolean): String =
-    if (hasIdentity) Routes.GERIN_AGENT else Routes.ONBOARDING

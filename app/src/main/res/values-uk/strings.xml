@@ -20,6 +20,13 @@
     <string name="settings_section_appearance">Вигляд</string>
     <string name="settings_section_language">Мова</string>
     <string name="settings_language_label">Мова застосунку</string>
+    <string name="settings_section_spawn">Запуск</string>
+    <string name="settings_spawn_label">Стартовий екран</string>
+    <string name="settings_spawn_subtitle">Відкривається під час холодного запуску. Типово — чат із Gerin.</string>
+    <string name="settings_spawn_gerin">Чат із Gerin</string>
+    <string name="settings_spawn_chat_list">Список чатів</string>
+    <string name="settings_spawn_contacts">Контакти</string>
+    <string name="settings_spawn_profile">Профіль</string>
     <string name="settings_section_notifications">Сповіщення</string>
     <string name="settings_notifications_title">Сповіщення про нові повідомлення</string>
     <string name="settings_notifications_subtitle">Спливаючі сповіщення, навіть коли застосунок закрито (якщо телефон має інтернет)</string>

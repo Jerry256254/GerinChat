@@ -20,6 +20,13 @@
     <string name="settings_section_appearance">Apariencia</string>
     <string name="settings_section_language">Idioma</string>
     <string name="settings_language_label">Idioma de la app</string>
+    <string name="settings_section_spawn">Inicio</string>
+    <string name="settings_spawn_label">Pantalla de inicio</string>
+    <string name="settings_spawn_subtitle">Se abre en un arranque en frío. El valor predeterminado es el chat de Gerin.</string>
+    <string name="settings_spawn_gerin">Chat de Gerin</string>
+    <string name="settings_spawn_chat_list">Lista de chats</string>
+    <string name="settings_spawn_contacts">Contactos</string>
+    <string name="settings_spawn_profile">Perfil</string>
     <string name="settings_section_notifications">Notificaciones</string>
     <string name="settings_notifications_title">Notificaciones de mensajes nuevos</string>
     <string name="settings_notifications_subtitle">Avisos emergentes aunque la app esté cerrada (si el teléfono tiene internet)</string>

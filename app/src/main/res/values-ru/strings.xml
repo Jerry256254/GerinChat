@@ -20,6 +20,13 @@
     <string name="settings_section_appearance">Внешний вид</string>
     <string name="settings_section_language">Язык</string>
     <string name="settings_language_label">Язык приложения</string>
+    <string name="settings_section_spawn">Запуск</string>
+    <string name="settings_spawn_label">Стартовый экран</string>
+    <string name="settings_spawn_subtitle">Открывается при холодном запуске. По умолчанию — чат с Gerin.</string>
+    <string name="settings_spawn_gerin">Чат с Gerin</string>
+    <string name="settings_spawn_chat_list">Список чатов</string>
+    <string name="settings_spawn_contacts">Контакты</string>
+    <string name="settings_spawn_profile">Профиль</string>
     <string name="settings_section_notifications">Уведомления</string>
     <string name="settings_notifications_title">Уведомления о новых сообщениях</string>
     <string name="settings_notifications_subtitle">Всплывающие уведомления, даже когда приложение закрыто (если у телефона есть интернет)</string>

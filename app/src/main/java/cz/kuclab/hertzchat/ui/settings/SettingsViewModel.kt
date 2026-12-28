@@ -60,6 +60,7 @@ class SettingsViewModel @Inject constructor(
     fun setMediaQuality(value: String) = viewModelScope.launch { settingsRepository.setMediaQuality(value) }
     fun setNotificationsEnabled(value: Boolean) = viewModelScope.launch { settingsRepository.setNotificationsEnabled(value) }
     fun setPushWakeEnabled(value: Boolean) = viewModelScope.launch { settingsRepository.setPushWakeEnabled(value) }
+    fun setSpawnScreen(value: String) = viewModelScope.launch { settingsRepository.setSpawnScreen(value) }
 
     /** Persists the choice to both stores - the reactive DataStore copy and the fast synchronous one [MainActivity][cz.kuclab.hertzchat.MainActivity] reads at cold start. The caller is responsible for recreating the Activity to apply it immediately. */
     fun setLanguageCode(value: String) {

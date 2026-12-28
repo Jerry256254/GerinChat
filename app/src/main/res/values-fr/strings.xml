@@ -20,6 +20,13 @@
     <string name="settings_section_appearance">Apparence</string>
     <string name="settings_section_language">Langue</string>
     <string name="settings_language_label">Langue de l\'appli</string>
+    <string name="settings_section_spawn">Démarrage</string>
+    <string name="settings_spawn_label">Écran de démarrage</string>
+    <string name="settings_spawn_subtitle">S\'ouvre au démarrage à froid. Par défaut : le chat Gerin.</string>
+    <string name="settings_spawn_gerin">Chat Gerin</string>
+    <string name="settings_spawn_chat_list">Liste des chats</string>
+    <string name="settings_spawn_contacts">Contacts</string>
+    <string name="settings_spawn_profile">Profil</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_notifications_title">Notifications de nouveaux messages</string>
     <string name="settings_notifications_subtitle">Alertes même quand l\'appli est fermée (si le téléphone a internet)</string>

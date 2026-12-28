@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import cz.kuclab.hertzchat.ui.theme.HertzMotion
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +49,7 @@ fun HertzNavHost(
 ) {
     val startDestination by viewModel.startDestination.collectAsState()
     val destination = startDestination ?: return
+    val homeDestination by viewModel.homeDestination.collectAsState()
 
     val navController = rememberNavController()
     // One shared screen motion: the new surface glides in over the old one,
@@ -79,7 +81,7 @@ fun HertzNavHost(
         composable(Routes.ONBOARDING) {
             OnboardingScreen(
                 onFinished = {
-                    navController.navigate(Routes.GERIN_AGENT) {
+                    navController.navigate(homeDestination) {
                         popUpTo(Routes.ONBOARDING) { inclusive = true }
                     }
                 },
@@ -131,28 +133,21 @@ fun HertzNavHost(
         }
         composable(Routes.CONTACTS) {
             ContactsScreen(
-                onBack = { navController.popBackStack() },
+                onBack = { navController.popOrHome(destination) },
                 onOpenChat = { contactId -> navController.navigate(Routes.chat(contactId)) },
                 onOpenGerin = { navController.navigate(Routes.GERIN_AGENT) },
             )
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(
-                onBack = { navController.popBackStack() },
+                onBack = { navController.popOrHome(destination) },
                 onOpenGerin = { navController.navigate(Routes.GERIN_AGENT) },
                 onOpenContacts = { navController.navigate(Routes.CONTACTS) },
             )
         }
         composable(Routes.GERIN_AGENT) {
             GerinAgentScreen(
-                onBack = {
-                    if (!navController.popBackStack()) {
-                        navController.navigate(Routes.CHAT_LIST) {
-                            popUpTo(Routes.GERIN_AGENT) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                },
+                onBack = { navController.popOrHome(destination) },
                 oauthCallback = gerinOAuthCallback,
                 onOAuthCallbackHandled = onGerinOAuthCallbackHandled,
             )
@@ -164,7 +159,7 @@ fun HertzNavHost(
             FileViewerScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.PROFILE) {
-            ProfileScreen(onBack = { navController.popBackStack() }, onOpenQrExport = { navController.navigate(Routes.QR_EXPORT) })
+            ProfileScreen(onBack = { navController.popOrHome(destination) }, onOpenQrExport = { navController.navigate(Routes.QR_EXPORT) })
         }
         composable(Routes.QR_EXPORT) {
             QrExportScreen(onDone = { navController.popBackStack() })
@@ -216,7 +211,7 @@ fun HertzNavHost(
             Routes.chat(target.threadId, target.messageId)
         }
         navController.navigate(Routes.CHAT_LIST) {
-            popUpTo(Routes.GERIN_AGENT) { inclusive = true }
+            popUpTo(destination) { inclusive = destination != Routes.CHAT_LIST }
             launchSingleTop = true
         }
         navController.navigate(route) {
@@ -227,7 +222,7 @@ fun HertzNavHost(
 
     var updateDismissed by remember { mutableStateOf(false) }
     if (startupUpdate != null && !updateDismissed &&
-        (currentRoute == Routes.CHAT_LIST || currentRoute == Routes.GERIN_AGENT)
+        currentRoute in SpawnScreen.options
     ) {
         val settingsVm: SettingsViewModel = hiltViewModel()
         val updateState by settingsVm.updateCheckState.collectAsState()
@@ -248,5 +243,15 @@ fun HertzNavHost(
             onOpenInstallSettings = settingsVm::openInstallSettings,
             onDismiss = { updateDismissed = true },
         )
+    }
+}
+
+/** Back from a spawn screen with an empty stack opens the chat list instead of leaving the app. */
+private fun NavController.popOrHome(startDestination: String) {
+    if (popBackStack()) return
+    if (currentDestination?.route == Routes.CHAT_LIST) return
+    navigate(Routes.CHAT_LIST) {
+        popUpTo(startDestination) { inclusive = true }
+        launchSingleTop = true
     }
 }
