@@ -73,7 +73,10 @@ class GerinNtfyFallbackService : Service() {
                 .setContentText(getString(R.string.gerin_ntfy_fallback_text))
                 .setSmallIcon(R.drawable.ic_gerin_notification)
                 .setOngoing(true)
+                .setSilent(true)
+                .setShowWhen(false)
                 .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .build(),
         )
     }
@@ -141,13 +144,15 @@ class GerinNtfyFallbackService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(NTFY_CHANNEL_ID) != null) return
+        val existing = manager.getNotificationChannel(NTFY_CHANNEL_ID)
+        if (existing?.importance == NotificationManager.IMPORTANCE_NONE) return
+        if (existing != null) manager.deleteNotificationChannel(NTFY_CHANNEL_ID)
         manager.createNotificationChannel(
             NotificationChannel(
                 NTFY_CHANNEL_ID,
                 getString(R.string.gerin_ntfy_fallback_channel),
-                NotificationManager.IMPORTANCE_MIN,
-            ),
+                NotificationManager.IMPORTANCE_NONE,
+            ).apply { setShowBadge(false) },
         )
     }
 }

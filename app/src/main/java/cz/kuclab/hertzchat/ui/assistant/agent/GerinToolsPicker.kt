@@ -297,21 +297,12 @@ fun GerinSelectedToolChips(
     modifier: Modifier = Modifier,
 ) {
     if (tools.isEmpty()) return
-    Column(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+        verticalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
     ) {
-        Text(
-            text = stringResource(R.string.gerin_tools_selected),
-            style = MaterialTheme.typography.labelMedium,
-            color = HertzGlass.contentOnGlass().copy(alpha = 0.7f),
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-        ) {
-            tools.forEach { tool -> SelectedToolChip(tool = tool, onRemove = onRemove) }
-        }
+        tools.forEach { tool -> SelectedToolChip(tool = tool, onRemove = onRemove) }
     }
 }
 

@@ -79,7 +79,7 @@ fun HertzNavHost(
         composable(Routes.ONBOARDING) {
             OnboardingScreen(
                 onFinished = {
-                    navController.navigate(Routes.CHAT_LIST) {
+                    navController.navigate(Routes.GERIN_AGENT) {
                         popUpTo(Routes.ONBOARDING) { inclusive = true }
                     }
                 },
@@ -145,7 +145,14 @@ fun HertzNavHost(
         }
         composable(Routes.GERIN_AGENT) {
             GerinAgentScreen(
-                onBack = { navController.popBackStack() },
+                onBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Routes.CHAT_LIST) {
+                            popUpTo(Routes.GERIN_AGENT) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
                 oauthCallback = gerinOAuthCallback,
                 onOAuthCallbackHandled = onGerinOAuthCallbackHandled,
             )
@@ -167,8 +174,8 @@ fun HertzNavHost(
         }
     }
 
-    // Cold-start update nudge, once per launch and only on the chat list. The
-    // start destination is constant, so using it here would cover an open chat.
+    // Cold-start update nudge, once per launch, on Gerin chat or the chat list.
+    // A restored conversation keeps its own screen and is not covered.
     val startupUpdate by viewModel.startupUpdate.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -208,15 +215,20 @@ fun HertzNavHost(
         } else {
             Routes.chat(target.threadId, target.messageId)
         }
+        navController.navigate(Routes.CHAT_LIST) {
+            popUpTo(Routes.GERIN_AGENT) { inclusive = true }
+            launchSingleTop = true
+        }
         navController.navigate(route) {
-            popUpTo(Routes.CHAT_LIST) { saveState = false }
             launchSingleTop = true
         }
         onNotificationTargetHandled()
     }
 
     var updateDismissed by remember { mutableStateOf(false) }
-    if (startupUpdate != null && !updateDismissed && currentRoute == Routes.CHAT_LIST) {
+    if (startupUpdate != null && !updateDismissed &&
+        (currentRoute == Routes.CHAT_LIST || currentRoute == Routes.GERIN_AGENT)
+    ) {
         val settingsVm: SettingsViewModel = hiltViewModel()
         val updateState by settingsVm.updateCheckState.collectAsState()
         val ctx = LocalContext.current

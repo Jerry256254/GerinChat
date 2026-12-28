@@ -105,15 +105,24 @@ class P2pForegroundService : Service() {
             .setContentText(getString(R.string.service_foreground_text))
             .setSmallIcon(cz.kuclab.hertzchat.R.drawable.ic_gerin_notification)
             .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .build()
 
     private fun createChannelIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing?.importance == NotificationManager.IMPORTANCE_NONE) return
+        if (existing != null) manager.deleteNotificationChannel(CHANNEL_ID)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.service_channel_p2p), NotificationManager.IMPORTANCE_MIN),
+            NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.service_channel_p2p),
+                NotificationManager.IMPORTANCE_NONE,
+            ).apply { setShowBadge(false) },
         )
     }
 }

@@ -39,7 +39,7 @@ class RootViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val hasIdentity = withContext(Dispatchers.IO) { identityKeyManager.hasIdentity }
-            _startDestination.value = if (hasIdentity) Routes.CHAT_LIST else Routes.ONBOARDING
+            _startDestination.value = signedInStartDestination(hasIdentity)
         }
         viewModelScope.launch {
             // Silent best-effort: a failed check (offline, rate-limited) just means
@@ -55,3 +55,7 @@ class RootViewModel @Inject constructor(
         }
     }
 }
+
+/** Cold start with an identity opens Gerin chat. A live process restores its own back stack. */
+internal fun signedInStartDestination(hasIdentity: Boolean): String =
+    if (hasIdentity) Routes.GERIN_AGENT else Routes.ONBOARDING

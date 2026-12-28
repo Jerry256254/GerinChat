@@ -1471,29 +1471,22 @@ private fun AgentReadOnlyToolChips(
     tools: List<AgentTool>,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = stringResource(R.string.gerin_message_tools_label),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-            verticalArrangement = Arrangement.spacedBy(HertzDimensions.GridMedium),
-            modifier = Modifier.padding(top = HertzDimensions.Grid),
-        ) {
-            tools.forEach { tool ->
-                HertzCompactPill(
-                    text = tool.name,
-                    leadingIcon = when (tool.type) {
-                        "space" -> HertzIcons.Spaces
-                        "office" -> HertzIcons.Office
-                        "video" -> HertzIcons.Video
-                        else -> HertzIcons.MiniApps
-                    },
-                    fill = HertzGlass.fill(),
-                )
-            }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+        verticalArrangement = Arrangement.spacedBy(HertzDimensions.ControlGap),
+    ) {
+        tools.forEach { tool ->
+            HertzCompactPill(
+                text = tool.name,
+                leadingIcon = when (tool.type) {
+                    "space" -> HertzIcons.Spaces
+                    "office" -> HertzIcons.Office
+                    "video" -> HertzIcons.Video
+                    else -> HertzIcons.MiniApps
+                },
+                fill = HertzGlass.fill(),
+            )
         }
     }
 }

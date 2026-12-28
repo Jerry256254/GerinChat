@@ -4,7 +4,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -45,7 +45,7 @@ fun HertzCompactPill(
         modifier = modifier
             .wrapContentWidth()
             .widthIn(max = HertzDimensions.CompactPillMaxWidth)
-            .heightIn(min = HertzDimensions.CompactPillHeight),
+            .height(HertzDimensions.CompactPillHeight),
         shape = HertzShapes.Pill,
         fill = fill,
         shadowElevation = HertzDimensions.NoElevation,
@@ -54,12 +54,12 @@ fun HertzCompactPill(
         enabled = enabled,
     ) {
         Row(
-            modifier = Modifier.padding(
-                start = HertzDimensions.GridMedium,
-                end = if (trailingIcon != null) HertzDimensions.Grid else HertzDimensions.GridMedium,
-                top = HertzDimensions.Grid,
-                bottom = HertzDimensions.Grid,
-            ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(
+                    start = HertzDimensions.GridMedium,
+                    end = if (trailingIcon != null) HertzDimensions.Grid else HertzDimensions.GridMedium,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(HertzDimensions.Grid),
         ) {
