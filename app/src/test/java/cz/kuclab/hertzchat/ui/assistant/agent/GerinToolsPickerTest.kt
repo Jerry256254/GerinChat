@@ -37,6 +37,29 @@ class GerinToolsPickerTest {
     }
 
     @Test
+    fun `tile subtitles keep added and unavailable labels`() {
+        val tool = agentSpaceTool(space())
+        assertEquals(
+            "Space",
+            toolTileSubtitle(emptyList(), tool, "Space", "Added", "Unavailable"),
+        )
+        assertEquals(
+            "Added",
+            toolTileSubtitle(listOf(tool), tool, "Space", "Added", "Unavailable"),
+        )
+        assertEquals(
+            "Unavailable",
+            toolTileSubtitle(
+                emptyList(),
+                agentSpaceTool(space(name = "x".repeat(81))),
+                "Space",
+                "Added",
+                "Unavailable",
+            ),
+        )
+    }
+
+    @Test
     fun `rows reject duplicates invalid tools and the ninth selection`() {
         val candidate = agentSpaceTool(space())
         assertTrue(agentToolRowEnabled(emptyList(), candidate))

@@ -47,6 +47,18 @@ internal fun agentToolRowEnabled(selected: List<AgentTool>, candidate: AgentTool
         !selected.contains(candidate) &&
         isValidOutgoingAgentTool(candidate)
 
+internal fun toolTileSubtitle(
+    selected: List<AgentTool>,
+    tool: AgentTool,
+    fallback: String,
+    addedLabel: String,
+    unavailableLabel: String,
+): String = when {
+    selected.contains(tool) -> addedLabel
+    !isValidOutgoingAgentTool(tool) -> unavailableLabel
+    else -> fallback
+}
+
 @Composable
 fun GerinToolsPicker(
     page: GerinToolMenuPage,
@@ -114,15 +126,6 @@ fun GerinToolsPicker(
                     title = stringResource(R.string.gerin_tools_choose_space),
                     onBack = { onPageChange(GerinToolMenuPage.ROOT) },
                 )
-                ToolRow(
-                    tool = newSpaceAgentTool(),
-                    title = stringResource(R.string.gerin_tools_create_space),
-                    subtitle = stringResource(R.string.gerin_tools_create_space_desc),
-                    icon = HertzIcons.Plus,
-                    selected = selected,
-                    onToggle = onToggle,
-                    onDismiss = onDismiss,
-                )
                 if (spacesBusy) ToolStatusText(stringResource(R.string.gerin_tools_loading))
                 if (spacesError != null) {
                     ToolStatusText(stringResource(R.string.gerin_tools_spaces_error))
@@ -134,17 +137,48 @@ fun GerinToolsPicker(
                 if (!spacesBusy && spacesError == null && spaces.isEmpty()) {
                     ToolStatusText(stringResource(R.string.gerin_tools_no_spaces))
                 }
-                spaces.forEach { space ->
-                    ToolRow(
-                        tool = agentSpaceTool(space),
-                        title = space.name,
-                        subtitle = stringResource(R.string.gerin_tools_space),
-                        icon = HertzIcons.Spaces,
-                        selected = selected,
-                        onToggle = onToggle,
-                        onDismiss = onDismiss,
-                    )
-                }
+                val createTool = newSpaceAgentTool()
+                val addedLabel = stringResource(R.string.gerin_tools_added)
+                val unavailableLabel = stringResource(R.string.gerin_tools_unavailable)
+                val spaceSubtitle = stringResource(R.string.gerin_tools_space)
+                ActionTileGrid(
+                    modifier = Modifier.padding(vertical = HertzDimensions.Grid),
+                    tiles = buildList {
+                        add(
+                            ActionTile(
+                                title = stringResource(R.string.gerin_tools_create_space),
+                                subtitle = toolTileSubtitle(
+                                    selected = selected,
+                                    tool = createTool,
+                                    fallback = stringResource(R.string.gerin_tools_create_space_desc),
+                                    addedLabel = addedLabel,
+                                    unavailableLabel = unavailableLabel,
+                                ),
+                                icon = HertzIcons.Plus,
+                                enabled = agentToolRowEnabled(selected, createTool),
+                                onClick = { onToggle(createTool); onDismiss() },
+                            ),
+                        )
+                        spaces.forEach { space ->
+                            val tool = agentSpaceTool(space)
+                            add(
+                                ActionTile(
+                                    title = space.name,
+                                    subtitle = toolTileSubtitle(
+                                        selected = selected,
+                                        tool = tool,
+                                        fallback = spaceSubtitle,
+                                        addedLabel = addedLabel,
+                                        unavailableLabel = unavailableLabel,
+                                    ),
+                                    icon = HertzIcons.Spaces,
+                                    enabled = agentToolRowEnabled(selected, tool),
+                                    onClick = { onToggle(tool); onDismiss() },
+                                ),
+                            )
+                        }
+                    },
+                )
             }
             GerinToolMenuPage.OFFICE -> {
                 ToolMenuHeader(
@@ -239,15 +273,15 @@ private fun ToolRow(
     onToggle: (AgentTool) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val alreadySelected = selected.contains(tool)
-    val valid = isValidOutgoingAgentTool(tool)
     GlassMenuItem(
         text = title,
-        secondaryText = when {
-            alreadySelected -> stringResource(R.string.gerin_tools_added)
-            !valid -> stringResource(R.string.gerin_tools_unavailable)
-            else -> subtitle
-        },
+        secondaryText = toolTileSubtitle(
+            selected = selected,
+            tool = tool,
+            fallback = subtitle,
+            addedLabel = stringResource(R.string.gerin_tools_added),
+            unavailableLabel = stringResource(R.string.gerin_tools_unavailable),
+        ),
         icon = icon,
         enabled = agentToolRowEnabled(selected, tool),
         onClick = { onToggle(tool); onDismiss() },
